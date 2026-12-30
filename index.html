@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>The・Hook</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#0d1820;color:#fff;font-family:system-ui,"Yu Gothic UI",sans-serif}
+  canvas{display:block;touch-action:none}
+  .panel{position:fixed;background:rgba(8,18,26,.66);border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:8px 12px;font-size:14px;line-height:1.7}
+  #hud{left:12px;top:12px}
+  #side{right:12px;top:12px;width:220px;max-height:calc(100% - 220px);overflow:auto}
+  #help{left:12px;bottom:12px;font-size:12px;opacity:.85}
+  button{font:inherit;font-size:13px;color:#fff;background:#1f6f8b;border:0;border-radius:6px;padding:4px 10px;cursor:pointer}
+  button:disabled{background:#46545c;cursor:default;opacity:.7}
+  #power{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);width:300px;display:none;pointer-events:none;text-align:center;font-weight:700;font-size:14px;text-shadow:0 1px 3px #000}
+  #track{height:14px;border-radius:7px;background:rgba(12,18,14,.7);border:2px solid rgba(255,255,255,.6);overflow:hidden}
+  #fill{height:100%;width:0;background:#ffb02e}
+  body{user-select:none;-webkit-user-select:none}
+  #layers{left:12px;top:190px;width:104px;text-align:center}
+  #column{position:relative;height:190px;margin:6px 0;border-radius:6px;overflow:hidden;font-size:11px;background:linear-gradient(#3f8f95 0 26%,#24646c 26% 66%,#123c44 66%)}
+  #column span{position:absolute;left:4px;opacity:.75}
+  #column i{position:absolute;width:9px;height:4px;margin:-2px 0 0 -4px;border-radius:50%;background:#e6f2f5}
+  #hookmark{position:absolute;left:0;right:0;height:3px;margin-top:-1px;background:#ffd23c;box-shadow:0 0 5px #000;display:none}
+  #fever{position:fixed;left:50%;top:14px;transform:translateX(-50%);display:none;padding:6px 18px;border-radius:20px;background:#d9571e;font-weight:700;font-size:18px;white-space:nowrap;pointer-events:none;animation:pulse .7s infinite alternate}
+  @keyframes pulse{to{background:#f0a020}}
+  #stop{position:fixed;right:12px;bottom:12px;font-size:16px;padding:10px 16px;background:#8a4b2a}
+  #pad{position:fixed;right:12px;bottom:68px;display:none;grid-template-columns:repeat(3,52px);gap:6px}
+  #pad button{height:52px;font-size:20px;touch-action:none;background:rgba(31,111,139,.85)}
+  .row{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:3px;font-size:13px}
+  #move{position:fixed;right:12px;bottom:66px;font-size:16px;padding:10px 16px}
+  #points{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(5,14,22,.6);z-index:2}
+  #points>div{background:rgba(8,18,26,.95);border-radius:14px;padding:14px 18px;width:min(420px,90vw);max-height:92vh;overflow:auto;text-align:center}
+  #points h2{margin:0 0 8px;font-size:20px}
+  #points button{display:block;width:100%;margin:6px 0;text-align:left;line-height:1.6;padding:8px 12px}
+  #points .times{display:flex;gap:6px}
+  #points .times button{text-align:center;padding:6px 2px}
+  #points button.now{outline:2px solid #ffd23c}
+  #points button[data-i=close]{text-align:center;background:#46545c}
+  #suna{position:fixed;left:50%;top:56px;transform:translateX(-50%);display:none;padding:5px 16px;border-radius:18px;background:rgba(30,110,150,.9);font-weight:700;font-size:14px;white-space:nowrap;pointer-events:none}
+  #msg{position:fixed;left:50%;top:22%;transform:translateX(-50%);font-size:24px;font-weight:700;text-shadow:0 2px 6px #000;pointer-events:none;white-space:nowrap;transition:opacity .4s;opacity:0}
+  #meter{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);width:300px;display:none;pointer-events:none;text-align:center;color:#ffd24a;font-weight:700;font-size:14px;text-shadow:0 1px 3px #000}
+  #bar{position:relative;height:18px;border-radius:9px;background:rgba(12,18,14,.7);border:2px solid rgba(255,255,255,.6);overflow:hidden}
+  #zone{position:absolute;top:0;bottom:0;background:#4ecb5a}
+  #redflash{display:none;position:fixed;inset:0;background:rgba(225,30,20,.5);pointer-events:none;z-index:20}
+  #needle{position:absolute;top:0;bottom:0;width:4px;margin-left:-2px;background:#fff}
+  #title{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(5,14,22,.55)}
+  #title div{background:rgba(8,18,26,.92);border-radius:14px;padding:22px 30px;max-width:440px;text-align:center;line-height:1.8}
+  #title h1{margin:0 0 6px;font-size:30px}
+  #title button{font-size:18px;padding:8px 36px;margin-top:8px}
+</style>
+</head>
+<body>
+<div id="hud" class="panel"></div>
+<button id="stop">中止（エリア散策）</button>
+<button id="move">ポイント・時間</button>
+<div id="points"></div>
+<div id="pad"><span></span><button data-k="ArrowUp">▲</button><span></span><button data-k="ArrowLeft">◀</button><button data-k="ArrowDown">▼</button><button data-k="ArrowRight">▶</button></div>
+<div id="side" class="panel"></div>
+<div id="help" class="panel">
+  長押しして離す：仕掛けを投げる（長いほど遠く）<br>
+  投げたあと左クリック：シャクる（針を引いてひっかける・浮き上がる）<br>
+  シャクらないと沈む。左の「タナ」で深さと魚影を確認<br>
+  掛かったら：白い針が緑の中にある時にクリック（画面が赤く光った瞬間は押さない）<br>
+  カモメとウに注意（ウは追い払えない）<br>
+  右クリック / E：仕掛けを回収　ドラッグ：見回す　A / D：移動
+</div>
+<div id="layers" class="panel">タナ<div id="column"><span style="top:4%">表層</span><span style="top:42%">中層</span><span style="top:80%">底層</span><div id="marks"></div><div id="hookmark"></div></div><b id="depth">—</b></div>
+<div id="fever"></div>
+<div id="suna"></div>
+<div id="msg"></div>
+<div id="power">飛距離 <span id="dist"></span><div id="track"><div id="fill"></div></div></div>
+<div id="redflash"></div>
+<div id="meter"><div id="pips"></div><div id="bar"><div id="zone"></div><div id="needle"></div></div></div>
+<div id="title"><div>
+  <h1>The・Hook</h1>
+  港に集まるボラの群れへ仕掛けを投げ込み、<br>針の上を通った瞬間にシャクってひっかけよう。<br>
+  <button id="start">はじめる</button>
+</div></div>
+<script>
+// 起動できないときは、理由を画面に出す
+addEventListener('error', e => {
+  const t = e.target && e.target.src ? '読み込めませんでした：' + e.target.src.split('/').pop() : e.message;
+  let box = document.getElementById('boot');
+  if (!box) { box = document.body.appendChild(document.createElement('div')); box.id = 'boot'; box.style.cssText = 'position:fixed;left:8px;right:8px;top:8px;z-index:9;background:#8a2b2b;padding:8px 12px;border-radius:8px;font-size:13px;white-space:pre-wrap'; box.textContent = 'うまく起動できていません。この表示の内容を知らせてください。'; }
+  box.textContent += '\n' + t;
+}, true);
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="animals.js"></script>
+<script src="game.js"></script>
+<script src="walk.js"></script>
+<script src="points.js"></script>
+<script src="events.js"></script>
+</body>
+</html>

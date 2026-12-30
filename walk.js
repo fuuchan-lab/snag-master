@@ -1,0 +1,169 @@
+// エリアの散策と、猫・カモメ・ウへのおすそわけ
+'use strict';
+// 場所ごとの歩ける範囲と建物（solid は x0,x1,z0,z1）
+const AREAS = [
+  { x0: -29, x1: 29, z0: .75, z1: 29, solid: [[-20, -8, 12.2, 19.8], [8, 18, 18, 24], [-6, -2, 9.4, 10.8], [13, 15.4, 5, 6.6]] },   // 漁港: 倉庫・小屋・荷物
+  { x0: -28, x1: 28, z0: .75, z1: 27, solid: [[9, 15, 13, 18], [-13, -10.6, 6.4, 7.6]] },                                          // 河口: 小屋・ベンチ
+  { x0: -23, x1: 23, z0: -1.1, z1: 24, solid: [[8, 16, 12, 17], [-12.5, -9, 5, 7]] },                                              // 砂浜: 海の家・舟
+  { x0: -19, x1: 19, z0: .75, z1: 14, solid: [[10, 12.6, 9, 11.6]] }                                                              // 消波ブロック: 灯標
+];
+let area = AREAS[0];
+const groundY = z => area === AREAS[2] && z < 2.2 ? -.6 + (z + 3.5) / 5.7 * 2.1 : DECK;   // 砂浜は波打ち際へ下る
+const spot = { x: 0, z: 4 };
+const blocked = (x, z) => x < area.x0 || x > area.x1 || z < area.z0 || z > area.z1 || area.solid.some(b => x > b[0] - .3 && x < b[1] + .3 && z > b[2] - .3 && z < b[3] + .3);
+
+function buildProps() {
+  const roof = phong(0x4a6470, 20), post = phong(0x6d7275, 30);
+  add(box(10, .25, 6), roof, 13, DECK + 3.1, 21);                            // 荷さばき小屋
+  for (const x of [8.3, 17.7]) for (const z of [18.3, 23.7]) add(cylg(.1, .1, 3, 10), post, x, DECK + 1.5, z);
+  add(box(8, 1, 2.2), lam(0x8c8f8a), 13, DECK + .5, 22.6);
+  const crate = (x, y, z, col) => { add(box(.8, .34, .55), phong(col, 25), x, DECK + y, z); add(box(.68, .02, .43), lam(0x1c2428), x, DECK + y + .172, z); };
+  [[-5.4, .17, 9.8, 0x2f6fb5], [-4.5, .17, 9.9, 0x2f6fb5], [-5, .52, 9.85, 0xd8b21c], [-3.2, .17, 10.4, 0x2f8f5a], [-2.6, .17, 9.8, 0xd8b21c],
+   [13.5, .17, 5.3, 0x2f6fb5], [14.4, .17, 5.6, 0x2f6fb5], [13.9, .52, 5.45, 0xc0442f], [14, .17, 6.2, 0x2f8f5a]].forEach(c => crate(c[0], c[1], c[2], c[3]));
+  for (let i = 0; i < 40; i++) {                                              // 干してある漁網と浮き
+    const t = add(new THREE.TorusGeometry(rnd(.25, .8), .018, 5, 18), lam(Math.random() < .5 ? 0x2d6b5f : 0x35557a), 6 + rnd(-1.4, 1.4), DECK + rnd(.02, .14), 9 + rnd(-.8, .8));
+    t.rotation.set(Math.PI / 2 + rnd(-.25, .25), 0, rnd(0, 6));
+  }
+  for (let i = 0; i < 6; i++) add(new THREE.SphereGeometry(.2, 14, 10), phong(0xf08a24, 60), 7.4 + rnd(-.3, .5), DECK + .2, 8 + i * .36);
+  for (const x of [-24, -2, 24]) { add(cylg(.07, .1, 4.2, 10), post, x, DECK + 2.1, 11.6); add(box(.55, .14, .28), phong(0xe8e6d8, 80), x, DECK + 4.25, 11.5); }
+  for (let x = -28; x <= 28; x += 4) add(box(2, .012, .16), lam(0xd8d4c4), x, DECK + .006, 7);
+  for (const s of [-1, 1]) add(box(.35, .3, 29), lam(0xb8b4a4), s * 29.8, DECK + .15, 15);
+  add(box(60, .9, .35), lam(0x9a978c), 0, DECK + .45, 29.8);
+}
+harbor.target = harbor.decor; buildProps(); harbor.target = null;
+
+// ---------------- 猫とカモメとウ ----------------
+const pets = [];
+function addPet(type, kind, x, z) {
+  const a = type === 'cat' ? Animals.cat(kind) : type === 'gull' ? Animals.gull() : Animals.cormorant();
+  const P = { type, a, x, z, h: rnd(0, 6.3), y: DECK, state: 'idle', t: rnd(0, 3), tx: x, tz: z, phase: rnd(0, 6), food: null, voice: rnd(2, 8), fed: 0, want: true, rollT: 0,
+    name: type === 'cat' ? `${a.name}の猫` : a.name };
+  if (type !== 'cat') a.pose('stand', 0, P.phase);
+  a.g.position.set(x, DECK, z); a.g.scale.setScalar(type === 'cat' ? 1.15 : 1.1); scene.add(a.g); pets.push(P);
+}
+[['kiji', -3, 5], ['cha', 5, 4], ['hachi', -10, 8], ['mike', 11, 16]].forEach(c => addPet('cat', c[0], c[1], c[2]));
+[[2, 2.2], [-6, 1.6], [9, 2.6], [-15, 4], [17, 9]].forEach(c => addPet('gull', null, c[0], c[1]));
+[[-3.5, 1.3], [12, 1.4]].forEach(c => addPet('cormorant', null, c[0], c[1]));
+
+Snd.meow = function (vol) {
+  if (!this.ctx) return;
+  const c = this.ctx, t = c.currentTime, o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(), base = rnd(520, 680);
+  o.type = 'sawtooth'; o.frequency.setValueAtTime(base, t); o.frequency.linearRampToValueAtTime(base * 1.4, t + .18); o.frequency.exponentialRampToValueAtTime(base * .75, t + .62);
+  f.type = 'bandpass'; f.Q.value = 3; f.frequency.setValueAtTime(900, t); f.frequency.linearRampToValueAtTime(1900, t + .2); f.frequency.linearRampToValueAtTime(800, t + .62);
+  g.gain.setValueAtTime(.001, t); g.gain.linearRampToValueAtTime(vol, t + .08); g.gain.exponentialRampToValueAtTime(.001, t + .65);
+  o.connect(f).connect(g).connect(c.destination); o.start(t); o.stop(t + .66);
+};
+
+function goTo(P, x, z, speed, dt, stop) {                                   // 目的地へ歩く。着いたら true
+  const dx = x - P.x, dz = z - P.z, d = Math.hypot(dx, dz);
+  let turn = Math.atan2(dx, dz) - P.h; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); P.h += clamp(turn, -dt * 5, dt * 5);
+  if (d <= stop + .02) return Math.abs(turn) < .5;
+  const step = Math.min(speed * dt, d - stop), nx = P.x + dx / d * step, nz = P.z + dz / d * step;
+  if (blocked(nx, nz)) { P.state = 'idle'; P.t = 0; return false; }
+  P.x = nx; P.z = nz; P.phase += step * (P.type === 'cat' ? 22 : 30);
+  return false;
+}
+function wants(P, dt) {                                                    // 一度もらった子は、ついて来る頻度が下がる
+  if (!P.fed) return true;
+  if ((P.rollT -= dt) <= 0) { P.rollT = 8; P.want = Math.random() < 1 / (1 + P.fed * 2); }
+  return P.want;
+}
+function updatePets(dt) {
+  const holding = walking && inv.bag.length;
+  for (const P of pets) {
+    const dist = Math.hypot(spot.x - P.x, spot.z - P.z), cat = P.type === 'cat';
+    P.t -= dt; let mode = cat ? 'sit' : 'stand';
+    if (P.food) {                                                            // もらった魚を食べる
+      const F = P.food; F.t += dt;
+      const land = Math.min(1, F.t / .5);
+      F.m.position.set(F.from.x + (F.x - F.from.x) * land, F.from.y + (groundY(F.z) + F.len * .1 - F.from.y) * land + Math.sin(land * Math.PI) * .4, F.from.z + (F.z - F.from.z) * land);
+      if (!F.arrived) { mode = 'walk'; F.arrived = land >= 1 && goTo(P, F.x, F.z, cat ? 1.6 : 1.1, dt, (cat ? .34 : .24) + F.len * .3); if (P.state === 'idle') { F.arrived = true; P.state = 'eat'; } }
+      else {
+        mode = 'eat'; F.eat += dt; const k = F.eat / F.need;
+        F.m.scale.setScalar(Math.max(.05, 1 - Math.max(0, k - .25) / .75));
+        if ((P.voice -= dt) <= 0) { P.voice = 1.4; if (P.type === 'gull') Snd.gull(0, .07); }
+        if (k >= 1) {
+          scene.remove(F.m); F.m.children[0].geometry.dispose(); F.m.children[1].geometry.dispose(); P.food = null; P.state = 'idle'; P.t = 4;
+          if (cat) { Snd.meow(.16); toast(`${P.name}は満足そうだ（ごろごろ）`, '#ffe27a'); } else { Snd.splash(.4); toast(`${P.name}は丸のみにした！`, '#ffe27a'); }
+        }
+      }
+    } else if (holding && dist < (cat ? 7 : 5) && wants(P, dt)) {                            // 魚を持っていると寄ってくる
+      if (dist > 1.3) mode = goTo(P, spot.x, spot.z, cat ? 1.3 : .8, dt, 1.2) ? mode : 'walk';
+      else goTo(P, spot.x, spot.z, 0, dt, 9);
+      if ((P.voice -= dt) <= 0) { P.voice = rnd(4, 9); cat ? Snd.meow(.1) : P.type === 'gull' && Snd.gull(0, .08); }
+    } else if (P.type === 'gull' && walking && dist < 1.3) {                  // 手ぶらで近づくと逃げる（ウは逃げない）
+      P.state = 'walk'; P.t = 2; P.tx = clamp(P.x * 2 - spot.x * 1 + rnd(-1, 1), area.x0, area.x1); P.tz = clamp(P.z * 2 - spot.z + rnd(-1, 1), area.z0, area.z1);
+      mode = goTo(P, P.tx, P.tz, 2.2, dt, .1) ? mode : 'walk';
+    } else {
+      if (P.t <= 0) {
+        if (P.state === 'walk' || Math.random() < .45) { P.state = 'idle'; P.t = rnd(3, 9); }
+        else { P.state = 'walk'; P.t = rnd(3, 7); P.tx = clamp(P.x + rnd(-5, 5), area.x0 + 1, area.x1 - 1); P.tz = clamp(P.z + rnd(-4, 4), 1.2, 12); }
+      }
+      if (P.state === 'walk') mode = goTo(P, P.tx, P.tz, cat ? .65 : .4, dt, .15) ? mode : 'walk';
+    }
+    P.a.g.position.set(P.x, groundY(P.z), P.z); P.a.g.rotation.y = P.h;
+    P.a.pose(mode, T, mode === 'walk' || cat ? P.phase : P.phase);
+  }
+}
+function nearestPet() {
+  let best = null, d = 2.6;
+  for (const P of pets) { const k = Math.hypot(spot.x - P.x, spot.z - P.z); if (k < d && !P.food && P.a.g.visible) { d = k; best = P; } }
+  return best;
+}
+function feed(index) {
+  const P = nearestPet(); if (!P || !walking) return;
+  const e = inv.bag[index]; if (!e) return;
+  inv.bag.splice(index, 1);
+  const m = fishModel(e.sp, e.len); scene.add(m);
+  const dx = spot.x - P.x, dz = spot.z - P.z, d = Math.hypot(dx, dz) || 1, k = Math.min(.55, d * .5);
+  const x = P.x + dx / d * k, z = P.z + dz / d * k;
+  m.rotation.set(0, rnd(0, 6.3), Math.PI / 2); m.position.set(spot.x, camera.position.y - .5, spot.z);
+  P.fed++; P.want = false; P.rollT = 8;
+  P.food = { m, len: e.len, x, z, from: m.position.clone(), t: 0, eat: 0, need: 2.5 + e.len * 9, arrived: false }; P.state = 'walk'; P.voice = .2;
+  toast(`${P.name}に${fishName(e.sp, e.len)} ${cm(e.len)}cmをあげた`, '#bff5c0'); Snd.swing(); if (P.type === 'cat') Snd.meow(.14);
+  save(); renderUI();
+}
+
+// ---------------- 散策モード ----------------
+let shownNear = null;
+function setWalking(on) {
+  if (!playing || walking === on) return;
+  walking = on; charge = null; drawPower(); clearRig(); updateLand();
+  if (thief && thief.mode === 'hand') { thief.mode = 'leave'; thief.t = 0; }
+  if (on) { spot.x = px; spot.z = 1.6; yaw = Math.PI; pitch = -.3; }
+  else { px = clamp(spot.x, -12, 12); yaw = 0; pitch = -.38; }
+  hand.visible = !on; $('move').style.display = on ? 'none' : ''; showPoints(false); $('layers').style.display = on ? 'none' : ''; $('pad').style.display = on ? 'grid' : 'none';
+  $('stop').textContent = on ? '釣りに戻る' : '中止（エリア散策）';
+  $('help').innerHTML = on
+    ? 'W A S D / 矢印ボタン：歩く　ドラッグ：見回す<br>近くの生き物に、魚籠の魚をあげられる（F：新しい1匹）<br>Q / 右上のボタン：釣りに戻る'
+    : fishingHelp;
+  shownNear = null; renderUI();
+}
+const fishingHelp = $('help').innerHTML;
+const pad = {};
+for (const b of document.querySelectorAll('#pad button')) {
+  const k = b.dataset.k;
+  b.addEventListener('pointerdown', e => { e.preventDefault(); pad[k] = true; });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => { pad[k] = false; });
+}
+$('stop').onclick = () => { $('stop').blur(); setWalking(!walking); };
+addEventListener('keydown', e => {
+  if (e.code === 'KeyQ') setWalking(!walking);
+  if (e.code === 'KeyF' && walking) feed(inv.bag.length - 1);
+});
+function walkStep(dt) {
+  const go = (...c) => c.some(k => keys[k] || pad[k]) ? 1 : 0;
+  const f = go('KeyW', 'ArrowUp') - go('KeyS', 'ArrowDown'), s = go('KeyD', 'ArrowRight') - go('KeyA', 'ArrowLeft');
+  if (f || s) {
+    const k = 3 * dt / Math.hypot(f, s), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+    const nx = spot.x + (fx * f - fz * s) * k, nz = spot.z + (fz * f + fx * s) * k;
+    if (!blocked(nx, spot.z)) spot.x = nx;
+    if (!blocked(spot.x, nz)) spot.z = nz;
+  }
+  camera.position.set(spot.x, groundY(spot.z) + EYE - DECK, spot.z); camera.rotation.set(pitch, yaw, 0); camera.updateMatrixWorld();
+}
+function walkUI() {                                                          // 近くの相手が変わった時だけ描き直す
+  if (!walking) return;
+  const P = nearestPet(), key = P ? P.name : '';
+  if (key !== shownNear) { shownNear = key; renderUI(); }
+}

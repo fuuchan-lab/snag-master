@@ -1,0 +1,238 @@
+// 釣りポイント。場所ごとに魚の数・掛かりやすさ・多いサイズが変わる
+'use strict';
+// size: [30cm未満, 30〜45cm, 50〜65cm, 80cm以上] の割合
+const POINTS = [
+  { name: '漁港の岸壁', ease: 3, many: 'イナ（30cm未満）', note: 'くせのない基本の場所', count: { bora: 110, konoshiro: 14, seigo: 3 }, hit: 1, size: [.7, .265, .03, .005], water: [.045, .17, .17] },
+  { name: '河口の水門', ease: 5, many: '小型のイナ', note: '群れが濃くてよく掛かる。大物はほぼ出ない', count: { bora: 144, konoshiro: 10, seigo: 2 }, hit: 1.45, size: [.92, .077, .003, 0], water: [.2, .2, .08] },
+  { name: '砂浜', ease: 2, many: '35cm以上', note: '沖まで遠投が必要。35cmより小さい魚はいない', count: { bora: 66, konoshiro: 0, seigo: 0 }, hit: 1, size: [0, .6, .35, .05], water: [.06, .24, .23], min: .35, zone: [-35, -23] },
+  { name: '沖の消波ブロック', ease: 2, many: '50cm以上', note: '大型ねらい。魚は少なく掛けにくい。セイゴも多い', count: { bora: 46, konoshiro: 6, seigo: 8 }, hit: .5, size: [.12, .38, .45, .05], water: [.01, .14, .34] }
+];
+let point = POINTS[0];
+
+// ---------------- 時間帯と日ごとの状況 ----------------
+const HOUR_SEC = 25;                                                       // ゲーム内の1時間 = 25秒（1日は10分）
+// big: 大型の割合の倍率 / hit: 掛かりやすさの倍率 / bora, konoshiro, seigo: 魚の数の倍率
+const PERIODS = [
+  { from: 5, name: '朝まづめ', note: '活性が高く、大型も寄る', hit: 1.2, big: 1.8, bora: 1.15, konoshiro: 1, seigo: 1, light: 1, tint: [1.06, .93, .82] },
+  { from: 8, name: '日中', note: '小型が中心', hit: 1, big: .6, bora: 1, konoshiro: 1, seigo: .7, light: 1, tint: [1, 1, 1] },
+  { from: 16, name: '夕まづめ', note: '中型・大型とセイゴが動く', hit: 1.15, big: 1.6, bora: 1.1, konoshiro: 1.3, seigo: 1.6, light: .85, tint: [1.08, .74, .55] },
+  { from: 19, name: '夜', note: 'ボラは少なく掛けにくい。セイゴが増える', hit: .85, big: 1.2, bora: .6, konoshiro: .7, seigo: 2.4, light: .55, tint: [.32, .4, .6] }
+];
+const DAYS = [
+  { name: '凪の日', note: 'いつも通り', hit: 1, big: 1, bora: 1, konoshiro: 1, seigo: 1 },
+  { name: 'イナの湧く日', note: '小型が大量で掛かりやすい', hit: 1.2, big: .4, bora: 1.35, konoshiro: 1, seigo: 1 },
+  { name: '大型日和', note: '大きいボラが多い', hit: .95, big: 3, bora: .85, konoshiro: 1, seigo: 1 },
+  { name: 'コノシロ回遊', note: 'コノシロの群れが濃い', hit: 1, big: 1, bora: .8, konoshiro: 2.6, seigo: 1 },
+  { name: '濁りの日', note: 'セイゴが多く、ボラは掛けにくい', hit: .8, big: 1.3, bora: .9, konoshiro: 1, seigo: 2 }
+];
+const clock = { day: 1, t: 6 };
+const periodNow = () => [...PERIODS].reverse().find(p => clock.t >= p.from) || PERIODS[3];
+const dayNow = () => DAYS[clock.day === 1 ? 0 : Math.floor(Math.abs(Math.sin(clock.day * 12.9898) * 43758.5453)) % DAYS.length];
+let cond = null;                                                           // 場所 × 時間帯 × 日
+function computeCond() {
+  const p = periodNow(), d = dayNow(), big = p.big * d.big, [, b0, c0, d0] = point.size;
+  let b = b0 * Math.sqrt(big), c = c0 * big, e = d0 * big; const over = Math.max(1, (b + c + e) / .97); b /= over; c /= over; e /= over;
+  const count = {}; for (const sp in point.count) count[sp] = Math.round(point.count[sp] * p[sp] * d[sp]);
+  cond = { period: p, day: d, size: [1 - b - c - e, b, c, e], hit: point.hit * p.hit * d.hit, count };
+}
+
+waterMat.uniforms.deep = { value: V(...point.water) };
+waterMat.fragmentShader = 'uniform vec3 deep;\n' + waterMat.fragmentShader.replace('vec3 deep = vec3(0.045,0.17,0.17);', '');
+waterMat.needsUpdate = true;
+
+// 場所ごとの景色
+const scenery = POINTS.map(() => { const g = new THREE.Group(); g.visible = false; scene.add(g); return g; });
+const floaters = (x, z, parent) => { const g = new THREE.Group(); g.position.set(x, 0, z); parent.add(g); bobbing.push({ g, ph: rnd(0, 6) }); return g; };
+{ const [, river, beach, offshore] = scenery, stone = lam(0x8d8a80), steel = phong(0x555a60, 60), red = phong(0xb03a2a, 35), wood = lam(0x6a4d33), white = phong(0xeceff1, 50);
+  // 河口: 大きな水門、草の堤、木立、葦、流木
+  for (let x = -24; x <= 24; x += 8) { add(box(1.6, 7, 3), stone, x, 2.4, -44, river); add(box(2.2, .5, 3.4), stone, x, 6.1, -44, river); }
+  for (let x = -20; x <= 20; x += 8) { add(box(6.4, 3.2, .5), red, x, 1.3, -44, river); for (const y of [.6, 1.5, 2.4]) add(box(6.4, .12, .2), steel, x, y, -43.7, river); for (const s of [-2, 2]) add(cylg(.08, .08, 3, 8), steel, x + s, 4.3, -44, river); }
+  add(box(50, .35, 2.6), stone, 0, 5.2, -44, river); for (let x = -25; x <= 25; x += 1.6) add(box(.08, 1, .08), steel, x, 5.85, -42.8, river); add(box(50, .08, .08), steel, 0, 6.35, -42.8, river);
+  for (const side of [-1, 1]) {
+    const bank = add(cylg(5, 5, 54, 20), lam(0x58733a), side * 25, -2.4, -28, river); bank.rotation.x = Math.PI / 2;
+    for (let i = 0; i < 34; i++) { const x = side * rnd(22.5, 28), z = rnd(-50, 0), h = rnd(1.2, 2.8); add(cylg(.1, .16, h, 6), wood, x, 1.6 + h / 2, z, river); const c = add(new THREE.IcosahedronGeometry(rnd(.9, 1.7), 1), lam(Math.random() < .5 ? 0x3f6b2e : 0x557a32), x, 2.2 + h, z, river); c.scale.y = .85; }
+    for (let i = 0; i < 420; i++) { const r = add(cylg(.006, .018, rnd(.7, 1.9), 4), lam(Math.random() < .5 ? 0x9a9248 : 0x6f8a3a), side * rnd(13.5, 20), rnd(.2, .6), rnd(-28, -2), river); r.rotation.z = rnd(-.22, .22); }
+  }
+  for (let i = 0; i < 7; i++) { const g = floaters(rnd(-12, 12), rnd(-28, -16), river); const l = add(cylg(.09, .13, rnd(1, 2.4), 7), wood, 0, .02, 0, g); l.rotation.set(Math.PI / 2, 0, rnd(0, 3)); }
+  const colors = [0xd8b21c, 0x23806a, 0xc0392b, 0x1f5fa8, 0xe8772a];
+  // 砂浜: 波打ち際へ下る砂、寄せる白波、松の岬、流木と貝、パラソル
+  {
+    const shape = new THREE.Shape();                                       // 横から見た形（x = 手前向き, y = 高さ）
+    shape.moveTo(30, DECK); shape.lineTo(2.2, DECK); shape.lineTo(-3.5, -.6); shape.lineTo(-3.5, -4.2); shape.lineTo(30, -4.2); shape.lineTo(30, DECK);
+    const sand = add(new THREE.ExtrudeGeometry(shape, { depth: 90, bevelEnabled: false }), lam(0xffffff, { map: canvasTex(256, 256, speckle('#d9c598'), .22, .22) }), 45, 0, 0, beach);
+    sand.rotation.y = -Math.PI / 2;
+    const slope = Math.atan2(2.1, 5.7), wet = add(box(90, .02, 1.5), new THREE.MeshPhongMaterial({ color: 0x8f7a55, shininess: 90, transparent: true, opacity: .75 }), 0, .27, -1.19, beach);
+    wet.rotation.x = -slope;
+    for (let i = 0; i < 2; i++) for (let x = -44; x < 45; x += 2.2) {       // 寄せる白波
+      const g = floaters(x, -1.95 - i * 1.3, beach);
+      const foam = add(new THREE.SphereGeometry(1, 10, 6), new THREE.MeshBasicMaterial({ color: 0xf4fbff, transparent: true, opacity: .7 - i * .3, depthWrite: false }), rnd(-.4, .4), .02, rnd(-.25, .25), g);
+      foam.scale.set(rnd(.9, 1.5), .025, rnd(.08, .2));
+    }
+    for (const side of [-1, 1]) {
+      const cape = add(new THREE.SphereGeometry(10, 24, 12), lam(0xc9b58a), side * 34, -3, -24, beach); cape.scale.set(1, .45, 2.4);
+      for (let i = 0; i < 26; i++) {
+        const x = side * rnd(28, 37), z = rnd(-40, -8), h = rnd(1.6, 3.2), y = .4;
+        add(cylg(.09, .18, h, 6), wood, x, y + h / 2, z, beach);
+        for (let k = 0; k < 3; k++) add(new THREE.ConeGeometry(1.25 - k * .3, .8, 9), lam(0x2f5233), x, y + h + k * .45, z, beach);
+      }
+    }
+    for (let i = 0; i < 6; i++) { const l = add(cylg(.07, .11, rnd(.8, 1.8), 7), wood, (i % 2 ? 1 : -1) * rnd(2.5, 11), DECK + .08, rnd(.6, 2), beach); l.rotation.set(Math.PI / 2, 0, rnd(0, 3)); }
+    for (let i = 0; i < 80; i++) add(new THREE.SphereGeometry(rnd(.02, .055), 8, 4, 0, 6.3, 0, 1.4), phong(Math.random() < .5 ? 0xf3e9da : 0xd9a98c, 60), rnd(-9, 9), DECK + .005, rnd(-.2, 2.1), beach);
+    add(cylg(.025, .025, 2, 8), steel, -4.6, DECK + 1, 1.2, beach); add(new THREE.ConeGeometry(1.2, .45, 12), red, -4.6, DECK + 2.1, 1.2, beach);
+    add(box(.7, .36, .38), white, 1.9, DECK + .18, 1.3, beach); add(cylg(.24, .2, .42), phong(0x2f6fb5, 40), -1.6, DECK + .21, 1.3, beach);
+  }
+  // 沖の消波ブロック: 積み上がったテトラ、大きな灯台、島と貨物船（陸は見えない）
+  const leg = cylg(.2, .5, 1.5, 8), up = V(0, 1, 0), dirs = [V(0, 1, 0), V(.943, -.333, 0), V(-.471, -.333, .816), V(-.471, -.333, -.816)];
+  const tetra = (x, y, z, k) => { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.set(rnd(0, 6), rnd(0, 6), 0); g.scale.setScalar(k); offshore.add(g); for (const d of dirs) { const m = add(leg, lam(0xa9a69b), d.x * .65, d.y * .65, d.z * .65, g); m.quaternion.setFromUnitVectors(up, d); } };
+  for (const side of [-1, 1]) for (let i = 0; i < 90; i++) { const u = Math.random(); tetra(side * (12.5 + u * 8 + rnd(0, 1.5)), -.6 + u * rnd(1.5, 4), rnd(-30, -1), rnd(.9, 1.6)); }
+  for (let i = 0; i < 30; i++) tetra(rnd(9, 22), rnd(-.4, 1.2), rnd(-47, -40), rnd(1, 1.5));
+  add(cylg(1.3, 2, 12, 20), phong(0xf1f1ec, 30), 15, 8, -44, offshore); add(cylg(1.7, 1.7, .4, 20), phong(0x333333), 15, 14.2, -44, offshore);
+  add(cylg(.9, .9, 1.6, 12), phong(0x9fd8e8, 140), 15, 15.2, -44, offshore); add(new THREE.ConeGeometry(1.3, 1.3, 16), red, 15, 16.6, -44, offshore); add(cylg(1.66, 1.72, 2, 20), red, 15, 7, -44, offshore);
+  for (const [x, z, r] of [[-130, -300, 34], [-92, -320, 20], [190, -360, 46]]) { const m = add(new THREE.SphereGeometry(r, 20, 10), lam(0x42604a), x, -r * .45, z, offshore); m.scale.y = .8; }
+  add(box(34, 4, 6), phong(0x7a2e2a), -35, 2, -240, offshore); add(box(7, 8, 5), white, -47, 8, -240, offshore); for (let i = 0; i < 5; i++) add(box(4, 3, 5), phong(colors[i]), -37 + i * 5, 5.5, -240, offshore);
+}
+// 散策できる陸地（河口・砂浜・消波ブロック）
+{ const [, river, beach, offshore] = scenery, wood = lam(0x6a4d33), dark = lam(0x4a3524), white = phong(0xeceff1, 40), red = phong(0xb03a2a, 30), stone = lam(0x8d8a80);
+  // 河口: 草の土手、土の道、木立、葦の株、漁小屋、ベンチ
+  add(box(60, .03, 29), lam(0xffffff, { map: canvasTex(256, 256, speckle('#62813c'), 22, 11) }), 0, DECK + .01, 15.2, river);
+  add(box(60, .02, 2.4), lam(0xffffff, { map: canvasTex(256, 256, speckle('#9c8257'), 24, 1) }), 0, DECK + .035, 3.6, river);
+  for (let i = 0; i < 300; i++) { const b = add(new THREE.ConeGeometry(.035, rnd(.18, .5), 4), lam(Math.random() < .5 ? 0x6f9a3e : 0x8a9a46), rnd(-28, 28), DECK + .15, Math.random() < .25 ? rnd(.7, 1.8) : rnd(5, 27), river); b.rotation.z = rnd(-.2, .2); }
+  for (let i = 0; i < 60; i++) add(new THREE.SphereGeometry(.035, 6, 4), lam(Math.random() < .5 ? 0xf2d94a : 0xf4f4f0), rnd(-26, 26), DECK + .09, rnd(5, 24), river);
+  for (let x = -26; x <= 26; x += 5.2) { const h = rnd(1.4, 2.4), z = rnd(24.5, 28.5); add(cylg(.14, .22, h, 7), wood, x, DECK + h / 2, z, river); const c = add(new THREE.IcosahedronGeometry(rnd(1.1, 1.8), 1), lam(0x48702f), x, DECK + h + .9, z, river); c.scale.y = .85; }
+  add(box(5, 2.4, 4), lam(0x8a6a48), 12, DECK + 1.2, 15.5, river); const roof = add(new THREE.ConeGeometry(4.1, 1.5, 4), lam(0x3f4a52), 12, DECK + 3.15, 15.5, river); roof.rotation.y = Math.PI / 4; add(box(1.1, 1.7, .08), dark, 12, DECK + .85, 13.47, river);
+  add(box(2.2, .1, .6), wood, -11.8, DECK + .5, 7, river); add(box(2.2, .5, .08), wood, -11.8, DECK + .85, 7.34, river); for (const s of [-1, 1]) add(box(.12, .5, .5), dark, -11.8 + s * .95, DECK + .25, 7, river);
+  // 砂浜: 海の家、引き上げた舟、流木、浜の草、足あと
+  add(box(7, .12, 4.4), wood, 12, DECK + .1, 14.5, beach); for (const x of [8.8, 15.2]) for (const z of [12.7, 16.3]) add(cylg(.09, .09, 2.6, 8), wood, x, DECK + 1.4, z, beach);
+  for (let i = 0; i < 10; i++) add(box(.75, .12, 5), i % 2 ? white : red, 8.63 + i * .75, DECK + 2.75, 14.5, beach);
+  add(box(6, .9, .5), lam(0x9a7a55), 12, DECK + .6, 16.4, beach); add(box(1.6, .5, .06), white, 12, DECK + 2.35, 12.02, beach);
+  add(box(3, .45, 1.3), lam(0x2f6f8b), -10.7, DECK + .25, 6, beach); add(box(2.7, .06, 1.05), dark, -10.7, DECK + .49, 6, beach); add(box(.2, .12, 1.3), white, -10.7, DECK + .55, 6, beach);
+  for (let i = 0; i < 14; i++) { const l = add(cylg(.05, .1, rnd(.6, 1.7), 6), wood, rnd(-21, 21), DECK + .06, rnd(3, 22), beach); l.rotation.set(Math.PI / 2, 0, rnd(0, 3)); }
+  for (let i = 0; i < 420; i++) { const x = rnd(-28, 28), z = rnd(17, 29); const b = add(new THREE.ConeGeometry(.025, rnd(.25, .6), 4), lam(0x9aa45c), x, DECK + .2, z, beach); b.rotation.z = rnd(-.3, .3); }
+  for (let i = 0; i < 34; i++) add(cylg(.07, .07, .012, 8), lam(0xbfa97c), -2 + (i % 2) * .28 + Math.sin(i * .2) * 1.5, DECK + .008, 2.6 + i * .5, beach);
+  // 沖の消波ブロック: コンクリートの上面を囲むテトラ、手すり、灯標
+  const leg = cylg(.2, .5, 1.5, 8), up = V(0, 1, 0), dirs = [V(0, 1, 0), V(.943, -.333, 0), V(-.471, -.333, .816), V(-.471, -.333, -.816)];
+  const tetra = (x, y, z, k) => { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.set(rnd(0, 6), rnd(0, 6), 0); g.scale.setScalar(k); offshore.add(g); for (const d of dirs) { const m = add(leg, lam(0xb0ada2), d.x * .65, d.y * .65, d.z * .65, g); m.quaternion.setFromUnitVectors(up, d); } };
+  for (const s of [-1, 1]) for (let i = 0; i < 60; i++) tetra(s * rnd(20.8, 28.5), DECK + rnd(.1, 1.3), rnd(1.5, 26), rnd(.8, 1.3));
+  for (let i = 0; i < 110; i++) tetra(rnd(-22, 22), DECK + rnd(.1, 1.6), rnd(15.8, 24), rnd(.8, 1.3));
+  for (let x = -18; x <= 18; x += 3) { if (Math.abs(x) < 4) continue; add(cylg(.04, .04, .9, 8), phong(0xaab2b8, 80), x, DECK + .45, .55, offshore); }
+  for (const s of [-1, 1]) add(box(14, .06, .06), phong(0xaab2b8, 80), s * 11, DECK + .9, .55, offshore);
+  add(cylg(.7, .9, 4, 16), white, 11.3, DECK + 2, 10.3, offshore); add(cylg(.75, .75, .5, 16), red, 11.3, DECK + 2.6, 10.3, offshore); add(new THREE.ConeGeometry(.75, .8, 16), red, 11.3, DECK + 4.4, 10.3, offshore);
+  for (let x = -18; x <= 18; x += 6) add(box(.08, .01, 13), lam(0x6f6e68), x, DECK + .006, 7.5, offshore);
+  for (let i = 0; i < 9; i++) add(cylg(rnd(.2, .7), rnd(.2, .7), .008, 12), phong(0x2c4652, 120), rnd(-16, 16), DECK + .007, rnd(1.5, 12), offshore);
+}
+// 港の部品と岸壁の色
+const LOOK = [
+  { boats: true, wall: true, hills: true, quay: 0xffffff, fog: 0xb9cfdc },
+  { boats: false, wall: false, hills: true, quay: 0xc2b48c, fog: 0xc3cdb4 },
+  { boats: false, wall: false, hills: true, quay: 0xffffff, fog: 0xc9dbe4, beach: true },
+  { boats: false, wall: false, hills: false, quay: 0x9a9a96, fog: 0x9fc3e0 }
+];
+
+// 足元と生き物を場所に合わせる（散策もその場所を歩く）。砂浜は岸壁がなく、猫もいない
+function updateLand() {
+  const look = LOOK[inv.point];
+  area = AREAS[inv.point];
+  scenery.forEach((g, i) => { g.visible = i === inv.point; });
+  harbor.quay.visible = !look.beach; harbor.decor.visible = inv.point === 0;
+  harbor.boats.visible = look.boats; harbor.wall.visible = look.wall;
+  for (const P of pets) {
+    P.a.g.visible = !(look.beach && P.type === 'cat');
+    for (let n = 0; blocked(P.x, P.z) && n < 40; n++) { P.x = rnd(-14, 14); P.z = rnd(1.4, 10); P.state = 'idle'; }
+    P.a.g.position.set(P.x, groundY(P.z), P.z);
+  }
+  if (walking && blocked(spot.x, spot.z)) { spot.x = 0; spot.z = 1.6; }
+}
+const freeFish = m => { scene.remove(m); m.children[0].geometry.dispose(); m.children[1].geometry.dispose(); };
+function populate() {
+  computeCond(); Object.assign(COUNT, cond.count);
+  const spread = (sp, total, spots) => spots.forEach(([x, z0], i) => {
+    const [n0, n1] = point.zone || [-21, -2], z = n1 + (z0 + 2) / 19 * (n1 - n0);
+    const s = { sp, x, z, y: schoolDepth(sp), ty: 0, h: rnd(0, 6.3), tx: x, tz: z, tt: 0 }; s.ty = s.y; schools.push(s);
+    for (let n = Math.floor((total + i) / spots.length); n > 0; n--) newFish(s);
+  });
+  [AREA.z0, AREA.z1] = point.zone || [-21, -2];
+  spread('bora', COUNT.bora, [[0, -5], [-8, -10], [7, -13], [-11, -4], [11, -6], [2, -17], [-4, -6], [5, -3], [-12, -15], [12, -17]]);
+  spread('konoshiro', COUNT.konoshiro, [[3, -7], [-6, -13]]);
+  spread('seigo', COUNT.seigo, [[-4, -5], [6, -8], [-9, -14]]);
+}
+function setPoint(index, quiet) {
+  clearRig(); charge = null;
+  if (trophy) { freeFish(trophy.f.m); trophy = null; }
+  if (thief) { if (thief.mode === 'carry') freeFish(thief.f.m); scene.remove(thief.g); thief = null; }
+  if (fever) { fever = null; feverWait = rnd(120, 360); $('fever').style.display = 'none'; }
+  while (fish.length) dropFish(fish[0]);
+  schools.length = 0;
+  point = POINTS[index] || POINTS[0]; inv.point = POINTS.indexOf(point);
+  waterMat.uniforms.deep.value.set(...point.water);
+  const look = LOOK[inv.point];
+  harbor.hills.visible = look.hills; updateLand();
+  harbor.quayMat.color.set(look.quay); fogBase.set(look.fog);
+  if (window.endSuna) endSuna();
+  window.pointName = point.name; stale = []; populate(); applySky(); clockText(); save(); renderUI();
+  if (!quiet) { Snd.swing(); toast(`${point.name}に移動した`); }
+}
+const stars = n => '★'.repeat(n) + '☆'.repeat(5 - n);
+function showPoints(on) {
+  $('points').style.display = on ? 'flex' : 'none';
+  if (!on) return;
+  charge = null; drawPower();
+  $('points').innerHTML = `<div><h2>ポイントと時間</h2><p>${window.clockHtml}<br><small>時間帯：${cond.period.note}／今日：${cond.day.note}</small></p><div class="times">` + PERIODS.map((p, i) =>
+    `<button data-t="${i}" ${p === cond.period ? 'class="now"' : ''}><b>${p.name}</b><br><small>${p.from}時〜</small></button>`).join('') + '</div>' + POINTS.map((p, i) =>
+    `<button data-i="${i}" ${p === point ? 'class="now"' : ''}><b>${p.name}</b>${p === point ? '（今ここ）' : ''}<br>釣れやすさ ${stars(p.ease)}　多いサイズ：${p.many}<br><small>${p.note}</small></button>`).join('') +
+    '<button data-i="close">閉じる</button></div>';
+  for (const b of $('points').querySelectorAll('button')) b.onclick = () => {
+    const i = b.dataset.i;
+    if (b.dataset.t !== undefined) { setTime(+b.dataset.t); showPoints(true); return; }
+    showPoints(false); if (i !== 'close' && POINTS[+i] !== point) setPoint(+i);
+  };
+}
+$('move').onclick = () => { $('move').blur(); if (playing && !walking) showPoints(true); };
+// 空と光を時間帯に合わせる
+const tint = { value: V(1, 1, 1) };
+for (const m of [sky.material, waterMat]) {
+  m.uniforms.tint = tint;
+  m.fragmentShader = 'uniform vec3 tint;\n' + m.fragmentShader.replace(/\}\s*$/, '  gl_FragColor.rgb *= tint;\n}');
+  m.needsUpdate = true;
+}
+const lights = scene.children.filter(o => o.isLight).map(l => ({ l, base: l.intensity })), fogBase = scene.fog.color.clone();
+function applySky() {
+  const p = cond.period;
+  tint.value.set(...p.tint);
+  for (const { l, base } of lights) l.intensity = base * p.light;
+  scene.fog.color.copy(fogBase).multiply(new THREE.Color(...p.tint));
+}
+function clockText() {
+  const hour = Math.floor(clock.t);
+  window.clockHtml = `${clock.day}日目 ${hour}:00 ${cond.period.name}<br>今日：${cond.day.name}`;
+}
+let stale = [], swapT = 0, shownHour = -1;
+function changeCond(announce) {                                            // 時間帯か日が変わった: 魚を少しずつ入れ替える
+  computeCond(); Object.assign(COUNT, cond.count); applySky();
+  stale = fish.filter(f => !f.school.fever && !f.school.over);
+  if (announce) toast(`${cond.period.name}になった（${cond.period.note}）`, '#ffd8a0');
+}
+function advance(hours) {
+  const before = periodNow(), day = clock.day;
+  clock.t += hours; while (clock.t >= 24) { clock.t -= 24; clock.day++; }
+  if (periodNow() !== before || clock.day !== day) changeCond(true);
+  const hour = Math.floor(clock.t);
+  if (hour !== shownHour) { shownHour = hour; inv.clock = { day: clock.day, t: clock.t }; clockText(); save(); renderUI(); }
+}
+function setTime(i) {                                                      // 選んだ時間帯の始まりへ。魚もすぐ入れ替わる
+  const p = PERIODS[i]; if (!p || p === cond.period) return;
+  clock.t = p.from; shownHour = p.from; inv.clock = { day: clock.day, t: clock.t };
+  setPoint(inv.point, true); toast(`${p.name}にした（${p.note}）`, '#ffd8a0');
+}
+function updateClock(dt) {
+  if (!playing) return;
+  advance(dt / HOUR_SEC);
+  if (stale.length && (swapT -= dt) <= 0) {
+    swapT = .15; const f = stale.pop();
+    if (fish.includes(f) && !(rig && rig.fish === f) && !(thief && thief.f === f)) {
+      const s = f.school; dropFish(f);
+      if (fish.filter(x => x.sp === s.sp && !x.school.fever && !x.school.over).length < COUNT[s.sp]) newFish(s);
+    }
+  }
+}
+Object.assign(clock, inv.clock);
+setPoint(inv.point || 0, true);
