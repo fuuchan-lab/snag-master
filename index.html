@@ -48,6 +48,39 @@
   #title div{background:rgba(8,18,26,.92);border-radius:14px;padding:22px 30px;max-width:440px;text-align:center;line-height:1.8}
   #title h1{margin:0 0 6px;font-size:30px}
   #title button{font-size:18px;padding:8px 36px;margin-top:8px}
+  #lang{background:transparent;border:1px solid rgba(255,255,255,.45)}
+  #title #lang{font-size:13px;padding:4px 14px}
+  #helpbtn,#retrieve,#goleft,#goright{position:fixed;display:none;z-index:1;touch-action:none;-webkit-touch-callout:none}
+  body.touch,body.touch button{touch-action:manipulation;-webkit-touch-callout:none}
+  body.touch .panel{font-size:11px;line-height:1.5;padding:6px 8px}
+  body.touch #hud{left:6px;top:6px;max-width:46%}
+  body.touch #side{right:6px;top:6px;width:128px;max-height:38%}
+  body.touch #side .row{font-size:11px}
+  body.touch #layers{left:6px;top:132px;width:62px}
+  body.touch #column{height:120px}
+  body.touch #help{display:none;left:6px;right:6px;bottom:120px;font-size:12px;z-index:3}
+  body.touch.showhelp #help{display:block}
+  body.touch #helpbtn{left:50%;bottom:12px;margin-left:-22px;width:44px;height:44px;border-radius:22px;font-size:20px;background:rgba(8,18,26,.75)}
+  body.touch #stop,body.touch #move{font-size:13px;padding:10px}
+  body.touch #stop{right:6px;bottom:12px}
+  body.touch #move{right:6px;bottom:62px}
+  body.touch #retrieve{right:6px;bottom:112px;font-size:15px;padding:12px 20px}
+  body.touch #goleft,body.touch #goright{bottom:12px;width:56px;height:52px;font-size:20px}
+  body.touch #goleft{left:6px}
+  body.touch #goright{left:68px}
+  body.touch #pad{right:auto;left:6px;bottom:66px}
+  body.touch #meter,body.touch #power{bottom:172px;width:min(300px,82vw)}
+  body.touch #msg{font-size:17px;white-space:normal;width:92%;text-align:center;top:30%}
+  body.touch #fever{top:auto;bottom:230px;font-size:14px}
+  body.touch #suna{top:auto;bottom:262px;font-size:12px;white-space:normal;width:86%;text-align:center}
+  @media (max-height:500px){
+    body.touch #layers{top:124px}
+    body.touch #column{height:80px}
+    body.touch #meter,body.touch #power{bottom:70px}
+    body.touch #fever{bottom:120px}
+    body.touch #suna{bottom:150px}
+    body.touch #title div{padding:10px 20px;line-height:1.5}
+  }
 </style>
 </head>
 <body>
@@ -88,7 +121,9 @@ addEventListener('error', e => {
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="animals.js"></script>
+<script src="i18n.js"></script>
 <script src="game.js"></script>
+<script src="mobile.js"></script>
 <script src="walk.js"></script>
 <script src="points.js"></script>
 <script src="events.js"></script>

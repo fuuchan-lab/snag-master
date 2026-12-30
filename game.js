@@ -739,7 +739,7 @@ el.addEventListener('pointerdown', e => {
 });
 el.addEventListener('pointermove', e => {
   if (!drag) return;
-  if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 6) drag.moved = true;
+  if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > (e.pointerType === 'touch' ? 14 : 6)) drag.moved = true;   // 指は少し揺れる
   if (drag.moved) { charge = null; drawPower(); yaw += (e.clientX - drag.x) * .004; if (!walking) yaw = clamp(yaw, -1.35, 1.35); pitch = clamp(pitch + (e.clientY - drag.y) * .004, walking ? -1.35 : -1.1, walking ? .6 : .25); }
   drag.x = e.clientX; drag.y = e.clientY;
 });
