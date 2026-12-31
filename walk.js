@@ -193,7 +193,7 @@ function setWalking(on) {
   hand.visible = !on; $('move').style.display = on ? 'none' : ''; showPoints(false); $('layers').style.display = on ? 'none' : ''; $('pad').style.display = on ? 'grid' : 'none';
   $('stop').textContent = on ? '釣りに戻る' : '中止（エリア散策）';
   $('help').innerHTML = on
-    ? 'W A S D / 矢印ボタン：歩く　ドラッグ：見回す<br>近くの生き物に、魚籠の魚をあげられる（F：新しい1匹）<br>Q / 右上のボタン：釣りに戻る'
+    ? 'W A S D / 矢印ボタン：歩く　↺ ↻ / ドラッグ：向きを変える<br>近くの生き物に、魚籠の魚をあげられる（F：新しい1匹）<br>Q / 右上のボタン：釣りに戻る'
     : fishingHelp;
   shownNear = null; renderUI();
 }
@@ -211,6 +211,7 @@ addEventListener('keydown', e => {
 });
 function walkStep(dt) {
   const go = (...c) => c.some(k => keys[k] || pad[k]) ? 1 : 0;
+  yaw += (go('TurnLeft') - go('TurnRight')) * 1.8 * dt;                       // 旋回ボタン: 1秒で約100度
   const f = go('KeyW', 'ArrowUp') - go('KeyS', 'ArrowDown'), s = go('KeyD', 'ArrowRight') - go('KeyA', 'ArrowLeft');
   if (f || s) {
     const k = 3 * dt / Math.hypot(f, s), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
