@@ -12,9 +12,43 @@ let point = POINTS[0];
 
 // ---------------- 砂浜の波 ----------------
 // 沖から寄せる白い波頭と、砂を駆け上がっては引いていく薄い水
-const sandY = z => z < -1.87 ? (z + 1.87) * .28 : Math.min(DECK, (z + 1.87) * .37);
+// 砂浜の海岸線: 手前の浜(z = -1.87)と左右の岬をひと続きにし、角は緩やかな入り江のカーブにする
+const shoreX = z => 30 + 6 * clamp(-z / 70, 0, 1) + Math.sin(z * .11) * 2.6 + Math.sin(z * .29) * 1.1;   // 左右の波打ち際(沖へ行くほど少し開く)
+const CURVE = 12;                                                        // 角を丸める大きさ(m)
+const coastS = (x, z) => { const a = z + 1.87, b = Math.abs(x) - shoreX(z), h = Math.max(CURVE - Math.abs(a - b), 0); return Math.max(a, b) + h * h / (4 * CURVE); };   // 海岸線から陸側へ何mか(沖はマイナス)
+const lerpTable = (t, v) => { for (let i = 1; i < t.length; i++) if (v <= t[i][0]) { const [a, p] = t[i - 1], [b, q] = t[i]; return p + (q - p) * (v - a) / (b - a); } return t[t.length - 1][1]; };
+const BED = [[0, 0], [.93, -.26], [2.13, -.55], [3.63, -.9], [5.63, -1.4], [8.13, -1.9], [30, -2.3]];
+const RISE = [[0, 0], [.77, .29], [1.87, .69], [3.07, 1.09], [4.07, DECK - .06], [5.27, DECK]];
+const headY = (d, z) => (d < 13 ? d * .075 : .975 + (Math.min(d - 13, 34) * .15 + Math.sin(d * .35 + z * .13) * .5 + Math.sin(z * .21) * .4) * clamp(-z / 16, 0, 1)) * clamp((z + 96) / 26, 0, 1)
+  + DECK * clamp((z + 9) / 8, 0, 1) * clamp((d - 6) / 8, 0, 1) - .05;           // 手前の浜へはなだらかにつなぐ
+// 浜の左右の端は、手前の浜と同じ高さの平らな陸にして、浜の奥の陸(z = 30)まで続ける
+const landY = (d, z) => { const h = headY(d, z), k = clamp((z + 12) / 11, 0, 1); return h + (Math.min(h, DECK - .03 + clamp((z - 8) / 20, 0, 1) * .03) - h) * k; };
+const coastH = (x, z) => {                                                // 地面と海底の高さ
+  const s = coastS(x, z), sink = clamp((-80 - z) / 16, 0, 1) * 1.2;
+  if (s <= 0) return lerpTable(BED, -s) - sink;
+  const side = Math.max(landY(s, z), Math.min(s * .075, .3) * clamp((z + 96) / 26, 0, 1)), front = lerpTable(RISE, s);
+  return side + (front - side) * clamp((z + 14) / 13, 0, 1) - sink;
+};
+// 海岸線を等間隔の点にしたもの(左の沖 → 手前 → 右の沖)。n は陸の向き
+const COAST = (() => {
+  const O = -45, fine = [];
+  for (let i = 0; i <= 900; i++) {
+    const th = -2.17 + 4.34 * i / 900, dx = Math.sin(th), dz = Math.cos(th);        // 沖の一点から見回して、海岸線を探す
+    let lo = 0, hi = 90; for (let k = 0; k < 24; k++) { const r = (lo + hi) / 2; coastS(dx * r, O + dz * r) < 0 ? lo = r : hi = r; }
+    fine.push([dx * lo, O + dz * lo]);
+  }
+  const pts = []; let L = 0, next = 0;
+  for (let i = 1; i < fine.length; i++) {
+    const [ax, az] = fine[i - 1], [bx, bz] = fine[i], len = Math.hypot(bx - ax, bz - az);
+    for (; next <= L + len; next += .6) { const k = (next - L) / len, x = ax + (bx - ax) * k, z = az + (bz - az) * k,
+      gx = coastS(x + .1, z) - coastS(x - .1, z), gz = coastS(x, z + .1) - coastS(x, z - .1), g = Math.hypot(gx, gz) || 1;
+      pts.push({ x, z, nx: gx / g, nz: gz / g, L: next }); }
+    L += len;
+  }
+  return pts;
+})();
 const surf = [0, 1, 2].map(n => {
-  const X = 180, pos = new Float32Array((X + 1) * 3 * 3), color = new Float32Array((X + 1) * 3 * 4), idx = [];
+  const X = COAST.length - 1, pos = new Float32Array((X + 1) * 3 * 3), color = new Float32Array((X + 1) * 3 * 4), idx = [];
   for (let i = 0; i < X; i++) for (let j = 0; j < 2; j++) { const a = i * 3 + j, b = a + 3; idx.push(a, b, a + 1, a + 1, b, b + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(color, 4)); g.setIndex(idx);
   const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
@@ -150,70 +184,33 @@ function rowBoat(parent, x, z) {                                             // 
     const inland = (x, z) => { const n = patch(x, z), t = clamp(Math.max((Math.abs(x) - 31 + n) / 12, (z - 22 + n) / 11), 0, 1); return t * t * (3 - 2 * t); };
     const tintOf = c => [c.r / SAND.r, c.g / SAND.g, c.b / SAND.b];           // 地面の色 → 砂の絵に掛ける倍率
     const groundColor = (x, z) => SAND.clone().lerp(GRASS, inland(x, z));
-    { // 砂: 陸から波打ち際、水の中へと一続き。水の中は深くなるほど透けて消える
-      const prof = [[30, DECK], [28, DECK], [26, DECK], [24, DECK], [22, DECK], [20, DECK], [18, DECK], [8, DECK], [3.4, DECK], [2.2, DECK - .06], [1.2, 1.09], [0, .69], [-1.1, .29], [-1.87, 0]];
-      const X = 90, pos = [], color = [], uv = [], idx = [];
-      for (let i = 0; i <= X; i++) for (const [z, y] of prof) {
-        const x = -45 + i, wet = clamp((.42 - y) / .42, 0, 1), k = 1 - wet * .3, alpha = y >= 0 ? 1 : clamp(1 + y / 1.3, 0, 1);
-        pos.push(x, y, z); uv.push(x, z); const g = z > -1 ? tintOf(groundColor(x, z)) : [1, 1, 1];
-        color.push(k * g[0], k * (1 - wet * .04) * g[1], k * (1 - wet * .12) * g[2], y >= 0 ? 1 : alpha * clamp((45 - Math.abs(x)) / 5, 0, 1));
+    const col = { dry: new THREE.Color(0xdcc897), grass: new THREE.Color(0x8c9a58), deep: new THREE.Color(0x4c6a3a) };
+    { // 浜・左右の岬・海底をまとめた1枚の地形。水の中は深くなるほど透けて消える
+      const span = (stops, from) => { const out = [from]; let v = from; for (const [to, step] of stops) { while (v < to - 1e-6) { v = Math.min(to, v + step); out.push(v); } } return out; };
+      const xs = span([[-90, 12], [-55, 3.5], [55, .9], [90, 3.5], [215, 12]], -215), zs = span([[-72, 2.4], [-14, 1.2], [8, .6], [30, 1.4]], -96);
+      const pos = [], color = [], uv = [], idx = [], c = new THREE.Color();
+      for (const x of xs) for (const z of zs) {
+        const y = coastH(x, z), s = coastS(x, z), d = Math.max(s, 0), n = Math.sin(d * 1.7 + z * .9) * Math.sin(d * .6 - z * 1.3), u = clamp((z + 14) / 13, 0, 1);
+        c.copy(col.dry).lerp(col.grass, clamp((d - 8 + n * 4 + patch(x, z)) / 10, 0, 1)).lerp(col.deep, clamp((d - 19 + n * 4) / 6, 0, 1)).multiplyScalar(1 + n * .06 * clamp(d / 3, 0, 1));
+        c.lerp(groundColor(x, z), u);                                        // 手前は、砂浜と同じ混ぜ方
+        const wet = clamp((1.15 - s) / 1.15, 0, 1), k = 1 - wet * .3, [r, g, b] = tintOf(c);
+        pos.push(x, y, z); uv.push(x, z); color.push(k * r, k * (1 - wet * .04) * g, k * (1 - wet * .12) * b, y >= 0 ? 1 : clamp(1 + y / 1.3, 0, 1));
       }
-      const M = prof.length;
-      for (let i = 0; i < X; i++) for (let j = 0; j < M - 1; j++) { const a = i * M + j, b = a + M; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+      const M = zs.length;
+      for (let i = 0; i < xs.length - 1; i++) for (let j = 0; j < M - 1; j++) { const a = i * M + j, b = a + M; idx.push(a, a + 1, b, a + 1, b + 1, b); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(color, 4)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
       g.setIndex(idx); g.computeVertexNormals();
       add(g, new THREE.MeshLambertMaterial({ map: sandMap, vertexColors: true, transparent: true, side: THREE.DoubleSide }), 0, 0, 0, beach).renderOrder = 1;
     }
     beach.add(...surf.map(w => w.mesh));
-    // 両脇の浜: 波打ち際から陸へ向かって、濡れた砂 → 乾いた砂 → 砂丘の草 → 松林 と高くなる
-    const shoreX = z => 30 + 6 * clamp(-z / 70, 0, 1) + Math.sin(z * .11) * 2.6 + Math.sin(z * .29) * 1.1;   // 波打ち際の線(沖へ行くほど少し開く)
-    const headY = (d, z) => (d < 0 ? d * .3 : d < 13 ? d * .075 : .975 + (Math.min(d - 13, 34) * .15 + Math.sin(d * .35 + z * .13) * .5 + Math.sin(z * .21) * .4) * clamp(-z / 16, 0, 1)) * clamp((z + 96) / 26, 0, 1)
-      + DECK * clamp((z + 9) / 8, 0, 1) * clamp((d - 6) / 8, 0, 1) - .05;           // 手前の浜へはなだらかにつなぐ
-    // 浜の左右の端は、手前の浜と同じ高さの平らな陸にして、浜の奥の陸(z = 30)まで続ける
-    const landY = (d, z) => { const h = headY(d, z), k = clamp((z + 12) / 11, 0, 1); return h + (Math.min(h, DECK - .03 + clamp((z - 8) / 20, 0, 1) * .03) - h) * k; };
-    const col = { wet: new THREE.Color(0x9a845c), dry: new THREE.Color(0xdcc897), grass: new THREE.Color(0x8c9a58), deep: new THREE.Color(0x4c6a3a) };
-    { // 水の中の海底: 手前の浜からの深さと、左右の浜からの深さの浅い方。境目のない1枚の面にする
-      const bed = [[-1.87, 0], [-2.8, -.26], [-4, -.55], [-5.5, -.9], [-7.5, -1.4], [-10, -1.9]];
-      const beachY = z => { for (let i = 1; i < bed.length; i++) if (z >= bed[i][0]) { const [z0, y0] = bed[i - 1], [z1, y1] = bed[i]; return y0 + (y1 - y0) * (z - z0) / (z1 - z0); } return -1.9; };
-      const zs = [-1.87, -2.3, -2.8, -3.4, -4, -4.7, -5.5, -6.5, -7.5, -8.7, -10]; for (let z = -11.5; z > -80; z -= 1.5) zs.push(z);
-      const X = 110, pos = [], color = [], uv = [], idx = [];
-      for (let i = 0; i <= X; i++) for (const z of zs) {
-        const x = -55 + i, d = Math.abs(x) - shoreX(z), side = d * .17 - .03 - clamp((-70 - z) / 8, 0, 1) * 2;
-        const y = Math.min(Math.max(beachY(z), side), d > 0 ? -.09 : 0), wet = clamp((.42 - y) / .42, 0, 1), k = 1 - wet * .3;
-        pos.push(x, y, z); uv.push(x, z); color.push(k, k * (1 - wet * .04), k * (1 - wet * .12), clamp(1 + y / 1.3, 0, 1));
-      }
-      const M = zs.length;
-      for (let i = 0; i < X; i++) for (let j = 0; j < M - 1; j++) { const a = i * M + j, b = a + M; idx.push(a, b, a + 1, a + 1, b, b + 1); }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(color, 4)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-      g.setIndex(idx); g.computeVertexNormals();
-      add(g, new THREE.MeshLambertMaterial({ map: sandMap, vertexColors: true, transparent: true, side: THREE.DoubleSide }), 0, 0, 0, beach).renderOrder = 1;
-    }
     for (const side of [-1, 1]) {
-      const X = 60, Z = 94, pos = [], color = [], uv = [], idx = [], c = new THREE.Color();
-      for (let i = 0; i <= X; i++) for (let j = 0; j <= Z; j++) {
-        const d = Math.pow(i / X, 1.7) * 167, z = -96 + j / Z * 126, n = Math.sin(d * 1.7 + z * .9) * Math.sin(d * .6 - z * 1.3);
-        pos.push(side * (shoreX(z) + d), landY(d, z), z);
-        if (d < 2.2) c.copy(col.wet).lerp(col.dry, clamp((d - .8) / 1.4, 0, 1));
-        else c.copy(col.dry).lerp(col.grass, clamp((d - 8 + n * 4 + patch(side * d, z)) / 10, 0, 1)).lerp(col.deep, clamp((d - 19 + n * 4) / 6, 0, 1));
-        c.multiplyScalar(1 + n * .06);
-        const x = side * (shoreX(z) + d); c.lerp(groundColor(x, z), clamp((z + 14) / 13, 0, 1));   // 手前は、砂浜と同じ混ぜ方にして境目を消す
-        color.push(...tintOf(c)); uv.push(x, z);
-      }
-      for (let i = 0; i < X; i++) for (let j = 0; j < Z; j++) { const a = i * (Z + 1) + j, b = a + Z + 1; if (side > 0) idx.push(a, a + 1, b, a + 1, b + 1, b); else idx.push(a, b, a + 1, a + 1, b, b + 1); }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
-      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-      g.setIndex(idx); g.computeVertexNormals(); add(g, new THREE.MeshLambertMaterial({ map: sandMap, vertexColors: true }), 0, 0, 0, beach);
-      Foliage.plant(beach, 'pine', Array.from({ length: 62 }, () => { const d = rnd(16, 46), z = rnd(-72, -3); return { x: side * (shoreX(z) + d), y: landY(d, z) - .15, z, h: rnd(2.6, 5) }; }));   // 松は波打ち際から 16m 以上、陸の奥に
-      const onSide = (d0, d1, z0, z1, size, lift) => () => { const d = rnd(d0, d1), z = rnd(z0, z1); return { x: side * (shoreX(z) + d), y: landY(d, z) + (lift || 0), z, s: size() }; };
+      Foliage.plant(beach, 'pine', Array.from({ length: 62 }, () => { const d = rnd(16, 46), z = rnd(-72, -3); const x = side * (shoreX(z) + d); return { x, y: coastH(x, z) - .15, z, h: rnd(2.6, 5) }; }));   // 松は波打ち際から 16m 以上、陸の奥に
+      const onSide = (d0, d1, z0, z1, size, lift) => () => { const d = rnd(d0, d1), z = rnd(z0, z1); const x = side * (shoreX(z) + d); return { x, y: coastH(x, z) + (lift || 0), z, s: size() }; };
       const many = (n, f) => Array.from({ length: n }, f);
       Foliage.scatter(beach, 'grass', many(110, onSide(9, 20, -70, -2, () => rnd(.8, 1.4))));
       Foliage.scatter(beach, 'rock', many(14, onSide(-.6, 1.6, -60, -6, () => rnd(.3, .9))));
-      Foliage.plant(beach, 'pine', many(34, () => { const d = rnd(22, 52), z = rnd(-2, 29); return { x: side * (shoreX(z) + d), y: landY(d, z) - .15, z, h: rnd(2.8, 5) }; }));   // 左右の端の松林
+      Foliage.plant(beach, 'pine', many(34, () => { const d = rnd(22, 52), z = rnd(-2, 29); const x = side * (shoreX(z) + d); return { x, y: coastH(x, z) - .15, z, h: rnd(2.8, 5) }; }));   // 左右の端の松林
       Foliage.scatter(beach, 'drift', many(9, onSide(2, 8, -55, -3, () => rnd(.9, 1.5))));                      // 打ち上げられた流木
-      for (let z = -68; z < -1; z += 2.4) {                                 // 波打ち際の白波
-        const foam = add(new THREE.SphereGeometry(1, 8, 5), new THREE.MeshBasicMaterial({ color: 0xf4fbff, transparent: true, opacity: .55, depthWrite: false }), side * (shoreX(z) - .1 + rnd(-.3, .3)), .02, z, beach);
-        foam.scale.set(rnd(.12, .3), .02, rnd(1, 1.8));
-      }
     }
     const backY = z => DECK + Math.max(0, z - 34) * .16;                    // 浜の奥は陸が続き、少しずつ高くなる
     { const g = new THREE.PlaneGeometry(2, 1, 200, 70), P = g.attributes.position, U = g.attributes.uv, color = [];   // 手前ほど細かく割る
@@ -224,7 +221,7 @@ function rowBoat(parent, x, z) {                                             // 
       g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3)); g.computeVertexNormals();
       add(g, new THREE.MeshLambertMaterial({ map: sandMap, vertexColors: true, side: THREE.DoubleSide }), 0, 0, 0, beach); }
     { // 草の株: 草の色の所ほど密に。境目はまばらにして、砂になじませる
-      const groundH = (x, z) => Math.max(z >= 29.5 ? backY(z) : -9, Math.abs(x) <= 45 && z > -1 ? DECK : -9, landY(Math.abs(x) - shoreX(Math.min(z, 30)), z));
+      const groundH = (x, z) => z >= 29.5 ? backY(z) : coastH(x, z);
       const list = [], sow = (count, x0, x1, z0, z1, s0, s1, mirror) => { for (let n = 0, tries = 0; n < count && tries < count * 8; tries++) {
         const x = rnd(x0, x1) * (mirror && Math.random() < .5 ? -1 : 1), z = rnd(z0, z1), d = Math.abs(x) - shoreX(z);
         const t = z > -12 ? inland(x, z) : clamp((d - 9) / 8, 0, 1);
@@ -527,8 +524,9 @@ function updateSurf(dt) {
   surfT += dt;
   for (const { mesh, n, X } of surf) {
     const P = mesh.geometry.attributes.position, C = mesh.geometry.attributes.color;
+    const total = COAST[X].L;
     for (let i = 0; i <= X; i++) {
-      const x = -45 + i * .5, wob = Math.sin(x * .23 + n * 2) * .5 + Math.sin(x * .71 + surfT * .6) * .25, ragged = Math.sin(x * 2.3 + n + surfT * 1.7) * .06 + Math.sin(x * 5.1 - surfT) * .03;
+      const p = COAST[i], x = p.L - total / 2, wob = Math.sin(x * .23 + n * 2) * .5 + Math.sin(x * .71 + surfT * .6) * .25, ragged = Math.sin(x * 2.3 + n + surfT * 1.7) * .06 + Math.sin(x * 5.1 - surfT) * .03;
       let rows, alpha;
       if (n === 0) {                                                        // 駆け上がって引く水。先のふちが泡
         const s = Math.pow(.5 + .5 * Math.sin(surfT * 1.15 + wob), 1.6), top = -1.95 + 1.35 * s + ragged;
@@ -538,9 +536,9 @@ function updateSurf(dt) {
         rows = [z - .55, z - .12, z + .06]; alpha = [0, a * .55, a];
       }
       for (let j = 0; j < 3; j++) {
-        const k = i * 3 + j, z = rows[j];
-        P.setXYZ(k, x, Math.max(sandY(z), 0) + .018 + (n && j ? .035 : 0), z);
-        C.setXYZW(k, .95, .98, 1, alpha[j] * clamp((45 - Math.abs(x)) / 6, 0, 1));
+        const k = i * 3 + j, o = rows[j] + 1.87, px = p.x + p.nx * o, pz = p.z + p.nz * o;   // o: 波打ち際から陸側への距離
+        P.setXYZ(k, px, Math.max(coastH(px, pz), 0) + .018 + (n && j ? .035 : 0), pz);
+        C.setXYZW(k, .95, .98, 1, alpha[j] * clamp(Math.min(p.L, total - p.L) / 8, 0, 1));
       }
     }
     P.needsUpdate = C.needsUpdate = true;
