@@ -285,6 +285,7 @@ function rollLen(sp) {                                                     // �
   if (sp === 'konoshiro') return rnd(.15, .25);
   if (sp === 'seigo') return rnd(.2, .34);
   const [a, b, c, d] = cond.size;
+  if (point.max) return rnd(.15, point.max - .001);                        // 小型しかいない場所
   if (point.min) {                                                        // 35cm以上しかいない場所
     const q = Math.random() * (b + c + d);
     return q < b ? rnd(point.min, .45) : q < b + c ? rnd(.5, .65) : rnd(.8, .9);
@@ -533,7 +534,7 @@ function rodObj() {
   return g;
 }
 const hand = new THREE.Group(); hand.position.set(.34, -.42, -.55); camera.add(hand);
-let rod = null, swing = 0;
+let rod = null, swing = 0, swingUp = false;
 function holdRod() {
   rod = rodObj();
   const d = V(-.14, .55, -1).normalize();
@@ -566,7 +567,7 @@ function clearRig() {
 function cast(x, z) {
   const hooks = hookModel(); hooks.scale.setScalar(1.3); hooks.position.copy(camera.position); scene.add(hooks);
   rig = { mode: 'fly', t: 0, x, z, dist: Math.hypot(x - camera.position.x, z - .6), from: camera.position.clone(), hooks, line: makeLine(14, 0xf4f4f4, .75), end: camera.position.clone(), fish: null, jerk: 0, cool: 0, ripple: 0, y: -.1 };
-  Snd.swing(); swing = .42;
+  Snd.swing(); swing = .42; swingUp = false;
 }
 function pullDir() { const dx = camera.position.x - rig.x, dz = .6 - rig.z, d = Math.hypot(dx, dz) || 1; return { x: dx / d, z: dz / d, d }; }
 function hookPoints() {                                                    // 針は浮きの下、沖へ向かって並ぶ
@@ -728,9 +729,9 @@ function click() {
   if (rig.mode === 'fight') {
     if (rig.flash > 0) { fail(); return; }                                  // 赤く光っている間に押すとアウト
     if (Math.abs(rig.u - rig.zc) > rig.zw / 2 + .008) { fail(); return; }
-    rig.hits++; swing = .34;
+    rig.hits++; swing = .34; swingUp = true;
     if (rig.hits >= rig.need) land(); else { Snd.splash(.6); rig.zc = .15 + Math.random() * .7; drawMeter(); }
-  } else if (rig.mode === 'wait' && rig.cool <= 0) { rig.jerk = .34; rig.cool = .55; swing = .34; Snd.swing(); }
+  } else if (rig.mode === 'wait' && rig.cool <= 0) { rig.jerk = .34; rig.cool = .55; swing = .34; swingUp = true; Snd.swing(); }
 }
 function retrieve() { if (rig && rig.mode === 'wait') clearRig(); }
 const el = renderer.domElement;
@@ -773,7 +774,7 @@ function step(dt) {
   }
   updatePets(dt); walkUI(); updateClock(dt); updateEvents(dt);
   swing = Math.max(0, swing - dt);
-  hand.rotation.x = -Math.sin(swing / .42 * Math.PI) * .5 + (rig && rig.mode === 'fight' ? -.12 + Math.sin(T * 14) * .04 : 0);
+  hand.rotation.x = Math.sin(swing / .42 * Math.PI) * (swingUp ? .6 : -.5) + (rig && rig.mode === 'fight' ? -.12 + Math.sin(T * 14) * .04 : 0);
   hand.updateMatrixWorld(true);
   updateFish(dt); updateRig(dt, T); updateTrophy(dt); updateThief(dt); updateSplash(dt); drawPower(); drawLayers();
   if (playing) updateFever(dt);

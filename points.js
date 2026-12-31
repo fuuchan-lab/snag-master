@@ -5,7 +5,8 @@ const POINTS = [
   { name: '漁港の岸壁', ease: 3, many: 'イナ（30cm未満）', note: 'くせのない基本の場所', count: { bora: 110, konoshiro: 14, seigo: 3 }, hit: 1, size: [.7, .265, .03, .005], water: [.045, .17, .17] },
   { name: '河口の水門', ease: 5, many: '小型のイナ', note: '群れが濃くてよく掛かる。大物はほぼ出ない', count: { bora: 144, konoshiro: 10, seigo: 2 }, hit: 1.45, size: [.92, .077, .003, 0], water: [.2, .2, .08] },
   { name: '砂浜', ease: 2, many: '35cm以上', note: '沖まで遠投が必要。35cmより小さい魚はいない', count: { bora: 66, konoshiro: 0, seigo: 0 }, hit: 1, size: [0, .6, .35, .05], water: [.06, .24, .23], min: .35, zone: [-35, -23] },
-  { name: '沖の消波ブロック', ease: 2, many: '50cm以上', note: '大型ねらい。魚は少なく掛けにくい。セイゴも多い', count: { bora: 46, konoshiro: 6, seigo: 8 }, hit: .5, size: [.12, .38, .45, .05], water: [.01, .14, .34] }
+  { name: '沖の消波ブロック', ease: 2, many: '50cm以上', note: '大型ねらい。魚は少なく掛けにくい。セイゴも多い', count: { bora: 46, konoshiro: 6, seigo: 8 }, hit: .5, size: [.12, .38, .45, .05], water: [.01, .14, .34] },
+  { name: '火力発電所', ease: 5, many: '25cmまでのイナ', note: '温排水で群れが非常に濃い。ふだんは25cmまで。大型の群れは回ってくる', count: { bora: 200, konoshiro: 10, seigo: 0 }, hit: 1.3, size: [1, 0, 0, 0], water: [.08, .2, .19], max: .25, zone: [-15, -2] }
 ];
 let point = POINTS[0];
 
@@ -120,12 +121,52 @@ const floaters = (x, z, parent) => { const g = new THREE.Group(); g.position.set
   for (let x = -18; x <= 18; x += 6) add(box(.08, .01, 13), lam(0x6f6e68), x, DECK + .006, 7.5, offshore);
   for (let i = 0; i < 9; i++) add(cylg(rnd(.2, .7), rnd(.2, .7), .008, 12), phong(0x2c4652, 120), rnd(-16, 16), DECK + .007, rnd(1.5, 12), offshore);
 }
+// 火力発電所: 対岸のボイラー建屋と紅白の煙突、燃料タンク、鉄塔、温排水の吐き口。手前は構内の舗装と配管
+const smoke = [];
+{ const plant = scenery[4], concrete = lam(0x9ea3a6), wall = lam(0xc9d0d4), blue = lam(0x5f7f99), red = phong(0xc0392b, 30), white = phong(0xf0f0ec, 30), steel = phong(0x7d858c, 60), dark = lam(0x2e3438), yellow = phong(0xe0b020, 40);
+  add(box(120, 3, 6), concrete, 0, .2, -50, plant);
+  for (const [x, w, h] of [[-20, 16, 12], [-2, 14, 16], [15, 12, 10]]) {     // ボイラー建屋
+    add(box(w, h, 9), wall, x, 1.7 + h / 2, -59, plant); add(box(w + .4, .6, 9.4), blue, x, 1.7 + h, -59, plant);
+    for (let k = 3; k < h - 1; k += 3) add(box(w - 2, .5, .1), dark, x, 1.7 + k, -54.45, plant);
+  }
+  for (const [x, h] of [[-32, 30], [8, 36], [28, 26]]) {                     // 紅白の煙突と煙
+    for (let k = 0; k < 8; k++) add(cylg(1.35 - (k + 1) * .06, 1.35 - k * .06, h / 8, 16), k % 2 ? white : red, x, 1.7 + h / 16 + k * h / 8, -60, plant);
+    for (let i = 0; i < 9; i++) { const m = add(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshLambertMaterial({ color: 0xe8ecee, transparent: true, opacity: .5, depthWrite: false }), x, h, -60, plant); smoke.push({ m, x, y: 1.7 + h, k: i / 9 }); }
+  }
+  for (const [x, r] of [[36, 4.2], [47, 3.4], [-44, 4]]) { add(cylg(r, r, 5, 28), white, x, 4.2, -57, plant); add(new THREE.SphereGeometry(r, 28, 8, 0, 6.3, 0, Math.PI / 2), white, x, 6.7, -57, plant).scale.y = .35; }
+  for (const x of [-52, 56]) {                                               // 送電の鉄塔
+    for (const s of [-1, 1]) { const l = add(cylg(.12, .12, 22, 6), steel, x + s * 1.3, 12.5, -62, plant); l.rotation.z = s * .1; }
+    for (let k = 6; k <= 21; k += 5) add(box(k > 15 ? 7 : 3, .15, .15), steel, x, 1.7 + k, -62, plant);
+  }
+  for (const x of [-12, -7, 22]) {                                           // 温排水の吐き口と白い泡
+    add(box(3.4, 1.8, .6), dark, x, .8, -46.8, plant); add(box(4, .4, 1.4), concrete, x, 1.9, -46.6, plant);
+    for (let i = 0; i < 16; i++) { const g = floaters(x + rnd(-1.6, 1.6), rnd(-46, -38), plant); add(new THREE.SphereGeometry(1, 8, 5), new THREE.MeshBasicMaterial({ color: 0xf4fbff, transparent: true, opacity: .55, depthWrite: false }), 0, .02, 0, g).scale.set(rnd(.3, .9), .02, rnd(.15, .5)); }
+  }
+  // 構内: 舗装、黄色い線、手すり、配管、変圧器、照明
+  add(box(50, .03, 23), lam(0xffffff, { map: canvasTex(256, 256, speckle('#8d9092'), 20, 9) }), 0, DECK + .01, 12, plant);
+  add(box(44, .012, .18), yellow, 0, DECK + .035, 2.2, plant);
+  for (let x = -22; x <= 22; x += 2.5) add(cylg(.04, .04, .9, 8), yellow, x, DECK + .45, 23, plant);
+  add(box(45, .07, .07), yellow, 0, DECK + .9, 23, plant);
+  for (const [z, r, m] of [[20.5, .35, steel], [21.4, .22, blue]]) { const pipe = add(cylg(r, r, 46, 14), m, 0, DECK + .7, z, plant); pipe.rotation.z = Math.PI / 2; for (let x = -20; x <= 20; x += 8) add(box(.3, .7, .9), dark, x, DECK + .35, z, plant); }
+  add(box(8, 2.6, 6), blue, 13, DECK + 1.3, 15, plant); for (const x of [10.5, 13, 15.5]) add(cylg(.1, .16, 1.1, 10), white, x, DECK + 3.1, 15, plant);
+  add(box(7, 1.8, 5), lam(0x8f979c), -12.5, DECK + .9, 16.5, plant); for (let x = -15.5; x <= -9.5; x += .6) add(box(.12, 1.4, .12), dark, x, DECK + .9, 13.9, plant);
+  for (const x of [-20, -4, 20]) { add(cylg(.07, .1, 4.6, 10), steel, x, DECK + 2.3, 11, plant); add(box(.6, .16, .3), white, x, DECK + 4.65, 10.9, plant); }
+}
+function updateSmoke(dt) {                                                   // 煙は昇りながら風に流れて薄くなる
+  if (!scenery[4].visible) return;
+  for (const s of smoke) {
+    s.k = (s.k + dt * .09) % 1;
+    s.m.position.set(s.x + s.k * s.k * 16, s.y + s.k * 9, -60); s.m.scale.setScalar(.9 + s.k * 3); s.m.material.opacity = .55 * (1 - s.k);
+  }
+}
+
 // 港の部品と岸壁の色
 const LOOK = [
   { boats: true, wall: true, hills: true, quay: 0xffffff, fog: 0xb9cfdc },
   { boats: false, wall: false, hills: true, quay: 0xc2b48c, fog: 0xc3cdb4 },
   { boats: false, wall: false, hills: true, quay: 0xffffff, fog: 0xc9dbe4, beach: true },
-  { boats: false, wall: false, hills: false, quay: 0x9a9a96, fog: 0x9fc3e0 }
+  { boats: false, wall: false, hills: false, quay: 0x9a9a96, fog: 0x9fc3e0 },
+  { boats: false, wall: false, hills: true, quay: 0xc4c7c9, fog: 0xb4c2cc }
 ];
 
 // 足元と生き物を場所に合わせる（散策もその場所を歩く）。砂浜は岸壁がなく、猫もいない
@@ -224,6 +265,7 @@ function setTime(i) {                                                      // �
   setPoint(inv.point, true); toast(`${p.name}にした（${p.note}）`, '#ffd8a0');
 }
 function updateClock(dt) {
+  updateSmoke(dt);
   if (!playing) return;
   advance(dt / HOUR_SEC);
   if (stale.length && (swapT -= dt) <= 0) {

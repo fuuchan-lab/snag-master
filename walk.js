@@ -5,7 +5,8 @@ const AREAS = [
   { x0: -29, x1: 29, z0: .75, z1: 29, solid: [[-20, -8, 12.2, 19.8], [8, 18, 18, 24], [-6, -2, 9.4, 10.8], [13, 15.4, 5, 6.6]] },   // 漁港: 倉庫・小屋・荷物
   { x0: -28, x1: 28, z0: .75, z1: 27, solid: [[9, 15, 13, 18], [-13, -10.6, 6.4, 7.6]] },                                          // 河口: 小屋・ベンチ
   { x0: -23, x1: 23, z0: -1.1, z1: 24, solid: [[8, 16, 12, 17], [-12.5, -9, 5, 7]] },                                              // 砂浜: 海の家・舟
-  { x0: -19, x1: 19, z0: .75, z1: 14, solid: [[10, 12.6, 9, 11.6]] }                                                              // 消波ブロック: 灯標
+  { x0: -19, x1: 19, z0: .75, z1: 14, solid: [[10, 12.6, 9, 11.6]] },                                                             // 消波ブロック: 灯標
+  { x0: -22, x1: 22, z0: .75, z1: 19.5, solid: [[9, 17, 12, 18], [-16, -9, 13.8, 19]] }                                            // 火力発電所: 変圧器・機器
 ];
 let area = AREAS[0];
 const groundY = z => area === AREAS[2] && z < 2.2 ? -.6 + (z + 3.5) / 5.7 * 2.1 : DECK;   // 砂浜は波打ち際へ下る
@@ -45,14 +46,29 @@ function addPet(type, kind, x, z) {
 [[2, 2.2], [-6, 1.6], [9, 2.6], [-15, 4], [17, 9]].forEach(c => addPet('gull', null, c[0], c[1]));
 [[-3.5, 1.3], [12, 1.4]].forEach(c => addPet('cormorant', null, c[0], c[1]));
 
-Snd.meow = function (vol) {
+// 猫の鳴き声: ニャー / ニャッ(短い) / ニャーオ(長い) / ミャッミャッ(二声)
+Snd.meow = function (vol, kind) {
   if (!this.ctx) return;
-  const c = this.ctx, t = c.currentTime, o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(), base = rnd(520, 680);
-  o.type = 'sawtooth'; o.frequency.setValueAtTime(base, t); o.frequency.linearRampToValueAtTime(base * 1.4, t + .18); o.frequency.exponentialRampToValueAtTime(base * .75, t + .62);
-  f.type = 'bandpass'; f.Q.value = 3; f.frequency.setValueAtTime(900, t); f.frequency.linearRampToValueAtTime(1900, t + .2); f.frequency.linearRampToValueAtTime(800, t + .62);
-  g.gain.setValueAtTime(.001, t); g.gain.linearRampToValueAtTime(vol, t + .08); g.gain.exponentialRampToValueAtTime(.001, t + .65);
-  o.connect(f).connect(g).connect(c.destination); o.start(t); o.stop(t + .66);
+  const c = this.ctx, base = rnd(520, 680);
+  const voice = (at, len, hi, end, pitch) => {
+    const t = c.currentTime + at, o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(pitch, t); o.frequency.linearRampToValueAtTime(pitch * hi, t + len * .3); o.frequency.exponentialRampToValueAtTime(pitch * end, t + len);
+    f.type = 'bandpass'; f.Q.value = 3; f.frequency.setValueAtTime(900, t); f.frequency.linearRampToValueAtTime(1900, t + len * .32); f.frequency.linearRampToValueAtTime(800, t + len);
+    g.gain.setValueAtTime(.001, t); g.gain.linearRampToValueAtTime(vol, t + Math.min(.08, len * .25)); g.gain.exponentialRampToValueAtTime(.001, t + len);
+    o.connect(f).connect(g).connect(c.destination); o.start(t); o.stop(t + len + .02);
+  };
+  const k = kind === undefined ? Math.floor(Math.random() * 4) : kind;
+  if (k === 1) voice(0, .22, 1.3, 1.05, base * 1.15);
+  else if (k === 2) voice(0, 1.15, 1.45, .55, base * .9);
+  else if (k === 3) { voice(0, .2, 1.3, 1, base * 1.25); voice(.28, .3, 1.35, .9, base * 1.2); }
+  else voice(0, .65, 1.4, .75, base);
 };
+function catVoice(P, dt) {                                                  // 猫はときどき鳴く(遠いほど小さく)
+  if (!playing || !P.a.g.visible || (P.voice -= dt) > 0) return;
+  P.voice = rnd(6, 20);
+  const d = Math.hypot(camera.position.x - P.x, camera.position.z - P.z);
+  if (d < 22) Snd.meow(.11 * (1 - d / 26));
+}
 
 function goTo(P, x, z, speed, dt, stop) {                                   // 目的地へ歩く。着いたら true
   const dx = x - P.x, dz = z - P.z, d = Math.hypot(dx, dz);
@@ -95,6 +111,7 @@ function updatePets(dt) {
       P.state = 'walk'; P.t = 2; P.tx = clamp(P.x * 2 - spot.x * 1 + rnd(-1, 1), area.x0, area.x1); P.tz = clamp(P.z * 2 - spot.z + rnd(-1, 1), area.z0, area.z1);
       mode = goTo(P, P.tx, P.tz, 2.2, dt, .1) ? mode : 'walk';
     } else {
+      if (cat) catVoice(P, dt);
       if (P.t <= 0) {
         if (P.state === 'walk' || Math.random() < .45) { P.state = 'idle'; P.t = rnd(3, 9); }
         else { P.state = 'walk'; P.t = rnd(3, 7); P.tx = clamp(P.x + rnd(-5, 5), area.x0 + 1, area.x1 - 1); P.tz = clamp(P.z + rnd(-4, 4), 1.2, 12); }

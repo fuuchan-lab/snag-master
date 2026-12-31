@@ -89,6 +89,8 @@
     ['回収', 'Reel'],
     ['タナ', 'Depth'], ['表層', 'Top'], ['中層', 'Middle'], ['底層', 'Bottom'],
     // ポイント・時間帯・日
+    ['温排水で群れが非常に濃い。ふだんは25cmまで。大型の群れは回ってくる', 'Warm outflow packs the schools. Usually up to 25cm, but big-fish schools still visit'],
+    ['25cmまでのイナ', 'young mullet up to 25cm'], ['火力発電所', 'Thermal power plant'],
     ['漁港の岸壁', 'Harbor quay'], ['河口の水門', 'River floodgate'], ['沖の消波ブロック', 'Offshore breakwater'], ['砂浜', 'Sandy beach'],
     ['くせのない基本の場所', 'An easy, basic spot'],
     ['群れが濃くてよく掛かる。大物はほぼ出ない', 'Dense schools, easy to snag. Big ones are rare'],
