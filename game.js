@@ -638,18 +638,20 @@ function updateFish(dt) {
 }
 function scare(x, z, r) { for (const f of fish) if (Math.hypot(f.x - x, f.z - z) < r) { f.flee = 1.4; f.fx = x; f.fz = z; } }
 
-// ---------------- カモメの横取り ----------------
+// ---------------- 鳥の横取り（カモメ・ウ・トビ） ----------------
 const gullRisk = len => clamp(.55 - len * 1.1, .03, .4);                   // 小さいほど狙われる（18cmで35%、45cm以上はまれ）
 const DIVE = 2.2;                                                         // 掛かった瞬間から取り込みまでの猶予
 let thief = null;
-function startThief(f, mode, delay) {                                      // mode: fight=寄せている魚 / hand=釣り上げた直後
-  const bird = Math.random() < .4 ? Animals.cormorant() : Animals.gull(), { g, wings, name } = bird;
-  scene.add(g); g.scale.setScalar(1.3); g.visible = false;
+const KITE_HAND = .12;                                                    // 釣り上げた魚を、トビがさらう確率（カモメ・ウとは別）
+const thiefCry = vol => thief.name === 'トビ' ? Snd.kite(vol * .9) : Snd.gull(0, vol);
+function startThief(f, mode, delay, type) {                                 // mode: fight=寄せている魚 / hand=釣り上げた直後
+  const r = Math.random(), bird = type === 'kite' || r < .25 ? Animals.kite() : r < .55 ? Animals.cormorant() : Animals.gull(), { g, name } = bird, wings = bird.wings || [];
+  scene.add(g); g.scale.setScalar(name === 'トビ' ? 1.45 : 1.3); g.visible = false;
   thief = { g, wings, name, f, mode, t: -delay, from: V(camera.position.x + (Math.random() < .5 ? -1 : 1) * rnd(3, 5), rnd(3.4, 3.9), rnd(-10, -8)) };
 }
 function shooThief() {
   if (thief.name === 'ウ') { toast('ウには追い払いが効かない！', '#ff9d8a'); return; }
-  thief.mode = 'leave'; thief.t = 0; Snd.gull(0, .16); toast('カモメを追い払った！', '#bff5c0');
+  thief.mode = 'leave'; thief.t = 0; thiefCry(.16); toast(`${thief.name}を追い払った！`, '#bff5c0');
 }
 function eaten() {
   const T = thief, f = T.f;
@@ -657,7 +659,7 @@ function eaten() {
   else {                                                                  // 魚籠に入れた分を取り消す
     const c = trophy.catch; inv.bag.splice(inv.bag.indexOf(c.entry), 1); inv.total--; inv.gold = Math.max(0, inv.gold - c.gold); inv.best = c.best; trophy = null; save(); renderUI();
   }
-  T.mode = 'carry'; T.t = 0; Snd.gull(0, .2); toast(`${T.name}に${fishName(f.sp, f.len)}を食われた…`, '#ff9d8a');
+  T.mode = 'carry'; T.t = 0; if (T.name !== 'トビ') thiefCry(.2); toast(T.name === 'トビ' ? 'トビにとられた！' : `${T.name}に${fishName(f.sp, f.len)}を食われた…`, '#ff9d8a');
 }
 function updateThief(dt) {
   const T = thief; if (!T) return;
@@ -668,7 +670,7 @@ function updateThief(dt) {
   if (T.t < 0) return;
   T.wings.forEach((w, i) => { w.rotation.z = (i ? 1 : -1) * Math.sin(performance.now() * .018) * .6; });
   if (T.mode === 'fight' || T.mode === 'hand') {
-    if (!T.g.visible) { T.g.visible = true; Snd.gull(0, .18); toast(T.mode !== 'hand' ? `${rig.part}に掛かった！${T.name}が狙っている！` : T.name === 'ウ' ? 'ウだ！追い払いは効かないぞ！' : 'カモメだ！クリックで追い払え！', '#ffb36b'); }
+    if (!T.g.visible) { T.g.visible = true; thiefCry(.18); toast(T.mode !== 'hand' ? `${rig.part}に掛かった！${T.name}が狙っている！` : T.name === 'ウ' ? 'ウだ！追い払いは効かないぞ！' : `${T.name}だ！クリックで追い払え！`, '#ffb36b'); }
     const k = Math.min(1, T.t / (T.mode === 'hand' ? 1.6 : DIVE)), to = T.f.m.position;   // 手元は演出が終わる前に届く
     T.g.position.lerpVectors(T.from, to, k * k); T.g.position.y += Math.sin(k * Math.PI) * .3;
     T.g.rotation.set(k * .5, Math.atan2(to.x - T.from.x, to.z - T.from.z), 0, 'YXZ');
@@ -676,7 +678,11 @@ function updateThief(dt) {
   } else {
     T.g.position.x += (T.from.x < camera.position.x ? -2 : 2) * dt; T.g.position.y += 2.4 * dt; T.g.position.z -= 4.5 * dt;
     T.g.rotation.set(-.35, Math.PI, 0, 'YXZ');
-    if (T.mode === 'carry') { T.f.m.position.copy(T.g.position); T.f.m.position.y -= .12; T.f.m.position.z -= .25; T.f.m.rotation.set(0, Math.PI / 2, Math.sin(T.t * 20) * .3, 'YXZ'); }
+    if (T.mode === 'carry') {
+      T.f.m.position.copy(T.g.position);
+      if (T.name === 'トビ') { T.f.m.position.y -= T.f.len * .08; T.f.m.rotation.set(0, Math.PI, Math.sin(T.t * 20) * .15, 'YXZ'); }   // 足でつかむ
+      else { T.f.m.position.y -= .12; T.f.m.position.z -= .25; T.f.m.rotation.set(0, Math.PI / 2, Math.sin(T.t * 20) * .3, 'YXZ'); }
+    }
     if (T.t > 2.8) {
       scene.remove(T.g);
       if (T.mode === 'carry') { scene.remove(T.f.m); T.f.m.children[0].geometry.dispose(); T.f.m.children[1].geometry.dispose(); }
@@ -1010,6 +1016,7 @@ function land() {
   const part = rig.part;
   trophy = { f, t: 0, part, from: f.m.position.clone(), turn: f.m.quaternion.clone(), eye: f.m.position.clone(), catch: caught };
   if (!thief && Math.random() < gullRisk(f.len) * .5) startThief(f, 'hand', .5);
+  else if (!thief && Math.random() < KITE_HAND) startThief(f, 'hand', .7, 'kite');
   fish.splice(fish.indexOf(f), 1);
   clearRig(); save(); renderUI();
   buzz([150, 60, 150, 60, 300]);

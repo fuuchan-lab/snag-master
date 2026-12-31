@@ -98,8 +98,8 @@ function upstreamRange(parent) {
   // z: 尾根の位置, front / back: 裾の長さ, h: 高さ, valley: 谷の開き
   const LAYERS = [
     { z: 275, front: 62, back: 45, h: 30, valley: 75, seed: 2.7, col: 0x2c4a26, haze: .06 },
-    { z: 365, front: 100, back: 60, h: 58, valley: 105, seed: 8.9, col: 0x2f4d3a, haze: .24 },
-    { z: 485, front: 135, back: 80, h: 88, valley: 130, seed: 14.2, col: 0x45606e, haze: .46 }
+    { z: 365, front: 100, back: 60, h: 58, valley: 105, seed: 8.9, col: 0x2b4a30, haze: .14 },
+    { z: 485, front: 135, back: 80, h: 88, valley: 130, seed: 14.2, col: 0x2e4c3e, haze: .26 }
   ];
   const at = (x, z) => {                                                      // その地点の高さと、どの山並みか
     let y = 0, L = LAYERS[0], rel = 0;
@@ -114,15 +114,15 @@ function upstreamRange(parent) {
     return { y, L, rel };
   };
   const X = 360, Z = 180, x0 = -520, x1 = 520, z0 = 208, z1 = 565, base = DECK - 1.2;
-  const pos = [], color = [], uv = [], idx = [], c = new THREE.Color(), rock = new THREE.Color(0x777a76), haze = new THREE.Color(0xa9c1d0), light = new THREE.Color(0x5d7a35);
+  const pos = [], color = [], uv = [], idx = [], c = new THREE.Color(), haze = new THREE.Color(0xa9c1d0), light = new THREE.Color(0x5d7a35);
   const dx = (x1 - x0) / X, dz = (z1 - z0) / Z, grid = [];                    // 高さは一度だけ計算し、傾きは隣の点から出す
   for (let j = 0; j <= Z; j++) for (let i = 0; i <= X; i++) grid.push(at(x0 + dx * i, z0 + dz * j));
   for (let j = 0; j <= Z; j++) for (let i = 0; i <= X; i++) {
     const k = j * (X + 1) + i, x = x0 + dx * i, z = z0 + dz * j, p = grid[k], y = p.y;
-    const steep = Math.hypot((grid[i < X ? k + 1 : k - 1].y - y) / dx, (grid[j < Z ? k + X + 1 : k - X - 1].y - y) / dz), grove = fbm(x * .055, z * .055);
+    const grove = fbm(x * .055, z * .055);
     pos.push(x, base + y, z); uv.push(x / 34, z / 34);
     c.set(p.L.col).lerp(light, clamp((grove - .52) * 3, 0, .55) * (1 - p.L.haze)).multiplyScalar(.72 + .6 * fbm(x * .16, z * .16));   // 森の濃淡
-    c.lerp(rock, clamp((steep - .85) * 1.6, 0, 1) * clamp((p.rel - .5) * 3, 0, 1) * (.4 + .6 * vn(x * .2, y * .35)));               // 高い急斜面の岩肌
+    c.multiplyScalar(.78 + .44 * vn(x * .42, z * .55));                                                               // こずえの粒
     c.lerp(haze, clamp(p.L.haze + .62 * Math.pow(1 - clamp(y / (p.L.h * .6), 0, 1), 2.2), 0, .92));                                 // 谷と麓は霞む
     color.push(c.r, c.g, c.b);
   }
@@ -131,18 +131,26 @@ function upstreamRange(parent) {
   g.setIndex(idx); g.computeVertexNormals();
   const keep = harbor.upstream = [];                                          // 霧を使わないので、時間帯の色は paintSky で掛ける
   keep.push(add(g, lam(0xffffff, { vertexColors: true, fog: false, map: canvasTex(256, 256, speckle('#dcdcdc'), 1, 1) }), 0, 0, 0, parent));
-  // 里山と中ほどの尾根に針葉樹を並べて、稜線をこずえでぎざぎざにする
-  const trees = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 3.4, 5), new THREE.MeshLambertMaterial({ fog: false }), 5200), o = new THREE.Object3D(), tc = new THREE.Color();
-  let n = 0;
-  for (let k = 0; k < 40000 && n < 5200; k++) {
-    const x = (Math.random() - .5) * 760, z = rnd(218, 385), p = at(x, z);
-    if (p.y < 3 || p.L === LAYERS[2] || fbm(x * .05, z * .05) < .42) continue;
-    const size = rnd(.7, 1.5);
-    o.position.set(x, base + p.y + size, z); o.scale.setScalar(size); o.updateMatrix(); trees.setMatrixAt(n, o.matrix);
-    tc.set(Math.random() < .7 ? 0x25452a : 0x3f602c).lerp(haze, clamp(p.L.haze + .5 * Math.pow(1 - clamp(p.y / (p.L.h * .6), 0, 1), 2.2), 0, .85));
-    trees.setColorAt(n++, tc);
+  // 山全体を木で覆う。こちらを向いた斜面に、針葉樹と丸い広葉樹を混ぜて植える
+  const ground = (x, z) => {                                                  // 格子の点から高さを読む(at を呼び直さない)
+    const u = (x - x0) / dx, v = (z - z0) / dz, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * (X + 1) + i;
+    const y = (grid[k].y * (1 - a) + grid[k + 1].y * a) * (1 - b) + (grid[k + X + 1].y * (1 - a) + grid[k + X + 2].y * a) * b;
+    return { y, L: grid[k].L, front: grid[k + X + 1].y >= grid[k].y - .6 };
+  };
+  const MAX = 7000, o = new THREE.Object3D(), tc = new THREE.Color();
+  for (const [geo, tall, cols] of [[new THREE.ConeGeometry(1, 3.2, 5), 1.25, [0x24432a, 0x2f5030]], [new THREE.IcosahedronGeometry(1.25, 0), .55, [0x3a5a2b, 0x4f7034]]]) {
+    const trees = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ fog: false }), MAX);
+    let n = 0;
+    for (let k = 0; k < 60000 && n < MAX; k++) {
+      const x = (Math.random() - .5) * 820, z = rnd(218, 545), p = ground(x, z);
+      if (p.y < 2.5 || !p.front) continue;
+      const size = rnd(.8, 1.5) * (p.L === LAYERS[2] ? 1.45 : p.L === LAYERS[1] ? 1.15 : 1);   // 遠い山ほど、まとまりで大きく
+      o.position.set(x, base + p.y + size * tall * .7, z); o.rotation.set(0, rnd(0, 6.3), 0); o.scale.setScalar(size); o.updateMatrix(); trees.setMatrixAt(n, o.matrix);
+      tc.set(cols[fbm(x * .04, z * .04) < .5 ? 0 : 1]).multiplyScalar(rnd(.7, 1)).lerp(haze, clamp(p.L.haze * .75 + .4 * Math.pow(1 - clamp(p.y / (p.L.h * .6), 0, 1), 2.2), 0, .85));
+      trees.setColorAt(n++, tc);
+    }
+    trees.count = n; trees.frustumCulled = false; parent.add(trees); keep.push(trees);
   }
-  trees.count = n; trees.frustumCulled = false; parent.add(trees); keep.push(trees);
   // 山あいにたなびく霞
   const mist = canvasTex(256, 64, m => { for (let i = 0; i < 26; i++) { const x = 40 + Math.random() * 176, y = 24 + Math.random() * 16, r = 12 + Math.random() * 14, q = m.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, 'rgba(235,242,246,.3)'); q.addColorStop(1, 'rgba(235,242,246,0)'); m.fillStyle = q; m.fillRect(x - r, y - r, r * 2, r * 2); } }, 1, 1);
   for (const [x, y, z, w, h] of [[-20, 9, 305, 170, 15], [110, 14, 318, 150, 17], [-150, 16, 322, 180, 18], [15, 24, 420, 250, 26], [-230, 34, 425, 230, 28], [220, 30, 415, 220, 26]]) {
