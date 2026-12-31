@@ -391,7 +391,7 @@ function buildHarbor() {
       for (let i = 0; i < X; i++) for (let j = 0; j < Y; j++) { const a = i * (Y + 1) + j, b = a + Y + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
       g.setIndex(idx); g.computeVertexNormals();
-      harbor.fuji = add(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false, transparent: true }), 0, 0, 0, harbor.hills);
+      harbor.fuji = add(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false }), 0, 0, 0, harbor.hills);
     }
     harbor.peaks = [];                                                       // 雲がかかる高い峰
     range(-372, 16, 16, 30, 4.7, 0x52707e, 0xb4ccdb, .42);                  // 奥の峰

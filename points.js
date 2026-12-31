@@ -858,7 +858,7 @@ addShip('fishing', -190, -140, 1, 1.4, 1, 'trawler');               // 網を曳
 let cloudT = 0;
 function updateShips(dt) {
   cloudT += dt;
-  { const o = clamp((along(SUN_PATH, skyT ?? clock.t) + 8) / 4, 0, 1); harbor.fuji.visible = o > .01; harbor.fuji.material.opacity = o; }   // 富士山は昼と夕方だけ見える。太陽が出ている間は透けないよう不透明(日没後と日の出前に消える・現れる)
+  { const o = clamp((along(SUN_PATH, skyT ?? clock.t) + 8) / 10, 0, 1); harbor.fuji.material.color.setRGB(.07 + .93 * o, .09 + .91 * o, .15 + .85 * o); }   // 富士山は夜も暗い影で残り、星・流れ星・月はその後ろに隠れる
   hullDim.value = 1 - .48 * clamp((.85 - sun.light) / .3, 0, 1);
   for (const c of harbor.clouds) {                                          // 山頂の雲: ゆっくり流れ、出たり消えたり
     const w = cloudT / c.period * 6.2832 + c.phase;
