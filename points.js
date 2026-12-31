@@ -90,13 +90,15 @@ const floaters = (x, z, parent) => { const g = new THREE.Group(); g.position.set
     beach.add(...surf.map(w => w.mesh));
     // 両脇の浜: 波打ち際から陸へ向かって、濡れた砂 → 乾いた砂 → 砂丘の草 → 松林 と高くなる
     const shoreX = z => 30 + 6 * clamp(-z / 70, 0, 1) + Math.sin(z * .11) * 2.6 + Math.sin(z * .29) * 1.1;   // 波打ち際の線(沖へ行くほど少し開く)
-    const landY = (d, z) => (d < 0 ? d * .3 : d < 13 ? d * .075 : .975 + (Math.min(d - 13, 34) * .15 + Math.sin(d * .35 + z * .13) * .5 + Math.sin(z * .21) * .4) * clamp(-z / 16, 0, 1)) * clamp((z + 96) / 26, 0, 1)
+    const headY = (d, z) => (d < 0 ? d * .3 : d < 13 ? d * .075 : .975 + (Math.min(d - 13, 34) * .15 + Math.sin(d * .35 + z * .13) * .5 + Math.sin(z * .21) * .4) * clamp(-z / 16, 0, 1)) * clamp((z + 96) / 26, 0, 1)
       + DECK * clamp((z + 9) / 8, 0, 1) * clamp((d - 6) / 8, 0, 1) - .05;           // 手前の浜へはなだらかにつなぐ
+    // 浜の左右の端は、手前の浜と同じ高さの平らな陸にして、浜の奥の陸(z = 30)まで続ける
+    const landY = (d, z) => { const h = headY(d, z), k = clamp((z + 12) / 11, 0, 1); return h + (Math.min(h, DECK - .03 + clamp((z - 8) / 20, 0, 1) * .03) - h) * k; };
     const col = { wet: new THREE.Color(0x9a845c), dry: new THREE.Color(0xdcc897), grass: new THREE.Color(0x8c9a58), deep: new THREE.Color(0x4c6a3a) };
     for (const side of [-1, 1]) {
-      const X = 60, Z = 70, pos = [], color = [], idx = [], c = new THREE.Color();
+      const X = 60, Z = 94, pos = [], color = [], idx = [], c = new THREE.Color();
       for (let i = 0; i <= X; i++) for (let j = 0; j <= Z; j++) {
-        const d = -3 + Math.pow(i / X, 1.7) * 170, z = -96 + j / Z * 95, n = Math.sin(d * 1.7 + z * .9) * Math.sin(d * .6 - z * 1.3);
+        const d = -3 + Math.pow(i / X, 1.7) * 170, z = -96 + j / Z * 126, n = Math.sin(d * 1.7 + z * .9) * Math.sin(d * .6 - z * 1.3);
         pos.push(side * (shoreX(z) + d), landY(d, z), z);
         if (d < 2.2) c.copy(col.wet).lerp(col.dry, clamp((d - .8) / 1.4, 0, 1));
         else c.copy(col.dry).lerp(col.grass, clamp((d - 11 + n * 3) / 4, 0, 1)).lerp(col.deep, clamp((d - 19 + n * 4) / 6, 0, 1));
@@ -110,6 +112,7 @@ const floaters = (x, z, parent) => { const g = new THREE.Group(); g.position.set
       const many = (n, f) => Array.from({ length: n }, f);
       Foliage.scatter(beach, 'grass', many(110, onSide(9, 20, -70, -2, () => rnd(.8, 1.4))));
       Foliage.scatter(beach, 'rock', many(14, onSide(-.6, 1.6, -60, -6, () => rnd(.3, .9))));
+      Foliage.plant(beach, 'pine', many(34, () => { const d = rnd(22, 52), z = rnd(-2, 29); return { x: side * (shoreX(z) + d), y: landY(d, z) - .15, z, h: rnd(2.8, 5) }; }));   // 左右の端の松林
       Foliage.scatter(beach, 'drift', many(9, onSide(2, 8, -55, -3, () => rnd(.9, 1.5))));                      // 打ち上げられた流木
       for (let z = -68; z < -1; z += 2.4) {                                 // 波打ち際の白波
         const foam = add(new THREE.SphereGeometry(1, 8, 5), new THREE.MeshBasicMaterial({ color: 0xf4fbff, transparent: true, opacity: .55, depthWrite: false }), side * (shoreX(z) - .1 + rnd(-.3, .3)), .02, z, beach);
