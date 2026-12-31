@@ -123,20 +123,16 @@ function dropFood(F) {
   if (F.bones) F.bones.forEach(g => g.children.forEach(c => c.geometry.dispose()));
 }
 const ramp = (t, a, b) => { const k = clamp((t - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
-const muzzle = len => .39 + Math.min(.035, len * .06);   // 食べる猫の、体の中心から口先まで(小さい魚は低いので少し近づく)
-// かじり残った身の、いちばん頭側の位置
+const MUZZLE = .385;                                                        // 食べる猫の、体の中心から口もとまで(少し食い込む)
+const catLow = len => clamp((.058 - len * .1) / .1845, 0, .16);             // 小さい魚は低いので、口をその高さまで下げる
+// かじり残った身の、頭側の端(z)。背骨の高さで、いちばん奥までかじった所。間に残った切れ端は数えない
 function fishFront(F) {
-  const bites = F.fish.U.uBite.value.slice(0, F.fish.U.uN.value);
-  let front = -F.len;
-  for (const o of [F.m.children[0], F.m.children[1]]) {
-    const p = o.geometry.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-      if (z > front && !bites.some(b => Math.hypot(x - b.x, y - b.y, z - b.z) < b.w)) front = z;
-    }
-  }
-  return front;
+  const L = F.len, n = F.fish.U.uN.value;
+  if (!n) { const p = F.m.children[0].geometry.attributes.position; let z = -L; for (let i = 0; i < p.count; i++) z = Math.max(z, p.getZ(i)); return z; }
+  return F.fish.U.uBite.value.slice(0, n).reduce((z, b) => Math.min(z, b.z - Math.sqrt(Math.max(0, b.w * b.w - b.y * b.y))), F.front);
 }
+// 猫が口をつける所(地面の座標)
+const biteSpot = F => ({ x: F.x + Math.sin(F.m.rotation.y) * F.front, z: F.z + Math.cos(F.m.rotation.y) * F.front });
 const BILL = { gull: [0, -.012, .097], cormorant: [0, -.012, .098] };       // くちばしでくわえる位置(頭の座標)
 function grab(P, F) {                                                       // くちばしに横向きにくわえる
   F.held = true; F.ht = 0; P.a.head.add(F.m);
@@ -435,17 +431,18 @@ function updatePets(dt) {
     } else if (P.food) {                                                            // もらった魚を食べる
       const F = P.food; F.t += dt;
       if (F.steal && F.t >= F.steal) { F.steal = 0; if (P.type === 'gull' || (cat ? F.eat / F.need < .35 : !F.held || F.ht < 1)) callKite(P, F, F.quick && 1.1); }
-      const land = Math.min(1, F.t / .5);
+      const land = Math.min(1, F.t / .5), B = cat ? biteSpot(F) : F;
       if (!F.held) F.m.position.set(F.from.x + (F.x - F.from.x) * land, F.from.y + (groundY(F.z) + F.len * .1 - F.from.y) * land + Math.sin(land * Math.PI) * .4, F.from.z + (F.z - F.from.z) * land);
-      if (!F.arrived) { mode = 'walk'; F.arrived = land >= 1 && goTo(P, F.x, F.z, cat ? 1.6 : 1.1, dt, cat ? muzzle(F.len) + F.front : .24 + F.len * .12); if (P.state === 'idle') { F.arrived = true; P.state = 'eat'; } }
+      if (!F.arrived) { mode = 'walk'; F.arrived = land >= 1 && goTo(P, B.x, B.z, cat ? 1.6 : 1.1, dt, cat ? MUZZLE : .24 + F.len * .12); if (P.state === 'idle') { F.arrived = true; P.state = 'eat'; } }
       else if (cat) {                                                        // 猫: 頭の方から少しずつかじる
-        mode = 'eat'; F.eat += dt; const k = F.eat / F.need, n = Math.min(F.bites, Math.floor(ramp(k, .02, .92) * .4 * F.bites + clamp((k - .02) / .9, 0, 1) * .6 * F.bites));
+        mode = 'eat'; P.a.low = catLow(F.len); F.eat += dt; const k = F.eat / F.need, n = Math.min(F.bites, Math.floor(ramp(k, .02, .92) * .4 * F.bites + clamp((k - .02) / .9, 0, 1) * .6 * F.bites));
         if (n !== F.fish.U.uN.value) {
-          F.fish.U.uN.value = n; F.fish.hideEyes();
-          F.front = fishFront(F); F.bones.forEach(g => { g.visible = g.position.z + F.len * .03 < F.front; });
+          F.fish.U.uN.value = n; F.front = Math.max(-.33 * F.len, fishFront(F));   // 最後は尾の付け根まで
+          F.fish.U.uClip.value = F.front + F.len * .045; F.fish.hideEyes();   // 身から離れた切れ端は残さない
+          F.bones.forEach(g => { g.visible = g.position.z + F.len * .03 < F.front; });
         }
-        const dx = F.x - P.x, dz = F.z - P.z, gap = Math.hypot(dx, dz) || 1, want = muzzle(F.len) + F.front;
-        goTo(P, F.x, F.z, gap > want + .01 ? .25 : 0, dt, gap > want + .01 ? want : 99);   // 向き直り、減った分だけ前へ
+        const at = biteSpot(F), dx = at.x - P.x, dz = at.z - P.z, gap = Math.hypot(dx, dz) || 1, want = MUZZLE;
+        goTo(P, at.x, at.z, gap > want + .004 ? .35 : 0, dt, gap > want + .004 ? want - .02 : 99);   // 向き直り、減った分だけ前へ
         if (gap < want) { const back = Math.min(want - gap, dt * 1.2); shift(P, -dx / gap * back, -dz / gap * back); }   // 魚にめり込まない所まで下がる
         if ((P.voice -= dt) <= 0) P.voice = 1.4;
         if (k >= 1) { dropFood(F); P.food = null; P.state = 'idle'; P.t = 4; Snd.meow(.16); toast(`${P.name}は満足そうだ（ごろごろ）`, '#ffe27a'); }
@@ -499,7 +496,7 @@ function feed(index) {
   const m = fishModel(e.sp, e.len); scene.add(m);
   const fishy = edible(m);
   const dx = spot.x - P.x, dz = spot.z - P.z, d = Math.hypot(dx, dz) || 1, k = Math.min(.55, d * .5);
-  const far = P.type === 'cat' ? Math.max(k, muzzle(e.len) + e.len * .5) : k;   // 猫には、口先より向こうに落とす
+  const far = P.type === 'cat' ? Math.max(k, MUZZLE + e.len * .5) : k;   // 猫には、口先より向こうに落とす
   const x = P.x + dx / d * far, z = P.z + dz / d * far;
   m.rotation.set(0, Math.atan2(P.x - x, P.z - z) + rnd(-.25, .25), Math.PI / 2);     // 頭を相手に向けて落ちる m.position.set(spot.x, camera.position.y - .5, spot.z);
   P.fed++; P.want = false; P.rollT = 8;

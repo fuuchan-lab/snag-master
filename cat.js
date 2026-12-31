@@ -285,7 +285,7 @@ Animals.cat = (() => {
   const STAND = { hy: .235, hz: -.15, hip: 0, chest: 0, neck: 0, head: 0, yaw: 0, roll: 0, sway: 0, splay: 0, slide: 0, t0: .5, t1: .12, t2: .1, t3: -.12, y0: 0, y1: 0, lift: 0, curl: 0, squint: 0 };
   LEGS.forEach((g, i) => { STAND['z' + i] = g.L.j[3][1]; STAND['y_' + i] = .012; STAND['p' + i] = STAND['q' + i] = 0; });
 
-  function target(mode, t, phase, kind) {
+  function target(mode, t, phase, kind, low) {                               // low: 食べる時に、口をどれだけ地面へ近づけるか
     const o = Object.assign({}, STAND), look = glance(t, phase, 2.7), tilt = glance(t, phase + 3, 4.1), sway = sin(t * 1.6 + phase), tip = glance(t * 1.6, phase + 9, 1.2);
     o.y0 = sway * .1; o.y1 = sin(t * 1.6 + phase - 1) * .07 + tip * .05;
     if (mode === 'walk') {
@@ -298,7 +298,7 @@ Animals.cat = (() => {
       });
     } else if (mode === 'eat') {
       const nib = sin(t * 9);
-      Object.assign(o, { hy: .225, hip: .16, chest: .27, neck: 1.2, head: .66 + nib * .05, yaw: sin(t * 4) * .12, slide: -.012, t0: .15, t1: -.08, t2: .05 });
+      Object.assign(o, { hy: .225, hip: .16, chest: .27 + low, neck: 1.2, head: .66 + nib * .05, yaw: sin(t * 4) * .12, slide: -.012, t0: .15, t1: -.08, t2: .05 });
       o.z0 = .145; o.z1 = .125;
     } else if (mode === 'sit') {
       const g = during(t + phase * 3, 13, 0, 3.4), lick = sin(t * 8), su = ((t + phase * 7) % 23 + 23) % 23;
@@ -332,9 +332,10 @@ Animals.cat = (() => {
     const mesh = new THREE.SkinnedMesh(geo, furMat); root.add(mesh); root.updateMatrixWorld(true); mesh.bind(new THREE.Skeleton(bones));
     const { eyes, ears, hair } = makeFace(head, C); head.scale.setScalar(1.1);
 
+    const me = { g: root, pose, name: C.name, low: 0 };
     let last = null, lastMode = null, lastT = -1e9, off = null, offT = 1;
     function pose(mode, t, phase) {                                         // mode: walk / stand / sit / eat
-      const o = target(mode, t, phase, kind), dt = t - lastT, su = mode === 'sit' ? (during(t + phase * 3, 13, 0, 3.4) ? 1 : (((t + phase * 7) % 23 + 23) % 23 > 5 && ((t + phase * 7) % 23 + 23) % 23 < 8.2) ? 2 : 0) : 0, now = mode + su;
+      const o = target(mode, t, phase, kind, me.low), dt = t - lastT, su = mode === 'sit' ? (during(t + phase * 3, 13, 0, 3.4) ? 1 : (((t + phase * 7) % 23 + 23) % 23 > 5 && ((t + phase * 7) % 23 + 23) % 23 < 8.2) ? 2 : 0) : 0, now = mode + su;
       if (!last || dt < 0 || dt > .5) off = null;                           // 姿勢が変わる時は、前の姿勢との差を少しずつ消して、なめらかに移る
       else if (now !== lastMode) { off = {}; for (const k of KEYS) off[k] = last[k] - o[k]; offT = 0; }
       if (off) { offT += dt / .55; if (offT >= 1) off = null; else { const k = 1 - step(0, 1, offT); for (const q of KEYS) o[q] += off[q] * k; } }
@@ -365,6 +366,6 @@ Animals.cat = (() => {
       ears.forEach((e, i) => { const s = i ? 1 : -1, tw = during(t + phase + i * 1.9, 5.3, 0, .22) ? sin(t * 40) * .28 : 0; e.rotation.set(-.12, s * .42 + tw, -s * .3, 'YXZ'); });
     }
     pose('stand', 0, 0); lastT = -1e9;
-    return { g: root, pose, name: C.name };
+    return me;
   };
 })();
