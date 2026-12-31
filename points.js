@@ -335,6 +335,30 @@ function updateShips(dt) {
   }
 }
 
+// ---------------- 灯台の明かり ----------------
+// 夜は定期的に点滅する。港の入口は日本の決まりどおり赤い灯台が赤、白い灯台が緑
+const beacons = [];
+function addBeacon(x, y, z, parent, rgb, period, shift) {                   // period 秒に一度、ぼわっと明るくなって消える
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  r.addColorStop(0, '#fff'); r.addColorStop(.12, `rgba(${rgb},1)`); r.addColorStop(.4, `rgba(${rgb},.35)`); r.addColorStop(1, `rgba(${rgb},0)`);
+  g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
+  s.position.set(x, y, z); s.visible = false; parent.add(s); beacons.push({ s, period, shift });
+}
+addBeacon(-58, 8.3, -61, harbor.wall, '255,60,45', 4, 0);
+addBeacon(40, 8.3, -61, harbor.wall, '70,255,150', 4, 2);
+addBeacon(15, 15.2, -42.8, scenery[3], '255,240,200', 6, 1);                // 沖の大きな灯台
+let beaconT = 0;
+function updateBeacons(dt) {
+  beaconT += dt;
+  const night = clamp((.85 - sun.light) / .3, 0, 1);
+  for (const b of beacons) {
+    const k = ((beaconT + b.shift) % b.period) / (b.period * .65), on = k < 1 ? Math.sin(Math.PI * k) ** 2 : 0;
+    b.s.visible = night > 0 && on > .02; b.s.material.opacity = on * night; b.s.scale.setScalar(3 + 5 * on);
+  }
+}
+
 // 空・水面・光の色。時間帯が変わる時は、ゆっくり移り変わる
 const DUSK_FADE = 45;                                                       // 秒(ゲーム内の約2時間)
 const sun = { tint: V(1, 1, 1), light: 1 }, fade = { from: V(1, 1, 1), light: 1, t: 0, sec: 0 };
@@ -379,7 +403,7 @@ function setTime(i) {                                                      // �
   sun.tint.copy(before.tint); sun.light = before.light; applySky(2);          // 選んで変えた時は、短い時間で移る
 }
 function updateClock(dt) {
-  updateSmoke(dt); updateSky(dt); updateShips(dt);
+  updateSmoke(dt); updateSky(dt); updateShips(dt); updateBeacons(dt);
   if (!playing) return;
   advance(dt / HOUR_SEC);
   if (stale.length && (swapT -= dt) <= 0) {
