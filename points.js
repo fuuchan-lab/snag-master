@@ -151,7 +151,7 @@ function rowBoat(parent, x, z) {                                             // 
     const tintOf = c => [c.r / SAND.r, c.g / SAND.g, c.b / SAND.b];           // 地面の色 → 砂の絵に掛ける倍率
     const groundColor = (x, z) => SAND.clone().lerp(GRASS, inland(x, z));
     { // 砂: 陸から波打ち際、水の中へと一続き。水の中は深くなるほど透けて消える
-      const prof = [[30, DECK], [28, DECK], [26, DECK], [24, DECK], [22, DECK], [20, DECK], [18, DECK], [8, DECK], [3.4, DECK], [2.2, DECK - .06], [1.2, 1.09], [0, .69], [-1.1, .29], [-1.87, 0], [-2.8, -.26], [-4, -.55], [-5.5, -.9], [-7.5, -1.4]];
+      const prof = [[30, DECK], [28, DECK], [26, DECK], [24, DECK], [22, DECK], [20, DECK], [18, DECK], [8, DECK], [3.4, DECK], [2.2, DECK - .06], [1.2, 1.09], [0, .69], [-1.1, .29], [-1.87, 0]];
       const X = 90, pos = [], color = [], uv = [], idx = [];
       for (let i = 0; i <= X; i++) for (const [z, y] of prof) {
         const x = -45 + i, wet = clamp((.42 - y) / .42, 0, 1), k = 1 - wet * .3, alpha = y >= 0 ? 1 : clamp(1 + y / 1.3, 0, 1);
@@ -172,10 +172,26 @@ function rowBoat(parent, x, z) {                                             // 
     // 浜の左右の端は、手前の浜と同じ高さの平らな陸にして、浜の奥の陸(z = 30)まで続ける
     const landY = (d, z) => { const h = headY(d, z), k = clamp((z + 12) / 11, 0, 1); return h + (Math.min(h, DECK - .03 + clamp((z - 8) / 20, 0, 1) * .03) - h) * k; };
     const col = { wet: new THREE.Color(0x9a845c), dry: new THREE.Color(0xdcc897), grass: new THREE.Color(0x8c9a58), deep: new THREE.Color(0x4c6a3a) };
+    { // 水の中の海底: 手前の浜からの深さと、左右の浜からの深さの浅い方。境目のない1枚の面にする
+      const bed = [[-1.87, 0], [-2.8, -.26], [-4, -.55], [-5.5, -.9], [-7.5, -1.4], [-10, -1.9]];
+      const beachY = z => { for (let i = 1; i < bed.length; i++) if (z >= bed[i][0]) { const [z0, y0] = bed[i - 1], [z1, y1] = bed[i]; return y0 + (y1 - y0) * (z - z0) / (z1 - z0); } return -1.9; };
+      const zs = [-1.87, -2.3, -2.8, -3.4, -4, -4.7, -5.5, -6.5, -7.5, -8.7, -10]; for (let z = -11.5; z > -80; z -= 1.5) zs.push(z);
+      const X = 110, pos = [], color = [], uv = [], idx = [];
+      for (let i = 0; i <= X; i++) for (const z of zs) {
+        const x = -55 + i, d = Math.abs(x) - shoreX(z), side = d * .17 - .03 - clamp((-70 - z) / 8, 0, 1) * 2;
+        const y = Math.min(Math.max(beachY(z), side), d > 0 ? -.09 : 0), wet = clamp((.42 - y) / .42, 0, 1), k = 1 - wet * .3;
+        pos.push(x, y, z); uv.push(x, z); color.push(k, k * (1 - wet * .04), k * (1 - wet * .12), clamp(1 + y / 1.3, 0, 1));
+      }
+      const M = zs.length;
+      for (let i = 0; i < X; i++) for (let j = 0; j < M - 1; j++) { const a = i * M + j, b = a + M; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(color, 4)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.setIndex(idx); g.computeVertexNormals();
+      add(g, new THREE.MeshLambertMaterial({ map: sandMap, vertexColors: true, transparent: true, side: THREE.DoubleSide }), 0, 0, 0, beach).renderOrder = 1;
+    }
     for (const side of [-1, 1]) {
       const X = 60, Z = 94, pos = [], color = [], uv = [], idx = [], c = new THREE.Color();
       for (let i = 0; i <= X; i++) for (let j = 0; j <= Z; j++) {
-        const d = -3 + Math.pow(i / X, 1.7) * 170, z = -96 + j / Z * 126, n = Math.sin(d * 1.7 + z * .9) * Math.sin(d * .6 - z * 1.3);
+        const d = Math.pow(i / X, 1.7) * 167, z = -96 + j / Z * 126, n = Math.sin(d * 1.7 + z * .9) * Math.sin(d * .6 - z * 1.3);
         pos.push(side * (shoreX(z) + d), landY(d, z), z);
         if (d < 2.2) c.copy(col.wet).lerp(col.dry, clamp((d - .8) / 1.4, 0, 1));
         else c.copy(col.dry).lerp(col.grass, clamp((d - 8 + n * 4 + patch(side * d, z)) / 10, 0, 1)).lerp(col.deep, clamp((d - 19 + n * 4) / 6, 0, 1));
@@ -286,6 +302,11 @@ function rowBoat(parent, x, z) {                                             // 
 }
 // 火力発電所: 対岸のボイラー建屋と紅白の煙突、燃料タンク、鉄塔、温排水の吐き口。手前は構内の舗装と配管
 const smoke = [];
+let smokeT = 0;
+const puffTex = [0, 1, 2, 3].map(() => { const t = canvasTex(128, 128, c => {       // 煙のひと固まり: ふちのぼやけた小さな玉を寄せ集める
+  for (let i = 0; i < 60; i++) { const a = rnd(0, 6.3), R = Math.pow(Math.random(), .7) * 38, x = 64 + Math.cos(a) * R, y = 64 + Math.sin(a) * R, r = rnd(9, 24), v = Math.round(clamp(236 - (y - 64) * .7 + rnd(-10, 10), 180, 255)), g = c.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, `rgba(${v},${v},${v + 3},.46)`); g.addColorStop(1, `rgba(${v},${v},${v + 3},0)`); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }
+}); return t; });
 // ---------------- 火力発電所 ----------------
 // 海沿いの発電所: ボイラー建屋と長いタービン建屋、鉄骨に支えられた煙突、燃料タンク、配管の架台、荷揚げの桟橋、送電鉄塔
 function thermalPlant(plant) {
@@ -316,7 +337,8 @@ function thermalPlant(plant) {
     tower(x, -62, h - 3, 4.4, 2, 7, .26, phong(0xb8463a, 40), phong(0xeceee9, 40));
     for (const k of [.36, .64, .86]) put(5.6 - k * 2, .18, 5.6 - k * 2, steel, x, Y + h * k, -62);
     const dir = Math.sign(x - from), len = Math.abs(x - from) - 8; put(len, 2.2, 2.2, grey, from + dir * (7 + len / 2), Y + 8, -62.5); put(.4, 7, .4, steel, from + dir * (7 + len / 2), Y + 3.5, -62.5);   // 煙道
-    for (let i = 0; i < 9; i++) { const m = add(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshLambertMaterial({ color: 0xf0f2f3, transparent: true, opacity: .5, depthWrite: false }), x, h, -62, plant); smoke.push({ m, x, y: Y + h, k: i / 9 }); }
+    for (let i = 0; i < 46; i++) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex[i % 4], transparent: true, depthWrite: false, rotation: rnd(0, 6.3) })); plant.add(m);
+      smoke.push({ m, x, y: Y + h, k: (i + rnd(-.4, .4)) / 46, ph: rnd(0, 6.3), spin: rnd(-.25, .25), size: rnd(.7, 1.35), side: rnd(-1, 1) }); }
   }
   for (const [x, z, r, h] of [[34, -60, 4.6, 6.5], [45, -59, 4.6, 6.5], [56, -62, 3.6, 5], [-49, -60, 4.2, 6], [-58, -55, 2.4, 4]]) {   // 燃料タンク: 丸屋根、帯、らせん階段、屋上の手すり
     add(cylg(r, r, h, 36), tank, x, Y + h / 2, z, plant); add(new THREE.SphereGeometry(r, 36, 8, 0, Math.PI * 2, 0, Math.PI / 2), tank, x, Y + h, z, plant).scale.y = .32;
@@ -352,9 +374,15 @@ function thermalPlant(plant) {
 }
 function updateSmoke(dt) {                                                   // 煙は昇りながら風に流れて薄くなる
   if (!scenery[4].visible) return;
-  for (const s of smoke) {
-    s.k = (s.k + dt * .09) % 1;
-    s.m.position.set(s.x + s.k * s.k * 16, s.y + s.k * 9, -62); s.m.scale.setScalar(.9 + s.k * 3); s.m.material.opacity = .55 * (1 - s.k);
+  smokeT += dt;
+  for (const s of smoke) {                                                   // 勢いよく出て、風に倒れ、渦を巻きながら広がって消える
+    s.k = (s.k + dt * .055 + 1) % 1;
+    const k = s.k, sway = Math.sin(smokeT * .7 + s.ph + k * 9), roll = Math.cos(smokeT * .9 + s.ph * 2 + k * 13), wind = 1 + Math.sin(smokeT * .13 + k * 3) * .25;
+    s.m.position.set(s.x + k * k * 26 * wind + sway * k * 1.6, s.y + (1 - Math.pow(1 - k, 2.4)) * 9 + k * 2 + roll * k * 1.4 + s.side * k, -62 + s.side * k * 2.5);
+    s.m.scale.setScalar((2.3 + Math.pow(k, .8) * 9) * s.size);
+    s.m.material.rotation += s.spin * dt;
+    s.m.material.opacity = .95 * Math.min(1, k * 20) * Math.pow(1 - k, 1.15);
+    s.m.material.color.setRGB(sun.tint.x, sun.tint.y, sun.tint.z).multiplyScalar(.3 + .7 * sun.light);
   }
 }
 

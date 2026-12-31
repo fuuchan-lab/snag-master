@@ -187,6 +187,15 @@ function weathered(base, o) {
 }
 const aged = (base, o, extra) => lam(0xffffff, Object.assign({ map: weathered(base, o) }, extra));
 
+// ---------------- ごつごつの岩 ----------------
+function seaRock() {
+  const geo = new THREE.IcosahedronGeometry(1, 2), P = geo.attributes.position, ph = [rnd(0, 6), rnd(0, 6), rnd(0, 6)];
+  for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+    const n = 1 + Math.sin(x * 2.9 + ph[0]) * Math.sin(y * 3.3 + ph[1]) * .34 + Math.sin(z * 5.1 + ph[2] + x * 2.3) * .2 + Math.sin(x * 8.7 + y * 7.3 + ph[1]) * Math.sin(z * 9.1 - x * 4) * .22;
+    P.setXYZ(i, x * n, y * n, z * n); }
+  geo.computeVertexNormals(); return geo;
+}
+
 // ---------------- 灯台 ----------------
 // 八角の台座と階段、先細りの塔、扉と小窓、持ち送りのある回廊と手すり、ガラス張りの灯室とドーム。lamp は灯りの高さ
 function lighthouse(parent, x, base, z, lamp, r, color) {
@@ -276,7 +285,12 @@ function buildHarbor() {
   }
   harbor.target = null;
   add(box(400, .2, 400), lam(0x34463a), 0, -4, -195);                               // 海底
-  for (let i = 0; i < 60; i++) { const r = add(new THREE.DodecahedronGeometry(rnd(.15, .45), 1), lam(0x26382e), rnd(-25, 25), -4, rnd(-35, -1)); r.rotation.set(rnd(0, 3), rnd(0, 3), 0); }
+  const reef = lam(0x2b3d30, { flatShading: true }), boulders = [seaRock(), seaRock(), seaRock(), seaRock()];
+  const rock = (x, y, z, k, parent = harbor.quay) => { /* 砂浜では出さない */ const r = add(boulders[Math.floor(Math.random() * boulders.length)], reef, x, y, z, parent); r.rotation.set(rnd(-.5, .5), rnd(0, 6.3), rnd(-.5, .5)); r.scale.set(k * rnd(.7, 1.4), k * rnd(.55, 1.1), k * rnd(.7, 1.4)); };
+  const size = () => .14 + Math.pow(Math.random(), 3) * 1.25;                        // 小石が多く、ところどころに大岩
+  for (let i = 0; i < 90; i++) rock(rnd(-26, 26), -4 + rnd(0, .2), rnd(-35, -1), size());
+  for (let i = 0; i < 26; i++) { const x = rnd(-29, 29), z = rnd(-3.6, -.7), k = size(); rock(x, -3.6 + k * .3, z, k); for (let n = 0; n < 4; n++) rock(x + rnd(-1.4, 1.4), -3.9, z + rnd(-1, .5), rnd(.1, .35)); }   // 岸壁の足元
+  for (let i = 0; i < 110; i++) rock(rnd(-58, 58), rnd(-1.2, -.3), rnd(-61.5, -57), size() * 1.2, harbor.wall);   // 防波堤の根固め
 
   // 漁船: 沖を走る船と同じ形を、舳先を岸壁(+z)に向けて置く
   function boat(x, z, rot, stripe) {
