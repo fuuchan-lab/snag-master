@@ -14,22 +14,29 @@ const spot = { x: 0, z: 4 };
 const blocked = (x, z) => x < area.x0 || x > area.x1 || z < area.z0 || z > area.z1 || area.solid.some(b => x > b[0] - .3 && x < b[1] + .3 && z > b[2] - .3 && z < b[3] + .3);
 
 function buildProps() {
-  const roof = phong(0x4a6470, 20), post = phong(0x6d7275, 30);
+  const roof = aged('#66767a', { ribs: 16, rust: 2, rx: 3 }), post = aged('#7a7e7c', { rust: 1.6, ry: 2 });
   add(box(10, .25, 6), roof, 13, DECK + 3.1, 21);                            // 荷さばき小屋
   for (const x of [8.3, 17.7]) for (const z of [18.3, 23.7]) add(cylg(.1, .1, 3, 10), post, x, DECK + 1.5, z);
-  add(box(8, 1, 2.2), lam(0x8c8f8a), 13, DECK + .5, 22.6);
-  const crate = (x, y, z, col) => { add(box(.8, .34, .55), phong(col, 25), x, DECK + y, z); add(box(.68, .02, .43), lam(0x1c2428), x, DECK + y + .172, z); };
-  [[-5.4, .17, 9.8, 0x2f6fb5], [-4.5, .17, 9.9, 0x2f6fb5], [-5, .52, 9.85, 0xd8b21c], [-3.2, .17, 10.4, 0x2f8f5a], [-2.6, .17, 9.8, 0xd8b21c],
-   [13.5, .17, 5.3, 0x2f6fb5], [14.4, .17, 5.6, 0x2f6fb5], [13.9, .52, 5.45, 0xc0442f], [14, .17, 6.2, 0x2f8f5a]].forEach(c => crate(c[0], c[1], c[2], c[3]));
-  for (let i = 0; i < 40; i++) {                                              // 干してある漁網と浮き
-    const t = add(new THREE.TorusGeometry(rnd(.25, .8), .018, 5, 18), lam(Math.random() < .5 ? 0x2d6b5f : 0x35557a), 6 + rnd(-1.4, 1.4), DECK + rnd(.02, .14), 9 + rnd(-.8, .8));
-    t.rotation.set(Math.PI / 2 + rnd(-.25, .25), 0, rnd(0, 6));
+  add(box(8, 1, 2.2), aged('#9a9a92', { rust: .6, rx: 3 }), 13, DECK + .5, 22.6);
+  for (const [x, y, z, col, ice] of [[-5.4, .17, 9.8, 0x2f6fb5], [-4.5, .17, 9.9, 0x2f6fb5], [-5, .52, 9.85, 0xd8b21c, true], [-3.2, .17, 10.4, 0x2f8f5a, true], [-2.6, .17, 9.8, 0xd8b21c],
+   [13.5, .17, 5.3, 0x2f6fb5], [14.4, .17, 5.6, 0x2f6fb5], [13.9, .52, 5.45, 0xc0442f, true], [14, .17, 6.2, 0x2f8f5a, true]]) fishCrate(x, DECK + y, z, col, ice);
+  // 干してある漁網: 網目の布を重ねて盛り上げ、ふちに浮きとロープ
+  for (const [col, lift, turn] of [[0x2d6b5f, .02, 0], [0x35557a, .09, .9], [0x3f7d6a, .15, 2.1]]) {
+    const geo = new THREE.PlaneGeometry(2.6, 1.7, 30, 20), P = geo.attributes.position;
+    for (let i = 0; i < P.count; i++) { const u = P.getX(i), v = P.getY(i), edge = Math.max(0, 1 - Math.pow(u / 1.3, 2) - Math.pow(v / .85, 2) * .7); P.setXYZ(i, u + Math.sin(v * 5 + col) * .09, v + Math.sin(u * 4) * .1, edge * (.12 + Math.abs(Math.sin(u * 6 + v * 3 + lift * 40)) * .14)); }
+    geo.computeVertexNormals();
+    const net = add(geo, new THREE.MeshBasicMaterial({ color: col, wireframe: true }), 6, DECK + lift, 9); net.rotation.set(-Math.PI / 2, 0, turn);
   }
-  for (let i = 0; i < 6; i++) add(new THREE.SphereGeometry(.2, 14, 10), phong(0xf08a24, 60), 7.4 + rnd(-.3, .5), DECK + .2, 8 + i * .36);
-  for (const x of [-24, -2, 24]) { add(cylg(.07, .1, 4.2, 10), post, x, DECK + 2.1, 11.6); add(box(.55, .14, .28), phong(0xe8e6d8, 80), x, DECK + 4.25, 11.5); }
+  const rope = phong(0xc9bb8e, 8), cork = phong(0xe6b52a, 40);
+  for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; add(cylg(.055, .055, .16, 10), cork, 6 + Math.cos(a) * 1.22, DECK + .08, 9 + Math.sin(a) * .8).rotation.set(0, -a, Math.PI / 2, 'YXZ'); }
+  for (let i = 0; i < 5; i++) { const c = add(new THREE.TorusGeometry(.34 - i * .012, .028, 6, 30), rope, 4.3 + rnd(-.03, .03), DECK + .03 + i * .045, 9.5 + rnd(-.03, .03)); c.rotation.x = Math.PI / 2 + rnd(-.05, .05); }   // 巻いたロープ
+  for (let i = 0; i < 6; i++) {                                               // 丸い浮き
+    const x = 7.4 + rnd(-.3, .5), z = 8 + i * .36;
+    add(new THREE.SphereGeometry(.2, 18, 12), phong(0xf08a24, 80), x, DECK + .2, z); add(new THREE.TorusGeometry(.2, .012, 6, 24), phong(0xb8601a, 40), x, DECK + .2, z).rotation.x = Math.PI / 2;
+    add(new THREE.TorusGeometry(.05, .016, 6, 12), phong(0xb8601a, 40), x, DECK + .43, z).rotation.y = rnd(0, 3);
+  }
   for (let x = -28; x <= 28; x += 4) add(box(2, .012, .16), lam(0xd8d4c4), x, DECK + .006, 7);
-  for (const s of [-1, 1]) add(box(.35, .3, 29), lam(0xb8b4a4), s * 29.8, DECK + .15, 15);
-  add(box(60, .9, .35), lam(0x9a978c), 0, DECK + .45, 29.8);
+  add(box(112, .9, .35), lam(0x9a978c), 0, DECK + .45, 29.8);
 }
 harbor.target = harbor.decor; buildProps(); harbor.target = null;
 

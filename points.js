@@ -55,6 +55,71 @@ waterMat.needsUpdate = true;
 // 場所ごとの景色
 const scenery = POINTS.map(() => { const g = new THREE.Group(); g.visible = false; scene.add(g); return g; });
 const floaters = (x, z, parent) => { const g = new THREE.Group(); g.position.set(x, 0, z); parent.add(g); bobbing.push({ g, ph: rnd(0, 6) }); return g; };
+// ---------------- 砂浜の道具 ----------------
+// 板の木目
+const plankTex = (rx, ry) => canvasTex(128, 128, c => {
+  for (let i = 0; i < 4; i++) { const v = Math.round(rnd(205, 240)); c.fillStyle = `rgb(${v},${v - 6},${v - 14})`; c.fillRect(i * 32, 0, 32, 128); c.fillStyle = 'rgba(40,28,16,.55)'; c.fillRect(i * 32, 0, 2, 128);
+    for (let k = 0; k < 16; k++) { c.fillStyle = `rgba(90,62,36,${rnd(.12, .35)})`; c.fillRect(i * 32 + rnd(3, 29), rnd(0, 128), rnd(.8, 2), rnd(14, 60)); }
+    c.fillStyle = 'rgba(40,28,16,.6)'; c.fillRect(i * 32, rnd(10, 118), 32, 1.5); }
+}, rx, ry);
+function umiHouse(parent) {                                                  // 海の家(x8.5〜15.5, z12.3〜16.7)
+  const y = DECK, floor = aged('#87807a', { planks: 6, rust: .5, rx: 4 }), wall = aged('#857a6c', { planks: 8, rust: 1.5, rx: 3 }), post = aged('#5d5148', { planks: 2, rust: 1 }), dark = aged('#453a30', { planks: 3, rust: 1 });
+  const put = (w, h, d, m, x, yy, z) => add(box(w, h, d), m, x, y + yy, z, parent);
+  put(7, .14, 4.4, floor, 12, .12, 14.5);
+  for (const x of [8.8, 12, 15.2]) for (const z of [12.7, 16.3]) if (x !== 12 || z > 14) { put(.16, 2.6, .16, post, x, 1.4, z).rotation.z = rnd(-.035, .035); put(.24, .1, .24, dark, x, .24, z); }
+  put(6.5, .14, .12, dark, 12, 2.62, 12.7); put(6.5, .14, .12, dark, 12, 2.62, 16.3);
+  for (let i = 0; i < 6; i++) put(rnd(.5, 1.3), .03, .22, dark, rnd(9.4, 14.6), .2, rnd(12.6, 14.6)).rotation.set(rnd(-.04, .04), rnd(-.3, .3), rnd(-.05, .05));   // 浮いた床板
+  const tin = aged('#77716a', { ribs: 9, rust: 3.2 });                        // 傷んだ壁を錆びたトタンで継ぎ当て
+  for (const [px, py, w, h, r] of [[9.6, .9, 1.1, 1.3, .06], [14.3, 1.3, .9, 1.5, -.08], [12.4, .55, 1.4, .7, .03]]) put(w, h, .03, tin, px, py, 16.35).rotation.z = r;
+  put(6.6, .06, 1.3, tin, 12, 2.98, 16).rotation.x = -.09;
+  put(.12, 1.7, .08, dark, 15.35, 1.0, 16.1).rotation.z = .42;                // 傾きを支える筋かい
+  put(6.4, 1.9, .1, wall, 12, 1.15, 16.42);                                  // 奥の板壁と棚
+  for (const h of [1.25, 1.7]) { put(4.4, .05, .24, dark, 11.6, h, 16.24); for (let i = 0; i < 12; i++) add(new THREE.CylinderGeometry(.055, .055, .24, 10), phong([0x44684f, 0x9c8740, 0x46617d, 0x8a5548][i % 4], 50), 9.7 + i * .34, y + h + .15, 16.24, parent); }
+  put(4.6, .08, .7, floor, 11.4, 1.08, 15.2); put(4.5, .86, .1, wall, 11.4, .62, 15.5);                                       // カウンター
+  for (let i = 0; i < 10; i++) {                                             // 色あせて破れた紅白の日よけ
+    const col = aged(i % 2 ? '#c2baa8' : '#96685c', { rust: 1.1 }, { side: THREE.DoubleSide }), x = 8.63 + i * .75, L = i === 3 ? 4.3 : 5.1;
+    const r = add(box(.75, .05, L), col, x, y + 2.86 + (5.1 - L) * .035, 14.45 + (5.1 - L) / 2, parent); r.rotation.set(-.07, 0, rnd(-.025, .025));
+    if (i === 3 || i === 7) { if (i === 7) put(.3, .42, .02, col, x + .12, 2.45, 11.9).rotation.z = .25; continue; }   // ちぎれた垂れ
+    put(.75, rnd(.14, .22), .03, col, x, 2.58, 11.9); add(new THREE.CircleGeometry(.375, 16, Math.PI, Math.PI), col, x, y + 2.49, 11.885, parent).scale.y = rnd(.2, .48);
+  }
+  const sign = (w, h, x, yy, z, cw, ch, draw) => { const m = add(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map: canvasTex(cw, ch, draw, 1, 1), side: THREE.DoubleSide }), x, y + yy, z, parent); m.rotation.y = Math.PI; return m; };
+  sign(2, .5, 12, 2.3, 12.55, 256, 64, c => { c.fillStyle = '#cdc5ae'; c.fillRect(0, 0, 256, 64); c.strokeStyle = '#6a4d33'; c.lineWidth = 6; c.strokeRect(3, 3, 250, 58); c.fillStyle = '#1d4a78'; c.font = 'bold 40px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('海の家', 128, 34); for (let i = 0; i < 320; i++) { c.fillStyle = `rgba(${Math.random() < .5 ? '120,62,26' : '205,197,174'},${rnd(.35, .9)})`; c.fillRect(rnd(0, 256), rnd(0, 64), rnd(1, 9), rnd(1, 5)); } for (let i = 0; i < 16; i++) { c.fillStyle = 'rgba(122,66,30,.45)'; c.fillRect(rnd(0, 256), rnd(0, 30), rnd(1, 3), rnd(12, 40)); } }).rotation.z = -.05;   // 看板は少し傾いて
+  add(cylg(.025, .025, 1.9, 8), aged('#8c8a86', { rust: 2 }), 8.2, y + .95, 12.2, parent);                                              // 氷の旗
+  sign(.55, .7, 8.5, 1.5, 12.2, 64, 80, c => { c.fillStyle = '#f6f4ee'; c.fillRect(0, 0, 64, 80); c.fillStyle = '#2f79c0'; for (let i = 0; i < 4; i++) { c.beginPath(); c.arc(8 + i * 16, 70, 10, 0, 7); c.fill(); } c.fillRect(0, 70, 64, 10); c.fillStyle = '#c4322a'; c.font = 'bold 46px serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('氷', 32, 34); for (let i = 0; i < 170; i++) { c.fillStyle = `rgba(${Math.random() < .35 ? '130,84,40' : '222,214,196'},${rnd(.3, .75)})`; c.fillRect(rnd(0, 64), rnd(0, 80), rnd(1, 5), rnd(1, 4)); } });
+  for (const x of [9.6, 13.9]) { put(1.5, .08, .4, floor, x, .62, 13.3); for (const s of [-1, 1]) put(.08, .4, .34, dark, x + s * .62, .4, 13.3); }   // 縁台
+}
+function parasol(parent, x, z) {                                             // 紅白のビーチパラソル: 張った布、骨、石突き
+  const g = new THREE.Group(); g.position.set(x, DECK, z); g.rotation.z = .08; parent.add(g);
+  const steel = phong(0xc8ced2, 90), R = 1.25, H = 2.2, at = (a, t, drop) => V(Math.cos(a) * R * t, H - .5 * t * t - drop, Math.sin(a) * R * t);
+  add(cylg(.025, .028, H, 10), steel, 0, H / 2, 0, g); add(new THREE.SphereGeometry(.05, 10, 8), steel, 0, H + .05, 0, g);
+  for (let k = 0; k < 8; k++) {
+    const pos = [], idx = [], S = 4, T = 5;
+    for (let j = 0; j <= T; j++) for (let i = 0; i <= S; i++) { const u = i / S, a = (k + u) / 8 * Math.PI * 2, t = j / T, p = at(a, t, Math.sin(Math.PI * u) * .07 * t * t); pos.push(p.x, p.y, p.z); }
+    for (let j = 0; j < T; j++) for (let i = 0; i < S; i++) { const o = j * (S + 1) + i, n = o + S + 1; idx.push(o, o + 1, n, o + 1, n + 1, n); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+    add(geo, lam(k % 2 ? 0xf3f1ea : 0xc4392b, { side: THREE.DoubleSide }), 0, 0, 0, g);
+    const a = k / 8 * Math.PI * 2;
+    add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([at(a, 0, .02), at(a, .5, .02), at(a, 1, .02)]), 8, .008, 5), steel, 0, 0, 0, g);
+  }
+}
+function rowBoat(parent, x, z) {                                             // 引き上げた木の舟: 中が空いた船体、ふなべり、腰かけ、櫂
+  const g = new THREE.Group(); g.position.set(x, DECK, z); parent.add(g);
+  const N = 20, M = 10, half = u => .66 * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(u), u > 0 ? 2.2 : 4)), .6) * (u < -.9 ? .8 : 1), sheer = u => .48 + .16 * u * u * (u > 0 ? 1.4 : .5);
+  const shell = (inset, col, flip) => {
+    const pos = [], uv = [], idx = [];
+    for (let i = 0; i <= N; i++) { const u = i / N * 2 - 1, w = Math.max(0, half(u) - inset), s = sheer(u);
+      for (let j = 0; j <= M; j++) { const a = j / M * Math.PI - Math.PI / 2; pos.push(u * (1.65 - inset), s - (s - .03 - inset) * Math.pow(Math.cos(a), .7), Math.sin(a) * w); uv.push(j / M * 2, u); } }
+    for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) { const o = i * (M + 1) + j, n = o + M + 1; flip ? idx.push(o, o + 1, n, o + 1, n + 1, n) : idx.push(o, n, o + 1, o + 1, n, n + 1); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
+    add(geo, lam(col, { map: plankTex(1, 2), side: THREE.DoubleSide }), 0, 0, 0, g);
+  };
+  shell(0, 0x3a7894); shell(.06, 0xb89770, true);
+  const rail = lam(0xe8e4d8);
+  for (const s of [-1, 1]) add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 17 }, (_, i) => { const u = i / 8 - 1; return V(u * 1.62, sheer(u), s * (half(u) - .02)); })), 48, .038, 8), rail, 0, 0, 0, g);
+  const wood = lam(0x9a7a55, { map: plankTex(1, 1) });
+  for (const u of [-.5, .12, .62]) add(box(.26, .045, half(u) * 1.9), wood, u * 1.65, .38, 0, g);
+  for (const s of [-1, 1]) { const oar = new THREE.Group(); oar.position.set(-.15, .5 + s * .01, s * .2); oar.rotation.y = s * .09; g.add(oar); add(cylg(.022, .022, 2.3, 8), wood, 0, 0, 0, oar).rotation.z = Math.PI / 2; add(box(.55, .025, .15), wood, 1.3, 0, 0, oar); }
+}
 { const [, river, beach, offshore] = scenery, stone = lam(0x8d8a80), steel = phong(0x555a60, 60), red = phong(0xb03a2a, 35), wood = lam(0x6a4d33), white = phong(0xeceff1, 50);
   // 河口: 大きな水門、草の堤、木立、葦、流木
   for (let x = -24; x <= 24; x += 8) { add(box(1.6, 7, 3), stone, x, 2.4, -44, river); add(box(2.2, .5, 3.4), stone, x, 6.1, -44, river); }
@@ -75,7 +140,12 @@ const floaters = (x, z, parent) => { const g = new THREE.Group(); g.position.set
   // 砂浜: 波打ち際へ下る砂、寄せる白波、松の岬、流木と貝、パラソル
   {
     // 砂と草の境目: 波打ち際の近くは砂、両脇と奥へ行くほど草。境目はまだらに、ゆるやかに混ぜる
-    const sandMap = canvasTex(256, 256, speckle('#d9c598'), .22, .22), SAND = new THREE.Color(0xd9c598), GRASS = new THREE.Color(0x7f9255);
+    const sandMap = canvasTex(256, 256, c => {
+      c.fillStyle = '#d9c598'; c.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 26; i++) { const x = rnd(0, 256), y = rnd(0, 256), r = rnd(14, 48), col = Math.random() < .5 ? '150,122,82' : '242,228,190';
+        for (const dx of [-256, 0, 256]) for (const dy of [-256, 0, 256]) { const gr = c.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r); gr.addColorStop(0, `rgba(${col},.13)`); gr.addColorStop(1, `rgba(${col},0)`); c.fillStyle = gr; c.fillRect(x + dx - r, y + dy - r, r * 2, r * 2); } }
+      for (let i = 0; i < 9000; i++) { c.fillStyle = Math.random() < .5 ? `rgba(90,70,45,${rnd(.08, .28)})` : `rgba(255,248,225,${rnd(.1, .35)})`; const s = rnd(.8, 2); c.fillRect(rnd(0, 256), rnd(0, 256), s, s); }
+    }, .22, .22), SAND = new THREE.Color(0xd9c598), GRASS = new THREE.Color(0x7f9255);
     const patch = (x, z) => Math.sin(x * .53 + z * .31) * Math.sin(x * .17 - z * .47) * 3 + Math.sin(x * 1.3 - z * .9) * Math.sin(x * .7 + z * 1.6) * 1.4;
     const inland = (x, z) => { const n = patch(x, z), t = clamp(Math.max((Math.abs(x) - 31 + n) / 12, (z - 22 + n) / 11), 0, 1); return t * t * (3 - 2 * t); };
     const tintOf = c => [c.r / SAND.r, c.g / SAND.g, c.b / SAND.b];           // 地面の色 → 砂の絵に掛ける倍率
@@ -154,8 +224,8 @@ const floaters = (x, z, parent) => { const g = new THREE.Group(); g.position.set
     const groundAt = z => z < 2.2 ? -.6 + (z + 3.5) / 5.7 * 2.1 : DECK;
     Foliage.scatter(beach, 'shell', Array.from({ length: 70 }, () => { const z = rnd(-.2, 2.1); return { x: rnd(-9, 9), y: groundAt(z) + .004, z, s: rnd(.7, 1.3) }; }));
     Foliage.scatter(beach, 'star', Array.from({ length: 5 }, () => { const z = rnd(-.4, 1.8); return { x: (Math.random() < .5 ? -1 : 1) * rnd(2.5, 10), y: groundAt(z) + .004, z, s: rnd(.8, 1.2) }; }));
-    add(cylg(.025, .025, 2, 8), steel, -4.6, DECK + 1, 1.2, beach); add(new THREE.ConeGeometry(1.2, .45, 12), red, -4.6, DECK + 2.1, 1.2, beach);
-    add(box(.7, .36, .38), white, 1.9, DECK + .18, 1.3, beach); add(cylg(.24, .2, .42), phong(0x2f6fb5, 40), -1.6, DECK + .21, 1.3, beach);
+    parasol(beach, -4.6, 1.2);
+    cooler(1.9, 1.3, beach); bucket(-1.6, 1.3, 0x2f6fb5, beach);
   }
   // 沖の消波ブロック: 積み上がったテトラ、大きな灯台と島（陸は見えない）
   const leg = cylg(.2, .5, 1.5, 8), up = V(0, 1, 0), dirs = [V(0, 1, 0), V(.943, -.333, 0), V(-.471, -.333, .816), V(-.471, -.333, -.816)];
@@ -170,8 +240,7 @@ const floaters = (x, z, parent) => { const g = new THREE.Group(); g.position.set
     for (let x = 8; x < 66; x += 1.6) for (const s of [-1, 1]) tetra(x + rnd(-.5, .5), rnd(-.3, .7), -44 + s * rnd(3, 4), rnd(1, 1.35));
     for (let i = 0; i < 14; i++) tetra(rnd(5.5, 8), rnd(-.3, .8), rnd(-47, -41), rnd(1, 1.35));
   }
-  add(cylg(1.3, 2, 12, 20), phong(0xf1f1ec, 30), 15, 8, -44, offshore); add(cylg(1.7, 1.7, .4, 20), phong(0x333333), 15, 14.2, -44, offshore);
-  add(cylg(.9, .9, 1.6, 12), phong(0x9fd8e8, 140), 15, 15.2, -44, offshore); add(new THREE.ConeGeometry(1.3, 1.3, 16), red, 15, 16.6, -44, offshore); add(cylg(1.66, 1.72, 2, 20), red, 15, 7, -44, offshore);
+  lighthouse(offshore, 15, 2.05, -44, 15.2, 1.75, '#ecebe4');
   for (const [x, z, r] of [[-130, -300, 34], [-92, -320, 20], [190, -360, 46]]) { const m = add(new THREE.SphereGeometry(r, 20, 10), lam(0x42604a), x, -r * .45, z, offshore); m.scale.y = .8; }
 }
 // 散策できる陸地（河口・砂浜・消波ブロック）
@@ -192,16 +261,17 @@ const floaters = (x, z, parent) => { const g = new THREE.Group(); g.position.set
   for (const s of [-1, 1]) add(box(230, 4, 91), lam(0x58733a), s * 144, DECK - 2.05, -16, river);   // 土手の外側も陸(z: -61〜29.5)
   Foliage.plant(river, 'bamboo', Array.from({ length: 110 }, () => ({ x: (Math.random() < .5 ? -1 : 1) * rnd(3, 28), y: DECK - .02, z: rnd(28.6, 37), h: rnd(5.5, 8.5) })));
   Foliage.plant(river, 'oak', Array.from({ length: 34 }, () => ({ x: rnd(-48, 48), y: DECK - .02, z: rnd(40, 66), h: rnd(5, 8) })));
-  add(box(5, 2.4, 4), lam(0x8a6a48), 12, DECK + 1.2, 15.5, river); const roof = add(new THREE.ConeGeometry(4.1, 1.5, 4), lam(0x3f4a52), 12, DECK + 3.15, 15.5, river); roof.rotation.y = Math.PI / 4; add(box(1.1, 1.7, .08), dark, 12, DECK + .85, 13.47, river);
+  add(box(5, 2.4, 4), aged('#80684e', { planks: 9, rust: .5, rx: 2 }), 12, DECK + 1.2, 15.5, river); const roof = add(new THREE.ConeGeometry(4.1, 1.5, 4), aged('#5c6062', { ribs: 24, rust: 2.2, rx: 2 }), 12, DECK + 3.15, 15.5, river); roof.rotation.y = Math.PI / 4; add(box(1.1, 1.7, .08), aged('#4d3a2a', { planks: 5, rust: .6 }), 12, DECK + .85, 13.47, river);
   add(box(2.2, .1, .6), wood, -11.8, DECK + .5, 7, river); add(box(2.2, .5, .08), wood, -11.8, DECK + .85, 7.34, river); for (const s of [-1, 1]) add(box(.12, .5, .5), dark, -11.8 + s * .95, DECK + .25, 7, river);
   // 砂浜: 海の家、引き上げた舟、流木、浜の草、足あと
-  add(box(7, .12, 4.4), wood, 12, DECK + .1, 14.5, beach); for (const x of [8.8, 15.2]) for (const z of [12.7, 16.3]) add(cylg(.09, .09, 2.6, 8), wood, x, DECK + 1.4, z, beach);
-  for (let i = 0; i < 10; i++) add(box(.75, .12, 5), i % 2 ? white : red, 8.63 + i * .75, DECK + 2.75, 14.5, beach);
-  add(box(6, .9, .5), lam(0x9a7a55), 12, DECK + .6, 16.4, beach); add(box(1.6, .5, .06), white, 12, DECK + 2.35, 12.02, beach);
-  add(box(3, .45, 1.3), lam(0x2f6f8b), -10.7, DECK + .25, 6, beach); add(box(2.7, .06, 1.05), dark, -10.7, DECK + .49, 6, beach); add(box(.2, .12, 1.3), white, -10.7, DECK + .55, 6, beach);
+  umiHouse(beach); rowBoat(beach, -10.7, 6);
   Foliage.scatter(beach, 'drift', Array.from({ length: 10 }, () => ({ x: rnd(-21, 21), y: DECK - .01, z: rnd(3.5, 22), s: rnd(.6, 1) })));
   Foliage.scatter(beach, 'grass', Array.from({ length: 130 }, () => ({ x: rnd(-28, 28), y: DECK, z: rnd(17, 30), s: rnd(.7, 1.1) })));
-  for (let i = 0; i < 34; i++) add(cylg(.07, .07, .012, 8), lam(0xbfa97c), -2 + (i % 2) * .28 + Math.sin(i * .2) * 1.5, DECK + .008, 2.6 + i * .5, beach);
+  // 足あと: かかと、土踏まず、指の跡
+  { const c = canvasTex(64, 128, g => { g.clearRect(0, 0, 64, 128); g.fillStyle = 'rgba(140,108,62,.42)'; const oval = (x, y, rx, ry) => { g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 7); g.fill(); };
+      oval(32, 100, 15, 19); oval(38, 74, 8, 16); oval(32, 46, 21, 17); [[14, 21, 8], [28, 14, 6], [39, 15, 5], [48, 20, 4.5], [55, 27, 4]].forEach(([x, y, r]) => oval(x, y, r, r * 1.15)); }, 1, 1);
+    const m = new THREE.MeshLambertMaterial({ map: c, transparent: true, depthWrite: false });
+    for (let i = 0; i < 34; i++) { const f = add(new THREE.PlaneGeometry(.17, .34), m, -2 + (i % 2) * .28 + Math.sin(i * .2) * 1.5, DECK + .012, 2.6 + i * .5, beach); f.rotation.set(-Math.PI / 2, 0, -Math.cos(i * .2) * .6); f.scale.x = i % 2 ? -1 : 1; } }
   // 沖の消波ブロック: コンクリートの上面を囲むテトラ、手すり、灯標
   const leg = cylg(.2, .5, 1.5, 8), up = V(0, 1, 0), dirs = [V(0, 1, 0), V(.943, -.333, 0), V(-.471, -.333, .816), V(-.471, -.333, -.816)];
   const tetSkinc0bdb1 = tetraMat(0xc0bdb1);
@@ -216,21 +286,56 @@ const floaters = (x, z, parent) => { const g = new THREE.Group(); g.position.set
 }
 // 火力発電所: 対岸のボイラー建屋と紅白の煙突、燃料タンク、鉄塔、温排水の吐き口。手前は構内の舗装と配管
 const smoke = [];
-{ const plant = scenery[4], concrete = lam(0x9ea3a6), wall = lam(0xc9d0d4), blue = lam(0x5f7f99), red = phong(0xc0392b, 30), white = phong(0xf0f0ec, 30), steel = phong(0x7d858c, 60), dark = lam(0x2e3438), yellow = phong(0xe0b020, 40);
-  concreteBox(120, 3, 6, 0, .2, -50, plant);
-  for (const [x, w, h] of [[-20, 16, 12], [-2, 14, 16], [15, 12, 10]]) {     // ボイラー建屋
-    add(box(w, h, 9), wall, x, 1.7 + h / 2, -59, plant); add(box(w + .4, .6, 9.4), blue, x, 1.7 + h, -59, plant);
-    for (let k = 3; k < h - 1; k += 3) add(box(w - 2, .5, .1), dark, x, 1.7 + k, -54.45, plant);
+// ---------------- 火力発電所 ----------------
+// 海沿いの発電所: ボイラー建屋と長いタービン建屋、鉄骨に支えられた煙突、燃料タンク、配管の架台、荷揚げの桟橋、送電鉄塔
+function thermalPlant(plant) {
+  const Y = 1.7, white = aged('#dfe1dc', { rust: .25, ribs: 24, rx: 4 }), blue = aged('#4f86b0', { rust: .25, ribs: 16, rx: 2 }), grey = aged('#a9b0b2', { rust: .5, ribs: 12, rx: 3 }),
+    red = aged('#b4483a', { rust: .5 }), tank = aged('#e6e5de', { rust: .35, rx: 4 }), glass = phong(0x2c4356, 130), dark = lam(0x2e3438), steel = phong(0x9aa3a8, 60), pipe = phong(0xc8ccc8, 70), ochre = phong(0xc9a227, 40);
+  const put = (w, h, d, m, x, y, z) => add(box(w, h, d), m, x, y, z, plant);
+  // 鉄骨はまとめて描く: [始点, 終点, 太さ]
+  const struts = (list, mat) => { const mesh = new THREE.InstancedMesh(box(1, 1, 1), mat, list.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = V(0, 1, 0);
+    list.forEach(([a, b, t], i) => { const d = b.clone().sub(a), L = d.length(); q.setFromUnitVectors(up, d.normalize()); mesh.setMatrixAt(i, m.compose(a.clone().add(b).multiplyScalar(.5), q, V(t, L, t))); });
+    mesh.frustumCulled = false; plant.add(mesh); };
+  const tower = (x, z, h, w0, w1, n, t, mat, mat2) => {                       // 先細りの四角いトラス。段ごとに紅白を塗り分けられる
+    const sets = [[], []], at = (k, i) => { const w = w0 + (w1 - w0) * k / n; return V(x + (i === 1 || i === 2 ? w : -w), Y + h * k / n, z + (i > 1 ? w : -w)); };
+    for (let k = 0; k < n; k++) for (let i = 0; i < 4; i++) { const j = (i + 1) % 4, L = sets[mat2 ? k % 2 : 0]; L.push([at(k, i), at(k + 1, i), t], [at(k, i), at(k + 1, j), t * .5], [at(k, j), at(k + 1, i), t * .5], [at(k + 1, i), at(k + 1, j), t * .6]); }
+    struts(sets[0], mat); if (mat2) struts(sets[1], mat2);
+  };
+  for (const x of [-20, 6]) {                                                 // ボイラー建屋: 白い壁に青い帯、鉄骨の外枠、屋上の機器
+    put(15, 15, 9, white, x, Y + 7.5, -61); put(15.2, 2.2, 9.2, blue, x, Y + 13.4, -61); put(6, 12, .3, blue, x - 2.5, Y + 6, -56.4); put(12, 2.4, 7, grey, x, Y + 16.2, -61);
+    for (let k = -6; k <= 6; k += 2) put(.14, 2.3, .2, white, x + k, Y + 13.4, -56.35);
+    for (let k = 0; k < 4; k++) put(3.6, .5, .1, glass, x + 3.4, Y + 2.4 + k * 2.7, -56.45);
+    const frame = []; for (const fx of [x - 9, x + 9]) { for (let k = 0; k <= 5; k++) { frame.push([V(fx, Y + k * 3, -58), V(fx, Y + k * 3, -64), .14]); if (k < 5) frame.push([V(fx, Y + k * 3, -58), V(fx, Y + k * 3 + 3, -64), .1]); frame.push([V(fx, Y + k * 3, -58), V(x + Math.sign(fx - x) * 7.5, Y + k * 3, -58), .12]); } for (const fz of [-58, -64]) frame.push([V(fx, Y, fz), V(fx, Y + 15, fz), .24]); } struts(frame, steel);
+    for (let i = 0; i < 4; i++) add(cylg(.5, .5, 1.3, 12), steel, x - 4 + i * 2.6, Y + 18, -61, plant);
   }
-  for (const [x, h] of [[-32, 30], [8, 36], [28, 26]]) {                     // 紅白の煙突と煙
-    for (let k = 0; k < 8; k++) add(cylg(1.35 - (k + 1) * .06, 1.35 - k * .06, h / 8, 16), k % 2 ? white : red, x, 1.7 + h / 16 + k * h / 8, -60, plant);
-    for (let i = 0; i < 9; i++) { const m = add(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshLambertMaterial({ color: 0xe8ecee, transparent: true, opacity: .5, depthWrite: false }), x, h, -60, plant); smoke.push({ m, x, y: 1.7 + h, k: i / 9 }); }
+  put(52, 6, 6, white, -7, Y + 3, -53); put(52.4, .5, 6.4, grey, -7, Y + 6.2, -53); put(52.1, .8, 6.1, blue, -7, Y + 4.7, -53);       // タービン建屋
+  for (let x = -31; x <= 17; x += 2.4) { put(1.5, .9, .08, glass, x, Y + 2.9, -49.98); put(.3, 6, .12, grey, x + 1.2, Y + 3, -49.97); }
+  for (let x = -29; x <= 17; x += 6.5) add(cylg(.55, .65, .8, 12), grey, x, Y + 6.8, -53, plant);
+  for (const [x, h, from] of [[-35, 33, -20], [21, 37, 6]]) {                  // 煙突: 二本の筒を紅白の鉄塔が支える
+    for (const s of [-1, 1]) { add(cylg(.75, .8, h, 18), grey, x + s * .95, Y + h / 2, -62, plant); add(cylg(.9, .9, 1.4, 18), red, x + s * .95, Y + h - .7, -62, plant); add(cylg(.6, .6, .1, 18), dark, x + s * .95, Y + h + .03, -62, plant); }
+    tower(x, -62, h - 3, 4.4, 2, 7, .26, phong(0xb8463a, 40), phong(0xeceee9, 40));
+    for (const k of [.36, .64, .86]) put(5.6 - k * 2, .18, 5.6 - k * 2, steel, x, Y + h * k, -62);
+    const dir = Math.sign(x - from), len = Math.abs(x - from) - 8; put(len, 2.2, 2.2, grey, from + dir * (7 + len / 2), Y + 8, -62.5); put(.4, 7, .4, steel, from + dir * (7 + len / 2), Y + 3.5, -62.5);   // 煙道
+    for (let i = 0; i < 9; i++) { const m = add(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshLambertMaterial({ color: 0xf0f2f3, transparent: true, opacity: .5, depthWrite: false }), x, h, -62, plant); smoke.push({ m, x, y: Y + h, k: i / 9 }); }
   }
-  for (const [x, r] of [[36, 4.2], [47, 3.4], [-44, 4]]) { add(cylg(r, r, 5, 28), white, x, 4.2, -57, plant); add(new THREE.SphereGeometry(r, 28, 8, 0, 6.3, 0, Math.PI / 2), white, x, 6.7, -57, plant).scale.y = .35; }
-  for (const x of [-52, 56]) {                                               // 送電の鉄塔
-    for (const s of [-1, 1]) { const l = add(cylg(.12, .12, 22, 6), steel, x + s * 1.3, 12.5, -62, plant); l.rotation.z = s * .1; }
-    for (let k = 6; k <= 21; k += 5) add(box(k > 15 ? 7 : 3, .15, .15), steel, x, 1.7 + k, -62, plant);
+  for (const [x, z, r, h] of [[34, -60, 4.6, 6.5], [45, -59, 4.6, 6.5], [56, -62, 3.6, 5], [-49, -60, 4.2, 6], [-58, -55, 2.4, 4]]) {   // 燃料タンク: 丸屋根、帯、らせん階段、屋上の手すり
+    add(cylg(r, r, h, 36), tank, x, Y + h / 2, z, plant); add(new THREE.SphereGeometry(r, 36, 8, 0, Math.PI * 2, 0, Math.PI / 2), tank, x, Y + h, z, plant).scale.y = .32;
+    for (const k of [.33, .66, 1]) add(new THREE.TorusGeometry(r + .03, .06, 5, 40), steel, x, Y + h * k, z, plant).rotation.x = Math.PI / 2;
+    const stair = []; for (let i = 0; i < 18; i++) { const a = .5 + i / 18 * 2.2, b = .5 + (i + 1) / 18 * 2.2, P = (t, k) => V(x + Math.cos(t) * (r + .3), Y + h * k / 18, z + Math.sin(t) * (r + .3)); stair.push([P(a, i), P(b, i + 1), .22], [P(a, i).add(V(0, .8, 0)), P(b, i + 1).add(V(0, .8, 0)), .07], [P(a, i), P(a, i).add(V(0, .8, 0)), .06]); } struts(stair, dark);
   }
+  const rack = [];                                                            // 配管の架台
+  for (let x = -56; x <= 56; x += 4) rack.push([V(x, Y, -48.4), V(x, Y + 2.3, -48.4), .18], [V(x, Y, -49.4), V(x, Y + 2.3, -49.4), .18], [V(x, Y + 2.3, -48.4), V(x, Y + 2.3, -49.4), .14]);
+  struts(rack, steel);
+  for (const [y, z, r, m] of [[2.45, -48.5, .22, pipe], [2.45, -49.2, .3, ochre], [1.5, -48.6, .16, red], [1.5, -49.1, .16, pipe]]) add(cylg(r, r, 113, 10), m, 0, Y + y, z, plant).rotation.z = Math.PI / 2;
+  for (const x of [26, 30, 50]) { put(3.4, 2.6, 2.6, grey, x, Y + 1.3, -52); add(cylg(.5, .5, 3.6, 12), steel, x + 1, Y + 3.6, -53, plant); }
+  put(26, .5, 3, grey, 40, Y - .2, -44);                                      // 荷揚げ桟橋と荷役アーム
+  for (let x = 28; x <= 52; x += 4) for (const z of [-43, -45]) add(cylg(.22, .22, 3.4, 8), dark, x, .1, z, plant);
+  for (const x of [34, 38, 42]) { add(cylg(.3, .4, 2.4, 10), ochre, x, Y + 1.2, -44.2, plant); struts([[V(x, Y + 2.4, -44.2), V(x, Y + 4.6, -43.2), .24], [V(x, Y + 4.6, -43.2), V(x, Y + 2.8, -40.6), .18]], ochre); }
+  for (const x of [-56, 62]) { tower(x, -68, 24, 2.6, .5, 8, .16, steel); for (const k of [15, 19, 23]) put(k > 20 ? 5 : 7, .14, .14, steel, x, Y + k, -68); }   // 送電の鉄塔
+}
+{ const plant = scenery[4], concrete = lam(0x9ea3a6), wall = aged('#b9bdb8', { ribs: 20, rust: .9, rx: 3, ry: 2 }), blue = aged('#5b7385', { ribs: 20, rust: 1.4, rx: 3 }), red = aged('#a8493a', { rust: .8, rx: 3 }), white = aged('#d9d8ce', { rust: .7, rx: 3 }), steel = phong(0x7d858c, 60), dark = lam(0x2e3438), yellow = phong(0xe0b020, 40);
+  concreteBox(124, 3, 26, 0, .2, -60, plant);                                // 埋立地(上面 y = 1.7)
+  thermalPlant(plant);
   for (const x of [-12, -7, 22]) {                                           // 温排水の吐き口と白い泡
     add(box(3.4, 1.8, .6), dark, x, .8, -46.8, plant); add(box(4, .4, 1.4), concrete, x, 1.9, -46.6, plant);
     for (let i = 0; i < 16; i++) { const g = floaters(x + rnd(-1.6, 1.6), rnd(-46, -38), plant); add(new THREE.SphereGeometry(1, 8, 5), new THREE.MeshBasicMaterial({ color: 0xf4fbff, transparent: true, opacity: .55, depthWrite: false }), 0, .02, 0, g).scale.set(rnd(.3, .9), .02, rnd(.15, .5)); }
@@ -249,7 +354,7 @@ function updateSmoke(dt) {                                                   // 
   if (!scenery[4].visible) return;
   for (const s of smoke) {
     s.k = (s.k + dt * .09) % 1;
-    s.m.position.set(s.x + s.k * s.k * 16, s.y + s.k * 9, -60); s.m.scale.setScalar(.9 + s.k * 3); s.m.material.opacity = .55 * (1 - s.k);
+    s.m.position.set(s.x + s.k * s.k * 16, s.y + s.k * 9, -62); s.m.scale.setScalar(.9 + s.k * 3); s.m.material.opacity = .55 * (1 - s.k);
   }
 }
 
@@ -485,10 +590,28 @@ function addBeacon(x, y, z, parent, rgb, period, shift) {                   // p
 addBeacon(-58, 8.3, -61, harbor.wall, '255,60,45', 4, 0);
 addBeacon(40, 8.3, -61, harbor.wall, '70,255,150', 4, 2);
 addBeacon(15, 15.2, -42.8, scenery[3], '255,240,200', 6, 1);                // 沖の大きな灯台
+// 漁港の水銀灯: 高い柱から腕が張り出し、夜は青白く灯って足元を照らす
+const lamps = [];
+{ const pole = phong(0x8d959b, 50), dark = phong(0x3a4248, 40), V2 = (r, y) => new THREE.Vector2(r, y);
+  const radial = (stops) => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 0, 64, 64, 64); for (const [k, col] of stops) r.addColorStop(k, col); g.fillStyle = r; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); };
+  const glowTex = radial([[0, '#fff'], [.14, 'rgba(225,245,255,.95)'], [.4, 'rgba(170,220,235,.28)'], [1, 'rgba(150,210,230,0)']]), poolTex = radial([[0, 'rgba(190,230,240,.9)'], [.55, 'rgba(170,215,230,.35)'], [1, 'rgba(160,210,230,0)']]);
+  for (const [x, z] of [[-24, 11.6], [-13, 2.3], [-2, 11.6], [13, 2.3], [24, 11.6]]) {
+    const g = new THREE.Group(), in_ = Math.sign(-x) || 1; g.position.set(x, DECK, z); harbor.decor.add(g);   // 腕は岸壁の中ほどへ向ける
+    add(cylg(.17, .21, .16, 14), dark, 0, .08, 0, g); add(cylg(.075, .12, 5.4, 14), pole, 0, 2.78, 0, g); add(box(.16, .36, .06), dark, 0, .75, -.11, g);
+    const curve = new THREE.CatmullRomCurve3([V(0, 5.4, 0), V(0, 6.05, 0), V(in_ * .32, 6.42, 0), V(in_ * .95, 6.46, 0)]);
+    add(new THREE.TubeGeometry(curve, 24, .06, 10), pole, 0, 0, 0, g);
+    add(new THREE.LatheGeometry([V2(.001, .2), V2(.1, .19), V2(.2, .12), V2(.3, 0), V2(.31, -.03)], 24), new THREE.MeshPhongMaterial({ color: 0x9aa3a9, shininess: 70, side: THREE.DoubleSide }), in_ * 1.12, 6.4, 0, g);   // 笠
+    const bulb = add(new THREE.SphereGeometry(.17, 18, 12), new THREE.MeshPhongMaterial({ color: 0xdfeaec, shininess: 100, emissive: 0x000000 }), in_ * 1.12, 6.32, 0, g); bulb.scale.y = .8;
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending })); glow.position.set(in_ * 1.12, 6.26, 0); glow.scale.setScalar(2.6); g.add(glow);
+    const pool = add(new THREE.CircleGeometry(3.4, 32), new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), in_ * 1.1, .025, 0, g); pool.rotation.x = -Math.PI / 2;
+    lamps.push({ bulb, glow, pool });
+  }
+}
 let beaconT = 0;
 function updateBeacons(dt) {
   beaconT += dt;
   const night = clamp((.85 - sun.light) / .3, 0, 1);
+  for (const l of lamps) { l.glow.visible = l.pool.visible = night > .01; l.glow.material.opacity = night; l.pool.material.opacity = .32 * night; l.bulb.material.emissive.setRGB(night * .75, night * .9, night * .95); }
   for (const b of beacons) {
     const k = ((beaconT + b.shift) % b.period) / (b.period * .65), on = k < 1 ? Math.sin(Math.PI * k) ** 2 : 0;
     b.s.visible = night > 0 && on > .02; b.s.material.opacity = on * night; b.s.scale.setScalar(3 + 5 * on);

@@ -243,23 +243,55 @@ function _ribbon(gb, cen, hw, perp, col){                                       
     gb.p.push(p[0] + q[0]*w, p[1], p[2] + q[1]*w, p[0] - q[0]*w, p[1], p[2] - q[1]*w); gb.c.push(k[0],k[1],k[2], k[0],k[1],k[2]); }
   for(let j=0;j<cen.length-1;j++){ const a = b + j*2; gb.i.push(a, a+1, a+2, a+1, a+3, a+2); }
 }
-function makeShell(){ const gb = _GB(); const sc = Math.random() < .5 ? [.95,.82,.78] : [.92,.9,.82];                  // 巻貝/二枚貝
-  const R = 8; for(let j=0;j<=R;j++){ const a = j/R*6.283; gb.p.push(Math.cos(a)*.05, 0, Math.sin(a)*.04); gb.c.push(...sc); } gb.p.push(0,.045,0); gb.c.push(1,.95,.9);
-  for(let j=0;j<R;j++) gb.i.push(j, j+1, R+1); return _gbDone(gb); }
-function makeStarfish(){ const gb = _GB(), c0 = [.9,.42,.22], c1 = [.8,.3,.16];
-  for(let a=0;a<5;a++){ const an = a/5*6.283 + .3; _tri(gb, [0,.03,0], [Math.cos(an - .35)*.045, .01, Math.sin(an - .35)*.045], [Math.cos(an)*.16, .012, Math.sin(an)*.16], c0, c1, c1); _tri(gb, [0,.03,0], [Math.cos(an)*.16, .012, Math.sin(an)*.16], [Math.cos(an + .35)*.045, .01, Math.sin(an + .35)*.045], c0, c1, c1); }
+function makeShell(v){ const gb = _GB();
+  if (v === 2) {                                                                                      // 巻貝: 渦を巻いて細くなる
+    const N = 64, M = 10, base = gb.p.length/3;
+    for(let i=0;i<=N;i++){ const t = i/N, a = t*Math.PI*6, rr = .034*(1 - t*.92), c = rr*.75, x = t*.1 - .04;
+      for(let j=0;j<=M;j++){ const b = j/M*6.283, rad = c + Math.cos(b)*rr*.62, k = (i%5 < 2) ? [.86,.68,.52] : [1,.95,.85];
+        gb.p.push(x + Math.sin(b)*rr*.55, Math.max(.002, Math.sin(a)*rad + .045*(1 - t*.7)), Math.cos(a)*rad); gb.c.push(...k); } }
+    for(let i=0;i<N;i++) for(let j=0;j<M;j++){ const a = base + i*(M+1) + j, b = a + M + 1; gb.i.push(a, b, a+1, a+1, b, b+1); }
+    return _gbDone(gb);
+  }
+  const sc = v ? [[.93,.8,.74],[.74,.45,.38]] : [[.95,.92,.83],[.66,.55,.43]], N = 24, M = 5;           // 二枚貝: 放射状の肋と成長線
+  for(let j=0;j<=M;j++){ const t = j/M; for(let i=0;i<=N;i++){ const a = -1.15 + 2.3*i/N, rib = i%2 ? 1 : 0, L = .085*t*(1 - .12*Math.pow(a/1.15, 4)) + rib*.003*t, k = sc[0].map((c, n) => c + (sc[1][n] - c)*((j%2 ? .35 : 0) + (rib ? 0 : .3)));
+      gb.p.push(Math.sin(a)*L, .003 + Math.sin(Math.PI*Math.min(1, t*.92))*.024*Math.cos(a*.8) + rib*.006*t, Math.cos(a)*L - .04); gb.c.push(...k); } }
+  for(let j=0;j<M;j++) for(let i=0;i<N;i++){ const a = j*(N+1) + i, b = a + N + 1; gb.i.push(a, b, a+1, a+1, b, b+1); }
+  for(const s of [-1, 1]) _tri(gb, [0,.004,-.04], [s*.03,.004,-.045], [s*.022,.006,-.018], sc[0], sc[0], sc[0]);   // ちょうつがいの耳
   return _gbDone(gb); }
-function makeDrift(){ const gb = _GB(), len = _R(1.0,2.6), r = _R(.05,.09), R = 6, S = 5;                                  // 流木
-  for(let s=0;s<=S;s++){ const t = s/S, rr = r*(1 - .35*t), k = s%2 ? [.62,.56,.46] : [.55,.49,.4]; for(let j=0;j<=R;j++){ const a = j/R*6.283; gb.p.push(t*len - len/2, rr + Math.cos(a)*rr, Math.sin(a)*rr + Math.sin(t*3)*.05); gb.c.push(...k); } }
-  for(let s=0;s<S;s++) for(let j=0;j<R;j++){ const a = s*(R+1) + j, b = a + R + 1; gb.i.push(a, b, a+1, a+1, b, b+1); }
+function makeStarfish(){ const gb = _GB(), N = 60, M = 6;                                               // ふっくらした腕と、背のいぼ
+  for(let j=0;j<=M;j++){ const t = j/M; for(let i=0;i<=N;i++){ const a = i/N*6.283, arm = Math.pow(Math.abs(Math.cos(a*2.5)), 5), r = t*(.048 + .125*arm),
+      knob = j > 0 && j < M && i%3 === 0 && j%2 === 1, h = .045*(1 - t*t)*(.75 + .25*arm) + .004 + (knob ? .009 : 0), k = knob ? [.98,.72,.42] : [.88 - t*.12, .38 - t*.09, .17];
+      gb.p.push(Math.cos(a)*r, h, Math.sin(a)*r); gb.c.push(...k); } }
+  for(let j=0;j<M;j++) for(let i=0;i<N;i++){ const a = j*(N+1) + i, b = a + N + 1; gb.i.push(a, a+1, b, a+1, b+1, b); }
   return _gbDone(gb); }
+function _limb(gb, pts, r0, r1){ const R = 9, base = gb.p.length/3, S = pts.length - 1;              // ねじれた枝1本(木目の筋、節のこぶ)
+  const grain = Array.from({ length: R }, () => _R(.78, 1.12));
+  for(let s=0;s<=S;s++){ const t = s/S, p = pts[s], q = pts[Math.min(s+1, S)], o = pts[Math.max(s-1, 0)], T = new THREE.Vector3(q[0]-o[0], q[1]-o[1], q[2]-o[2]).normalize(),
+      U = new THREE.Vector3(0,1,0).cross(T).normalize(), W = T.clone().cross(U), rr = (r0 + (r1 - r0)*t)*_R(.82, 1.18)*(s === 0 || s === S ? .75 : 1);
+    for(let j=0;j<=R;j++){ const a = j/R*6.283 + t*1.6, g = grain[j%R]*(s === 0 || s === S ? .7 : 1);
+      gb.p.push(p[0] + (U.x*Math.cos(a) + W.x*Math.sin(a))*rr, p[1] + (U.y*Math.cos(a) + W.y*Math.sin(a))*rr, p[2] + (U.z*Math.cos(a) + W.z*Math.sin(a))*rr); gb.c.push(.66*g, .6*g, .5*g); } }
+  for(let s=0;s<S;s++) for(let j=0;j<R;j++){ const a = base + s*(R+1) + j, b = a + R + 1; gb.i.push(a, a+1, b, a+1, b+1, b); }
+  for(const [e, dir] of [[0, -1], [S, 1]]){ const c = gb.p.length/3; gb.p.push(...pts[e]); gb.c.push(.42,.34,.24); const ring = base + e*(R+1);
+    for(let j=0;j<R;j++) dir < 0 ? gb.i.push(c, ring+j+1, ring+j) : gb.i.push(c, ring+j, ring+j+1); } }
+function makeDrift(){ const gb = _GB(), len = _R(1.0,2.4), r = _R(.065,.11), ph = _R(0,6);              // 流木: 曲がった幹と折れた枝
+  const at = t => [t*len - len/2, r*.85 + Math.sin(t*5 + ph)*.015, Math.sin(t*3.4 + ph)*len*.07];
+  _limb(gb, Array.from({ length: 11 }, (_, i) => at(i/10)), r, r*.55);
+  for(let k=0;k<3;k++){ const p = at(_R(.15,.85)), side = Math.random() < .5 ? -1 : 1, L = _R(.18,.5), up = _R(.03,.2);
+    _limb(gb, [0,1,2,3].map(i => { const t = i/3; return [p[0] + t*L*.6, p[1] + t*up + Math.sin(t*3)*.02, p[2] + side*t*L*.7]; }), r*.45, r*.14); }
+  return _gbDone(gb); }
+function makeRock(){ const g = new THREE.IcosahedronGeometry(1, 3), P = g.attributes.position, ph = [_R(0,6), _R(0,6), _R(0,6)], col = [];   // でこぼこの岩
+  for(let i=0;i<P.count;i++){ const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+    const n = 1 + Math.sin(x*3.1 + ph[0])*Math.sin(y*2.7 + ph[1])*.24 + Math.sin(z*4.3 + ph[2] + x*2)*.13 + Math.sin(x*9 + y*7)*Math.sin(z*8 - x*3)*.055;
+    P.setXYZ(i, x*n, Math.max(y*n, -.45), z*n);
+    const k = .82 + Math.sin(x*7 + z*5 + ph[0])*.09 + Math.sin(y*13 + x*11)*.06 - (y < -.1 ? .14 : 0); col.push(k*.62, k*.6, k*.55); }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g; }
 function makeDuneGrass(){ const gb = _GB(), n = 9;                                                                         // 砂丘の草（ハマヒルガオなど）
   for(let k=0;k<n;k++){ const a = Math.random()*6.283, h = _R(.4,.85), cen = [], hw = [], pp = [], col = [], lean = _R(.2,.5);
     for(let s=0;s<=4;s++){ const t = s/4; cen.push([Math.cos(a)*lean*h*t*t, h*t, Math.sin(a)*lean*h*t*t]); pp.push([-Math.sin(a), Math.cos(a)]); hw.push(.028*(1 - t*.9)); col.push([.5 + .15*t,.58 + .1*t,.26]); }
     _ribbon(gb, cen, hw, pp, col); }
   return _gbDone(gb); }
-  const PROPS = { drift: [makeDrift(), makeDrift(), makeDrift()], grass: [makeDuneGrass(), makeDuneGrass(), makeDuneGrass()], shell: [makeShell(), makeShell(), makeShell()], star: [makeStarfish()], rock: [new THREE.DodecahedronGeometry(1, 0)] };
-  const propMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), rockMat = new THREE.MeshLambertMaterial({ color: 0x8c8c86 });
+  const PROPS = { drift: [makeDrift(), makeDrift(), makeDrift()], grass: [makeDuneGrass(), makeDuneGrass(), makeDuneGrass()], shell: [makeShell(0), makeShell(1), makeShell(2)], star: [makeStarfish()], rock: [makeRock(), makeRock(), makeRock()] };
+  const propMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), rockMat = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 8 });
   // list: [{ x, y, z, s }] (s は大きさの倍率。岩は半径)
   function scatter(parent, kind, list) {
     const m = new THREE.Matrix4(), q = new THREE.Quaternion();
