@@ -273,10 +273,12 @@ function buildHarbor() {
   const concrete = harbor.quayMat = lam(0xffffff, { map: canvasTex(256, 256, speckle('#9d9b94'), 24, 4) });
   const wall = lam(0xffffff, { map: canvasTex(256, 256, speckle('#77756d'), 24, 1) });
   harbor.target = harbor.quay;
+  harbor.slab = new THREE.Group(); harbor.quay.add(harbor.slab); harbor.target = harbor.slab;   // 岸壁そのもの(河口では橋に替わる)
   add(box(60, .2, 30), concrete, 0, DECK - .1, 15);                                  // 岸壁の上
   concreteBox(60, 7, 30, 0, DECK - 3.71, 15.01);                                     // 岸壁の側面
   add(box(60, .5, 1), lam(0x4c5b3c), 0, -.1, .02);                                  // 水際の藻
   add(box(60, .14, .45), lam(0xc9c4b2), 0, DECK + .06, .2);                         // 縁石
+  harbor.target = harbor.quay;
   harbor.target = harbor.decor;
   for (let x = -51; x <= 51; x += 6) { bollard(x, .85); tyreFender(x + 2.4); }       // 係船柱とタイヤ
   for (const s of [-1, 1]) {                                                        // 漁港だけの、左右に続く岸壁(倉庫の敷地)
@@ -320,7 +322,10 @@ function buildHarbor() {
     const g = new THREE.Group(); g.position.set(rnd(-58, 58), rnd(-.2, .5), rnd(-59.8, -58.2)); g.rotation.set(rnd(0, 6), rnd(0, 6), 0); harbor.wall.add(g);
     for (const d of dirs) { const m = add(leg, tet, d.x * .7, d.y * .7, d.z * .7, g); m.quaternion.setFromUnitVectors(up, d); }
   }
-  for (const [x, col] of [[-58, '#bb3d33'], [40, '#e9e8e0']]) lighthouse(harbor.wall, x, 1.55, -62, 8.3, 1.05, col);
+  add(cylg(2.7, 3, 3.2, 32), aged('#b9b7ae', { rust: .2, rx: 5 }), -58, 0, -62, harbor.wall);
+  lighthouse(harbor.wall, -58, 1.55, -62, 9.65, 1.26, '#bb3d33');           // 赤い灯台は 1.2 倍
+  add(cylg(3.4, 3.7, 3.2, 32), aged('#b9b7ae', { rust: .2, rx: 6 }), 58, 0, -62, harbor.wall);   // 堤防の端の丸い台(上面 y = 1.6)
+  lighthouse(harbor.wall, 58, 1.55, -62, 11.68, 1.575, '#e9e8e0');          // 白い灯台は 1.5 倍で、堤防の端に
   // 倉庫
   harbor.target = harbor.decor;
   for (const [x, z, w, col] of [[-42, 15, 12, 0x8d9ba3], [42, 15, 14, 0xa89c88], [-14, 16, 12, 0x9a6a55]]) {
@@ -807,6 +812,10 @@ function rodObj() {
     return { P, N, p: P.array.slice(), n: N.array.slice() };
   });
   g.userData.tip0 = tip.position.clone();
+  // 白い糸: リールのスプールから、ガイドの輪の中を順に通って穂先へ(竿と一緒に曲がる)
+  const path = [[0, .355, -.087], [0, .4, -.108], ...[.72, .98, 1.2, 1.39, 1.55, 1.69].map((y, i) => [0, y, -(.028 - i * .0035) - .012]), [tip.position.x, tip.position.y, tip.position.z]];
+  const thread = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xf4f4f4, transparent: true, opacity: .85 }));
+  thread.geometry.setAttribute('position', new THREE.Float32BufferAttribute(path.flat(), 3)); thread.frustumCulled = false; g.add(thread); g.userData.thread = { line: thread, path };
   g.scale.setScalar(ROD_SCALE);
   return g;
 }
@@ -879,6 +888,9 @@ function shapeRod() {
     part.P.needsUpdate = part.N.needsUpdate = true;
   }
   U.tip.position.copy(at(U.tip0.x, U.tip0.y, U.tip0.z));
+  const T3 = U.thread.line.geometry.attributes.position;
+  U.thread.path.forEach(([x, y, z], i) => { const q = y <= ROD_Y0 ? V(x, y, z) : at(x, y, z); T3.setXYZ(i, q.x, q.y, q.z); });
+  T3.needsUpdate = true;
 }
 function holdRod() {
   rod = rodObj();

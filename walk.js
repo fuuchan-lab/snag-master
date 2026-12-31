@@ -3,7 +3,7 @@
 // 場所ごとの歩ける範囲と建物（solid は x0,x1,z0,z1）
 const AREAS = [
   { x0: -29, x1: 29, z0: .75, z1: 29, solid: [[-20, -8, 12.2, 19.8], [8, 18, 18, 24], [-6, -2, 9.4, 10.8], [13, 15.4, 5, 6.6]] },   // 漁港: 倉庫・小屋・荷物
-  { x0: -28, x1: 28, z0: .75, z1: 27, solid: [[9, 15, 13, 18], [-13, -10.6, 6.4, 7.6]] },                                          // 河口: 小屋・ベンチ
+  { x0: -20, x1: 20, z0: .75, z1: 4.25, solid: [] },                                                                                 // 河口: 橋の上
   { x0: -23, x1: 23, z0: -1.1, z1: 24, solid: [[8, 16, 12, 17], [-12.5, -9, 5, 7]] },                                              // 砂浜: 海の家・舟
   { x0: -19, x1: 19, z0: .75, z1: 14, solid: [[10, 12.6, 9, 11.6]] },                                                             // 消波ブロック: 灯標
   { x0: -22, x1: 22, z0: .75, z1: 19.5, solid: [[9, 17, 12, 18], [-16, -9, 13.8, 19]] }                                            // 火力発電所: 変圧器・機器
@@ -157,7 +157,7 @@ function updatePets(dt) {
       if (cat) catVoice(P, dt);
       if (P.t <= 0) {
         if (P.state === 'walk' || Math.random() < .45) { P.state = 'idle'; P.t = rnd(3, 9); }
-        else { P.state = 'walk'; P.t = rnd(3, 7); P.tx = clamp(P.x + rnd(-5, 5), area.x0 + 1, area.x1 - 1); P.tz = clamp(P.z + rnd(-4, 4), 1.2, 12); }
+        else { P.state = 'walk'; P.t = rnd(3, 7); P.tx = clamp(P.x + rnd(-5, 5), area.x0 + 1, area.x1 - 1); P.tz = clamp(P.z + rnd(-4, 4), 1.2, Math.min(12, area.z1 - .3)); }
       }
       if (P.state === 'walk') mode = goTo(P, P.tx, P.tz, cat ? .65 : .4, dt, .15) ? mode : 'walk';
     }

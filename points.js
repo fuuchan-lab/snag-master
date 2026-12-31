@@ -160,7 +160,7 @@ function rowBoat(parent, x, z) {                                             // 
   for (let x = -20; x <= 20; x += 8) { add(box(6.4, 3.2, .5), red, x, 1.3, -44, river); for (const y of [.6, 1.5, 2.4]) add(box(6.4, .12, .2), steel, x, y, -43.7, river); for (const s of [-2, 2]) add(cylg(.08, .08, 3, 8), steel, x + s, 4.3, -44, river); }
   add(box(50, .35, 2.6), stone, 0, 5.2, -44, river); for (let x = -25; x <= 25; x += 1.6) add(box(.08, 1, .08), steel, x, 5.85, -42.8, river); add(box(50, .08, .08), steel, 0, 6.35, -42.8, river);
   for (const side of [-1, 1]) {
-    const bank = add(cylg(5, 5, 54, 20), lam(0x58733a), side * 25, -2.4, -28, river); bank.rotation.x = Math.PI / 2;
+    const bank = add(cylg(5, 5, 280, 20), lam(0x58733a), side * 25, -2.4, 85, river); bank.rotation.x = Math.PI / 2;
     const bankY = x => -2.4 + Math.sqrt(Math.max(0, 25 - (Math.abs(x) - 25) ** 2)) - .15;
     const spot = (x, z, h) => ({ x, y: bankY(x), z, h });
     Foliage.scatter(river, 'rock', Array.from({ length: 40 }, () => ({ x: side * rnd(20.3, 21.6), y: rnd(-.1, .25), z: rnd(-50, -1), s: rnd(.25, .75) })));
@@ -233,12 +233,13 @@ function rowBoat(parent, x, z) {                                             // 
       Foliage.grass(beach, list);
     }
     Foliage.plant(beach, 'pine', Array.from({ length: 190 }, () => { const x = rnd(-60, 60), z = rnd(33, 66); return { x, y: backY(z) - .15, z, h: rnd(3.2, 5.6) }; }));   // 浜の奥(陸側)の松林
-    Foliage.scatter(beach, 'drift', Array.from({ length: 4 }, (_, i) => ({ x: (i % 2 ? 1 : -1) * rnd(3.5, 11), y: DECK - .02, z: rnd(2.3, 4), s: rnd(.6, .95) })));
-    const groundAt = z => z < 2.2 ? -.6 + (z + 3.5) / 5.7 * 2.1 : DECK;
-    Foliage.scatter(beach, 'shell', Array.from({ length: 70 }, () => { const z = rnd(-.2, 2.1); return { x: rnd(-9, 9), y: groundAt(z) + .004, z, s: rnd(.7, 1.3) }; }));
-    Foliage.scatter(beach, 'star', Array.from({ length: 5 }, () => { const z = rnd(-.4, 1.8); return { x: (Math.random() < .5 ? -1 : 1) * rnd(2.5, 10), y: groundAt(z) + .004, z, s: rnd(.8, 1.2) }; }));
-    parasol(beach, -4.6, 1.2);
-    cooler(1.9, 1.3, beach); bucket(-1.6, 1.3, 0x2f6fb5, beach);
+    Foliage.scatter(beach, 'drift', Array.from({ length: 4 }, (_, i) => ({ x: (i % 2 ? 1 : -1) * rnd(3.5, 11), y: 0, z: rnd(2.3, 4), s: rnd(.6, .95) })).map(t => Object.assign(t, { y: coastH(t.x, t.z) - .02 })));
+    const groundAt = coastH;                                                // 物は地面の高さに置く(z は浜の手前)
+    Foliage.scatter(beach, 'shell', Array.from({ length: 70 }, () => { const z = rnd(-.2, 2.1); const x = rnd(-9, 9); return { x, y: groundAt(x, z) + .004, z, s: rnd(.7, 1.3) }; }));
+    Foliage.scatter(beach, 'star', Array.from({ length: 5 }, () => { const z = rnd(-.4, 1.8); const x = (Math.random() < .5 ? -1 : 1) * rnd(2.5, 10); return { x, y: groundAt(x, z) + .004, z, s: rnd(.8, 1.2) }; }));
+    const onGround = (x, z) => { const g = new THREE.Group(); g.position.y = coastH(x, z) - DECK - .03; beach.add(g); return g; };   // 道具は少し砂に沈める
+    parasol(onGround(-4.6, 1.2), -4.6, 1.2);
+    cooler(1.9, 1.3, onGround(1.9, 1.3)); bucket(-1.6, 1.3, 0x2f6fb5, onGround(-1.6, 1.3));
   }
   // 沖の消波ブロック: 積み上がったテトラ、大きな灯台と島（陸は見えない）
   const leg = cylg(.2, .5, 1.5, 8), up = V(0, 1, 0), dirs = [V(0, 1, 0), V(.943, -.333, 0), V(-.471, -.333, .816), V(-.471, -.333, -.816)];
@@ -258,24 +259,35 @@ function rowBoat(parent, x, z) {                                             // 
 }
 // 散策できる陸地（河口・砂浜・消波ブロック）
 { const [, river, beach, offshore] = scenery, wood = lam(0x6a4d33), dark = lam(0x4a3524), white = phong(0xeceff1, 40), red = phong(0xb03a2a, 30), stone = lam(0x8d8a80);
-  // 河口: 草の土手、土の道、木立、葦の株、漁小屋、ベンチ
-  add(box(60, .03, 29), lam(0xffffff, { map: canvasTex(256, 256, speckle('#62813c'), 22, 11) }), 0, DECK + .01, 15.2, river);
-  add(box(60, .02, 2.4), lam(0xffffff, { map: canvasTex(256, 256, speckle('#9c8257'), 24, 1) }), 0, DECK + .035, 3.6, river);
-  { // 草の株(道と小屋・ベンチはよける)
-    const list = [], sow = (count, x0, x1, z0, z1, s0, s1) => { for (let n = 0; n < count;) { const x = rnd(x0, x1), z = rnd(z0, z1);
-      if ((z > 2.2 && z < 5) || (Math.abs(x - 12) < 3 && Math.abs(z - 15.5) < 2.6) || (Math.abs(x + 11.8) < 1.4 && Math.abs(z - 7) < .8)) continue;
-      list.push({ x, y: DECK + .02, z, s: rnd(s0, s1) }); n++; } };
-    sow(1500, -29, 29, .9, 27, .18, .42); sow(900, -30, 30, 26, 40, .45, .85); sow(400, -55, 55, 38, 58, .6, 1);
-    Foliage.grass(river, list);
+  // 河口: 足元は川に架かる橋。橋の上から釣る
+  { const deck = lam(0xffffff, { map: canvasTex(256, 256, speckle('#8f8d85'), 20, 2) }), girder = phong(0x7a3f30, 30), rail = phong(0x9a4a36, 60), pier = lam(0x9d9b94), joint = lam(0x55544f);
+    const put = (w, h, d, m, x, y, z) => add(box(w, h, d), m, x, y, z, river);
+    put(64, .3, 5, deck, 0, DECK - .15, 2.5);
+    for (let x = -28; x <= 28; x += 7) put(.07, .012, 5, joint, x, DECK + .006, 2.5);
+    for (const z of [.55, 2.5, 4.45]) put(64, .55, .28, girder, 0, DECK - .57, z);
+    for (const x of [-15, -5, 5, 15]) { concreteBox(1.3, 4.6, 3.6, x, DECK - 3.15, 2.5, river); put(1.7, .3, 4.4, pier, x, DECK - 1, 2.5); }
+    for (const z of [.12, 4.88]) { const h = z < 1 ? .74 : .95;                  // 釣る側の欄干は低くして、水面をふさがない
+      put(64, .14, .2, pier, 0, DECK + .06, z); for (let x = -30; x <= 30; x += 2) put(.055, h, .055, rail, x, DECK + h / 2, z);
+      put(64, .05, .08, rail, 0, DECK + h, z); if (h > .8) put(64, .05, .05, rail, 0, DECK + .55, z); }
   }
-  for (let i = 0; i < 60; i++) add(new THREE.SphereGeometry(.035, 6, 4), lam(Math.random() < .5 ? 0xf2d94a : 0xf4f4f0), rnd(-26, 26), DECK + .09, rnd(5, 24), river);
-  Foliage.plant(river, 'oak', Array.from({ length: 11 }, (_, i) => ({ x: -26 + i * 5.2, y: DECK, z: rnd(24.5, 28.5), h: rnd(3.6, 5.4) })));
-  add(box(520, .1, 240), lam(0x66843f), 0, DECK - .07, 149, river);             // 土手の奥も陸が続く
-  for (const s of [-1, 1]) add(box(230, 4, 91), lam(0x58733a), s * 144, DECK - 2.05, -16, river);   // 土手の外側も陸(z: -61〜29.5)
-  Foliage.plant(river, 'bamboo', Array.from({ length: 110 }, () => ({ x: (Math.random() < .5 ? -1 : 1) * rnd(3, 28), y: DECK - .02, z: rnd(28.6, 37), h: rnd(5.5, 8.5) })));
-  Foliage.plant(river, 'oak', Array.from({ length: 34 }, () => ({ x: rnd(-48, 48), y: DECK - .02, z: rnd(40, 66), h: rnd(5, 8) })));
-  add(box(5, 2.4, 4), aged('#80684e', { planks: 9, rust: .5, rx: 2 }), 12, DECK + 1.2, 15.5, river); const roof = add(new THREE.ConeGeometry(4.1, 1.5, 4), aged('#5c6062', { ribs: 24, rust: 2.2, rx: 2 }), 12, DECK + 3.15, 15.5, river); roof.rotation.y = Math.PI / 4; add(box(1.1, 1.7, .08), aged('#4d3a2a', { planks: 5, rust: .6 }), 12, DECK + .85, 13.47, river);
-  add(box(2.2, .1, .6), wood, -11.8, DECK + .5, 7, river); add(box(2.2, .5, .08), wood, -11.8, DECK + .85, 7.34, river); for (const s of [-1, 1]) add(box(.12, .5, .5), dark, -11.8 + s * .95, DECK + .25, 7, river);
+  // 橋の後ろは上流へ川が続く。両岸は土手、その外は草地と木立、漁小屋とベンチ
+  { const earth = lam(0x58733a), meadow = lam(0xffffff, { map: canvasTex(256, 256, speckle('#62813c'), 8, 60) });
+    add(box(70, .2, 300), lam(0x34463a), 0, -4, 154, river);                     // 川底
+    add(box(70, 4, 90), earth, 0, DECK - 2.05, 265, river);                      // ずっと上流は山すその陸
+    for (const s of [-1, 1]) add(box(230, 4, 371), earth, s * 144, DECK - 2.05, 124.5, river);   // 土手の外側の陸
+    for (const s of [-1, 1]) add(box(30, .03, 130), meadow, s * 44.5, DECK - .02, 69, river);
+    for (const [x, z, r] of [[-95, 330, 75], [30, 370, 95], [150, 320, 65], [-210, 300, 60]]) { const m = add(new THREE.SphereGeometry(r, 24, 12), lam(0x3f5c3c), x, -r * .3, z, river); m.scale.y = .62; }   // 上流の山
+    const many = (n, f) => Array.from({ length: n }, () => f(Math.random() < .5 ? -1 : 1));
+    Foliage.scatter(river, 'rock', many(90, s => ({ x: s * rnd(20.2, 21.8), y: rnd(-.1, .25), z: rnd(6, 130), s: rnd(.25, .8) })));
+    Foliage.plant(river, 'oak', many(80, s => ({ x: s * rnd(31, 52), y: DECK - .02, z: rnd(-2, 190), h: rnd(3.6, 6.5) })));
+    for (const [gx, gz] of [[-33, 20], [34, 42], [-35, 66], [33, 92], [-34, 120]]) Foliage.plant(river, 'bamboo', Array.from({ length: 34 }, () => ({ x: gx + rnd(-3, 3), y: DECK - .02, z: gz + rnd(-6, 6), h: rnd(5, 8) })));
+    for (const s of [-1, 1]) for (let i = 0; i < 520; i++) { const r = add(cylg(.006, .018, rnd(.7, 1.9), 4), lam(Math.random() < .5 ? 0x9a9248 : 0x6f8a3a), s * rnd(17, 21), rnd(.2, .6), rnd(6, 80), river); r.rotation.z = rnd(-.22, .22); }
+    const grass = many(1800, s => ({ x: s * rnd(31, 52), y: DECK, z: rnd(-4, 90), s: rnd(.3, .7) })).filter(p => Math.abs(p.x - 35) > 3 || Math.abs(p.z - 14) > 2.6);
+    Foliage.grass(river, grass);
+    for (let i = 0; i < 60; i++) add(new THREE.SphereGeometry(.035, 6, 4), lam(Math.random() < .5 ? 0xf2d94a : 0xf4f4f0), (i % 2 ? 1 : -1) * rnd(31, 42), DECK + .09, rnd(0, 40), river);
+  }
+  add(box(5, 2.4, 4), aged('#80684e', { planks: 9, rust: .5, rx: 2 }), 35, DECK + 1.2, 14, river); const roof = add(new THREE.ConeGeometry(4.1, 1.5, 4), aged('#5c6062', { ribs: 24, rust: 2.2, rx: 2 }), 35, DECK + 3.15, 14, river); roof.rotation.y = Math.PI / 4; add(box(1.1, 1.7, .08), aged('#4d3a2a', { planks: 5, rust: .6 }), 35, DECK + .85, 11.97, river);
+  add(box(2.2, .1, .6), wood, -33, DECK + .5, 8, river); add(box(2.2, .5, .08), wood, -33, DECK + .85, 8.34, river); for (const s of [-1, 1]) add(box(.12, .5, .5), dark, -33 + s * .95, DECK + .25, 8, river);
   // 砂浜: 海の家、引き上げた舟、流木、浜の草、足あと
   umiHouse(beach); rowBoat(beach, -10.7, 6);
   Foliage.scatter(beach, 'drift', Array.from({ length: 10 }, () => ({ x: rnd(-21, 21), y: DECK - .01, z: rnd(3.5, 22), s: rnd(.6, 1) })));
@@ -284,7 +296,7 @@ function rowBoat(parent, x, z) {                                             // 
   { const c = canvasTex(64, 128, g => { g.clearRect(0, 0, 64, 128); g.fillStyle = 'rgba(140,108,62,.42)'; const oval = (x, y, rx, ry) => { g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 7); g.fill(); };
       oval(32, 100, 15, 19); oval(38, 74, 8, 16); oval(32, 46, 21, 17); [[14, 21, 8], [28, 14, 6], [39, 15, 5], [48, 20, 4.5], [55, 27, 4]].forEach(([x, y, r]) => oval(x, y, r, r * 1.15)); }, 1, 1);
     const m = new THREE.MeshLambertMaterial({ map: c, transparent: true, depthWrite: false });
-    for (let i = 0; i < 34; i++) { const f = add(new THREE.PlaneGeometry(.17, .34), m, -2 + (i % 2) * .28 + Math.sin(i * .2) * 1.5, DECK + .012, 2.6 + i * .5, beach); f.rotation.set(-Math.PI / 2, 0, -Math.cos(i * .2) * .6); f.scale.x = i % 2 ? -1 : 1; } }
+    for (let i = 0; i < 34; i++) { const f = add(new THREE.PlaneGeometry(.17, .34), m, -2 + (i % 2) * .28 + Math.sin(i * .2) * 1.5, DECK + .012, 2.6 + i * .5, beach); f.position.y = coastH(f.position.x, f.position.z) + .012; f.rotation.set(-Math.PI / 2, 0, -Math.cos(i * .2) * .6); f.scale.x = i % 2 ? -1 : 1; } }
   // 沖の消波ブロック: コンクリートの上面を囲むテトラ、手すり、灯標
   const leg = cylg(.2, .5, 1.5, 8), up = V(0, 1, 0), dirs = [V(0, 1, 0), V(.943, -.333, 0), V(-.471, -.333, .816), V(-.471, -.333, -.816)];
   const tetSkinc0bdb1 = tetraMat(0xc0bdb1);
@@ -299,6 +311,13 @@ function rowBoat(parent, x, z) {                                             // 
 }
 // 火力発電所: 対岸のボイラー建屋と紅白の煙突、燃料タンク、鉄塔、温排水の吐き口。手前は構内の舗装と配管
 const smoke = [];
+const plantNight = { mats: [], lamps: [], reds: [], waves: [], pools: [] };            // 夜景: 照らされる壁、構内の灯り、煙突の赤い灯、水面の映り込み
+const glowTexOf = (() => { const made = {}; return rgb => made[rgb] || (made[rgb] = canvasTex(64, 64, c => { const r = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, '#fff'); r.addColorStop(.14, `rgba(${rgb},1)`); r.addColorStop(.42, `rgba(${rgb},.3)`); r.addColorStop(1, `rgba(${rgb},0)`); c.fillStyle = r; c.fillRect(0, 0, 64, 64); })); })();
+function nightGlow(parent, x, y, z, rgb, size) {
+  const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexOf(rgb), transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
+  m.position.set(x, y, z); m.scale.setScalar(size); m.visible = false; parent.add(m); return m;
+}
 let smokeT = 0;
 const puffTex = [0, 1, 2, 3].map(() => { const t = canvasTex(128, 128, c => {       // 煙のひと固まり: ふちのぼやけた小さな玉を寄せ集める
   for (let i = 0; i < 60; i++) { const a = rnd(0, 6.3), R = Math.pow(Math.random(), .7) * 38, x = 64 + Math.cos(a) * R, y = 64 + Math.sin(a) * R, r = rnd(9, 24), v = Math.round(clamp(236 - (y - 64) * .7 + rnd(-10, 10), 180, 255)), g = c.createRadialGradient(x, y, 0, x, y, r);
@@ -310,6 +329,10 @@ function thermalPlant(plant) {
   const Y = 1.7, white = aged('#dfe1dc', { rust: .25, ribs: 24, rx: 4 }), blue = aged('#4f86b0', { rust: .25, ribs: 16, rx: 2 }), grey = aged('#a9b0b2', { rust: .5, ribs: 12, rx: 3 }),
     red = aged('#b4483a', { rust: .5 }), tank = aged('#e6e5de', { rust: .35, rx: 4 }), glass = phong(0x2c4356, 130), dark = lam(0x2e3438), steel = phong(0x9aa3a8, 60), pipe = phong(0xc8ccc8, 70), ochre = phong(0xc9a227, 40);
   const put = (w, h, d, m, x, y, z) => add(box(w, h, d), m, x, y, z, plant);
+  const steelRed = phong(0xb8463a, 40), steelWhite = phong(0xeceee9, 40);
+  // 夜に照らす材料: [材料, 光の色, 絵をそのまま光らせるか]
+  for (const [m, col] of [[white, 0x4c5250], [blue, 0x3a4850], [grey, 0x3c4240], [red, 0x6a3a34], [tank, 0x42483f], [steelRed, 0x8a2a20], [steelWhite, 0x9a9c98], [steel, 0x30363a], [pipe, 0x3c4440], [ochre, 0x4a3c14]]) plantNight.mats.push({ m, col: new THREE.Color(col) });
+  plantNight.mats.push({ m: glass, col: new THREE.Color(0xd8e2c8) });       // 窓の明かり
   // 鉄骨はまとめて描く: [始点, 終点, 太さ]
   const struts = (list, mat) => { const mesh = new THREE.InstancedMesh(box(1, 1, 1), mat, list.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = V(0, 1, 0);
     list.forEach(([a, b, t], i) => { const d = b.clone().sub(a), L = d.length(); q.setFromUnitVectors(up, d.normalize()); mesh.setMatrixAt(i, m.compose(a.clone().add(b).multiplyScalar(.5), q, V(t, L, t))); });
@@ -331,7 +354,8 @@ function thermalPlant(plant) {
   for (let x = -29; x <= 17; x += 6.5) add(cylg(.55, .65, .8, 12), grey, x, Y + 6.8, -53, plant);
   for (const [x, h, from] of [[-35, 33, -20], [21, 37, 6]]) {                  // 煙突: 二本の筒を紅白の鉄塔が支える
     for (const s of [-1, 1]) { add(cylg(.75, .8, h, 18), grey, x + s * .95, Y + h / 2, -62, plant); add(cylg(.9, .9, 1.4, 18), red, x + s * .95, Y + h - .7, -62, plant); add(cylg(.6, .6, .1, 18), dark, x + s * .95, Y + h + .03, -62, plant); }
-    tower(x, -62, h - 3, 4.4, 2, 7, .26, phong(0xb8463a, 40), phong(0xeceee9, 40));
+    tower(x, -62, h - 3, 4.4, 2, 7, .26, steelRed, steelWhite);
+    for (const [k, w, size] of [[1.02, 1.7, 4.2], [.64, 2.7, 2.8], [.36, 3.6, 2.5]]) for (const sx of [-1, 1]) { const r = nightGlow(plant, x + sx * w, Y + h * k + .3, -60.8, '255,20,20', size); r.material.blending = THREE.NormalBlending; r.renderOrder = 5; plantNight.reds.push(r); }
     for (const k of [.36, .64, .86]) put(5.6 - k * 2, .18, 5.6 - k * 2, steel, x, Y + h * k, -62);
     const dir = Math.sign(x - from), len = Math.abs(x - from) - 8; put(len, 2.2, 2.2, grey, from + dir * (7 + len / 2), Y + 8, -62.5); put(.4, 7, .4, steel, from + dir * (7 + len / 2), Y + 3.5, -62.5);   // 煙道
     for (let i = 0; i < 46; i++) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex[i % 4], transparent: true, depthWrite: false, rotation: rnd(0, 6.3) })); plant.add(m);
@@ -350,12 +374,71 @@ function thermalPlant(plant) {
   put(26, .5, 3, grey, 40, Y - .2, -44);                                      // 荷揚げ桟橋と荷役アーム
   for (let x = 28; x <= 52; x += 4) for (const z of [-43, -45]) add(cylg(.22, .22, 3.4, 8), dark, x, .1, z, plant);
   for (const x of [34, 38, 42]) { add(cylg(.3, .4, 2.4, 10), ochre, x, Y + 1.2, -44.2, plant); struts([[V(x, Y + 2.4, -44.2), V(x, Y + 4.6, -43.2), .24], [V(x, Y + 4.6, -43.2), V(x, Y + 2.8, -40.6), .18]], ochre); }
-  for (const x of [-56, 62]) { tower(x, -68, 24, 2.6, .5, 8, .16, steel); for (const k of [15, 19, 23]) put(k > 20 ? 5 : 7, .14, .14, steel, x, Y + k, -68); }   // 送電の鉄塔
+  // 構内の灯り: 白と緑がかった水銀灯、ところどころ橙
+  const lampCol = () => { const r = Math.random(); return r < .62 ? '225,250,240' : r < .82 ? '150,255,190' : '255,196,110'; };
+  const lamp = (x, y, z, size, rgb) => plantNight.lamps.push(nightGlow(plant, x, y, z, rgb || lampCol(), size || rnd(.9, 1.9)));
+  for (let x = -54; x <= 56; x += 2.6) lamp(x + rnd(-.8, .8), Y + rnd(.5, 3), -47.8);                    // 配管と岸の列
+  for (let x = -30; x <= 17; x += 3.6) { lamp(x, Y + 6.6, -49.8, rnd(.7, 1.2)); }                        // タービン建屋の屋上
+  for (const bx of [-20, 6]) for (let i = 0; i < 26; i++) lamp(bx + rnd(-9, 9), Y + 3 * Math.ceil(rnd(0, 5)) + rnd(-.2, .2), -56.2, rnd(.6, 1.4));   // ボイラーの各階の足場
+  for (const [tx, tz, r, h] of [[34, -60, 4.6, 6.5], [45, -59, 4.6, 6.5], [56, -62, 3.6, 5], [-49, -60, 4.2, 6]]) for (let i = 0; i < 4; i++) lamp(tx - r + i * r * .66, Y + h + .4, tz + r + .2, rnd(.7, 1.1));
+  for (let x = 28; x <= 52; x += 6) lamp(x, Y + 2.2, -42.6, 1.6);                                          // 桟橋
+  // 水面に伸びる灯りの帯(波で切れ切れに揺れる)
+  const streak = canvasTex(16, 128, c => { for (let y = 0; y < 128; y += 3) { c.fillStyle = `rgba(255,255,255,${(1 - y / 128) * rnd(.25, 1)})`; c.fillRect(rnd(0, 6), y, rnd(5, 12), rnd(1, 2.4)); } });
+  for (const [x, rgb, w] of [[-52, 0xd8fff0, .8], [-44, 0xffc474, .7], [-35, 0xff4038, 1.3], [-27, 0xd8fff0, 1], [-20, 0xeafff4, 1.6], [-12, 0xffc474, .8], [-4, 0x9affc0, 1], [4, 0xeafff4, 1.5], [13, 0xd8fff0, .8], [21, 0xff4038, 1.3], [30, 0xffc474, .9], [38, 0xeafff4, 1.1], [46, 0x9affc0, .8], [54, 0xd8fff0, .9]]) {
+    const m = add(new THREE.PlaneGeometry(w, 17), new THREE.MeshBasicMaterial({ map: streak, color: rgb, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), x, .2, -37.5, plant);
+    m.rotation.x = -Math.PI / 2; m.renderOrder = 3; m.visible = false; plantNight.waves.push(m);
+  }
+  // 送電の鉄塔と高圧線: 発電所から右手の岸を通って内陸へ、6本(3段の腕の左右)を懸垂線で張る
+  const pylons = [[58, -68], [55, 11], [56, 70]], ARMS = [[15, 3.5], [19, 3.5], [23, 2.5]], cable = new THREE.MeshBasicMaterial({ color: 0x22272b }), ceramic = phong(0x8a4a34, 80);
+  for (const [x, z] of pylons) { tower(x, z, 24, 2.6, .5, 8, .16, steel); for (const [k, hw] of ARMS) { put(hw * 2, .14, .14, steel, x, Y + k, z); for (const e of [-1, 1]) add(cylg(.09, .09, .7, 8), ceramic, x + e * hw, Y + k - .4, z, plant); } }
+  const catenary = (a, b, sag) => new THREE.CatmullRomCurve3(Array.from({ length: 21 }, (_, i) => { const t = i / 20, k = 2.4; const p = a.clone().lerp(b, t); p.y -= sag * (Math.cosh(k / 2) - Math.cosh(k * (t - .5))) / (Math.cosh(k / 2) - 1); return p; }));
+  for (const [i, j] of [[0, 1], [1, 2]]) for (const [k, hw] of ARMS) for (const e of [-1, 1]) {
+    const a = V(pylons[i][0] + e * hw, Y + k - .75, pylons[i][1]), b = V(pylons[j][0] + e * hw, Y + k - .75, pylons[j][1]);
+    add(new THREE.TubeGeometry(catenary(a, b, 3), 40, .07, 4), cable, 0, 0, 0, plant);
+  }
+}
+// 右手は陸続き: 岸壁から発電所へ渡る道路。白線、ガードレール、街灯
+function plantRoad(plant) {
+  const X = 40, ground = lam(0xffffff, { map: canvasTex(256, 256, speckle('#8d9092'), 8, 8) }), asphalt = lam(0xffffff, { map: canvasTex(256, 256, speckle('#55585c'), 2, 16) }),
+    white = lam(0xe8e8e2), yellow = lam(0xd9b23a), steel = phong(0x9aa3a8, 60), pole = phong(0x8d959b, 50), rope = phong(0xc9ced2, 70);
+  const put = (w, h, d, m, x, y, z) => add(box(w, h, d), m, x, y, z, plant);
+  put(36, .2, 30, ground, 48, DECK - .1, 15); concreteBox(36, 7, 30, 48, DECK - 3.71, 15.01, plant); put(36, .14, .45, lam(0xc9c4b2), 48, DECK + .06, .2);   // 右手の岸
+  concreteBox(10, 3, 47, X, -.02, -23.5, plant);                              // 渡りの盛り土(上面 y = 1.48)
+  put(7, .05, 76, asphalt, X, DECK + .005, -9);                               // 車道
+  for (const s of [-1, 1]) put(.14, .012, 76, white, X + s * 3.2, DECK + .035, -9);
+  for (let z = -45; z < 28; z += 5) put(.14, .012, 2.6, yellow, X, DECK + .035, z);
+  for (const s of [-1, 1]) { for (let z = -46; z <= -.5; z += 3.2) put(.1, .75, .1, steel, X + s * 4.5, DECK + .37, z); put(.07, .24, 46, rope, X + s * 4.45, DECK + .62, -23.3); }   // ガードレール
+  // 警備ゲート(道路の岸側の入口): 守衛所、黄と黒の遮断機、フェンス、立入禁止の看板、カラーコーン
+  { const gz = 1.4, stripe = canvasTex(128, 8, c => { for (let i = 0; i < 8; i++) { c.fillStyle = i % 2 ? '#1b1d20' : '#e8b51c'; c.fillRect(i * 16, 0, 16, 8); } });
+    const bar = lam(0xffffff, { map: stripe }), wall = lam(0xd9d8d0), roof = lam(0x4a5862), glass = phong(0x2c4356, 130), dark = lam(0x2e3438), cone = lam(0xe8601f);
+    const bx = X - 5.6;
+    put(2, 2.4, 2.2, wall, bx, DECK + 1.2, gz); put(2.4, .18, 2.6, roof, bx, DECK + 2.49, gz);
+    for (const s of [-1, 1]) put(1.5, .8, .06, glass, bx, DECK + 1.6, gz + s * 1.12); put(.06, .8, 1.5, glass, bx + 1.02, DECK + 1.6, gz);
+    plantNight.mats.push({ m: glass, col: new THREE.Color(0xc8c09a) });
+    for (const s of [-1, 1]) { const px = X + s * 3.9; put(.45, 1.1, .45, dark, px, DECK + .55, gz); const arm = put(3.7, .14, .09, bar, px - s * 1.85, DECK + 1.02, gz); arm.name = 'gateArm';
+      put(.14, .2, .14, lam(0xc0392b), px, DECK + 1.2, gz); plantNight.reds.push(nightGlow(plant, px, DECK + 1.36, gz, '255,60,40', .9)); }
+    for (const [x0, x1] of [[30, bx - 1], [X + 4.3, 66]]) { const n = Math.ceil((x1 - x0) / 2.4); for (let i = 0; i <= n; i++) put(.09, 1.8, .09, steel, x0 + (x1 - x0) * i / n, DECK + .9, gz);
+      for (const h of [.5, 1.1, 1.7]) put(x1 - x0, .05, .05, rope, (x0 + x1) / 2, DECK + h, gz); for (let x = x0 + .3; x < x1; x += .3) put(.02, 1.5, .02, rope, x, DECK + .95, gz); }
+    const sign = add(new THREE.PlaneGeometry(1.5, .75), new THREE.MeshLambertMaterial({ map: canvasTex(256, 128, c => { c.fillStyle = '#f2f1ea'; c.fillRect(0, 0, 256, 128); c.strokeStyle = '#c4322a'; c.lineWidth = 10; c.strokeRect(5, 5, 246, 118); c.fillStyle = '#c4322a'; c.font = 'bold 34px sans-serif'; c.textAlign = 'center'; c.fillText('関係者以外', 128, 56); c.fillText('立入禁止', 128, 100); }, 1, 1) }), X - 3.6, DECK + 1.7, gz + .66, plant); sign.name = 'gateSign';
+    put(.08, 1.4, .08, steel, X - 3.6, DECK + .7, gz + .62);
+    for (const x of [-2.6, -1.3, 1.3, 2.6]) { add(new THREE.ConeGeometry(.2, .6, 12), cone, X + x, DECK + .32, gz + 1.4, plant); add(cylg(.11, .13, .09, 12), lam(0xf2f1ea), X + x, DECK + .34, gz + 1.4, plant); put(.42, .04, .42, dark, X + x, DECK + .04, gz + 1.4); }
+  }
+  const pool = canvasTex(128, 128, c => { const r = c.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(255,214,150,.95)'); r.addColorStop(.6, 'rgba(255,196,120,.35)'); r.addColorStop(1, 'rgba(255,190,110,0)'); c.fillStyle = r; c.fillRect(0, 0, 128, 128); });
+  for (let i = 0, z = -42; z <= 24; z += 9.4, i++) {                          // 街灯: 左右交互に、腕を車道へ
+    const s = i % 2 ? 1 : -1, x = X + s * 4;
+    add(cylg(.16, .2, .3, 10), pole, x, DECK + .15, z, plant); add(cylg(.07, .11, 6.4, 10), pole, x, DECK + 3.2, z, plant);
+    put(1.5, .09, .09, pole, x - s * .7, DECK + 6.35, z); put(.7, .16, .34, pole, x - s * 1.55, DECK + 6.33, z); put(.5, .05, .26, phong(0xf4ead0, 120), x - s * 1.55, DECK + 6.23, z);
+    plantNight.lamps.push(nightGlow(plant, x - s * 1.55, DECK + 6.15, z, '255,208,135', 3));
+    const m = add(new THREE.CircleGeometry(3.6, 28), new THREE.MeshBasicMaterial({ map: pool, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), x - s * 2.6, DECK + .05, z, plant);
+    m.rotation.x = -Math.PI / 2; m.visible = false; plantNight.pools.push(m);
+  }
 }
 { const plant = scenery[4], concrete = lam(0x9ea3a6), wall = aged('#b9bdb8', { ribs: 20, rust: .9, rx: 3, ry: 2 }), blue = aged('#5b7385', { ribs: 20, rust: 1.4, rx: 3 }), red = aged('#a8493a', { rust: .8, rx: 3 }), white = aged('#d9d8ce', { rust: .7, rx: 3 }), steel = phong(0x7d858c, 60), dark = lam(0x2e3438), yellow = phong(0xe0b020, 40);
-  concreteBox(124, 3, 26, 0, .2, -60, plant);                                // 埋立地(上面 y = 1.7)
-  thermalPlant(plant);
-  for (const x of [-12, -7, 22]) {                                           // 温排水の吐き口と白い泡
+  const works = new THREE.Group(); works.position.x = 16; plant.add(works);   // 発電所は右寄りに
+  concreteBox(124, 3, 26, 0, .2, -60, works);                                // 埋立地(上面 y = 1.7)
+  thermalPlant(works);
+  plantRoad(plant);
+  for (const x of [4, 9, 27]) {                                              // 温排水の吐き口と白い泡
     add(box(3.4, 1.8, .6), dark, x, .8, -46.8, plant); add(box(4, .4, 1.4), concrete, x, 1.9, -46.6, plant);
     for (let i = 0; i < 16; i++) { const g = floaters(x + rnd(-1.6, 1.6), rnd(-46, -38), plant); add(new THREE.SphereGeometry(1, 8, 5), new THREE.MeshBasicMaterial({ color: 0xf4fbff, transparent: true, opacity: .55, depthWrite: false }), 0, .02, 0, g).scale.set(rnd(.3, .9), .02, rnd(.15, .5)); }
   }
@@ -372,6 +455,13 @@ function thermalPlant(plant) {
 function updateSmoke(dt) {                                                   // 煙は昇りながら風に流れて薄くなる
   if (!scenery[4].visible) return;
   smokeT += dt;
+  const night = clamp((.85 - sun.light) / .3, 0, 1), blink = clamp(Math.sin(smokeT * Math.PI * 1.1) * 2.2 + .5, 0, 1);   // 赤い灯は 2秒弱で1回ずつ点滅
+  for (const { m, col } of plantNight.mats) m.emissive.copy(col).multiplyScalar(night);
+  for (const l of plantNight.lamps) { l.visible = night > .01; l.material.opacity = night; }
+  for (const r of plantNight.reds) { r.visible = night * blink > .02; r.material.opacity = night * blink; }
+  for (const m of plantNight.pools) { m.visible = night > .01; m.material.opacity = .5 * night; }
+  plantNight.waves.forEach((w, i) => { w.visible = night > .01; w.material.opacity = night * (.75 + .2 * Math.sin(smokeT * 2.3 + i * 1.7)) * (i % 7 === 2 ? .4 + .6 * blink : 1); w.position.x += Math.sin(smokeT * 1.7 + i) * .004; });
+  const lit = new THREE.Color(0xd8cfcb);
   for (const s of smoke) {                                                   // 勢いよく出て、風に倒れ、渦を巻きながら広がって消える
     s.k = (s.k + dt * .055 + 1) % 1;
     const k = s.k, sway = Math.sin(smokeT * .7 + s.ph + k * 9), roll = Math.cos(smokeT * .9 + s.ph * 2 + k * 13), wind = 1 + Math.sin(smokeT * .13 + k * 3) * .25;
@@ -379,7 +469,7 @@ function updateSmoke(dt) {                                                   // 
     s.m.scale.setScalar((2.3 + Math.pow(k, .8) * 9) * s.size);
     s.m.material.rotation += s.spin * dt;
     s.m.material.opacity = .95 * Math.min(1, k * 20) * Math.pow(1 - k, 1.15);
-    s.m.material.color.setRGB(sun.tint.x, sun.tint.y, sun.tint.z).multiplyScalar(.3 + .7 * sun.light);
+    s.m.material.color.setRGB(sun.tint.x, sun.tint.y, sun.tint.z).multiplyScalar(.3 + .7 * sun.light).lerp(lit, night * (1 - k * .5));   // 夜は下からの照明で白く浮かぶ
   }
 }
 
@@ -397,7 +487,7 @@ function updateLand() {
   const look = LOOK[inv.point];
   area = AREAS[inv.point];
   scenery.forEach((g, i) => { g.visible = i === inv.point; });
-  harbor.quay.visible = !look.beach; harbor.decor.visible = inv.point === 0;
+  harbor.quay.visible = !look.beach; harbor.decor.visible = inv.point === 0; harbor.slab.visible = inv.point !== 1;
   harbor.boats.visible = look.boats; harbor.wall.visible = look.wall;
   for (const P of pets) {
     P.a.g.visible = !(look.beach && P.type === 'cat');
@@ -477,8 +567,8 @@ const SUN_PATH = [[0, -30], [4.5, -5], [5, 1], [6, 5], [8, 33], [14.5, 30], [16,
 const MOON_PATH = [[0, 9], [4, 7], [5.5, 1], [6.5, -6], [18, -6], [19, 4.5], [21, 7.5], [24, 9]];
 const along = (path, t) => { let i = 0; while (i < path.length - 2 && t > path[i + 1][0]) i++; const [a, x] = path[i], [b, y] = path[i + 1]; return x + (y - x) * clamp((t - a) / (b - a), 0, 1); };
 const dirOf = (elev, azim) => { const e = elev * Math.PI / 180, a = azim * Math.PI / 180; return V(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)); };
-function skyDisc(size, draw) {                                              // 山や海より奥に置く丸い絵
-  const c = document.createElement('canvas'); c.width = c.height = 256; draw(c.getContext('2d'));
+function skyDisc(size, draw, px) {                                          // 山や海より奥に置く丸い絵。px: 絵の細かさ(座標は 256 のまま描く)
+  const c = document.createElement('canvas'); c.width = c.height = px || 256; const g = c.getContext('2d'); g.scale(c.width / 256, c.width / 256); draw(g);
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, fog: false }));
   s.scale.setScalar(size); scene.add(s); return s;
 }
@@ -486,9 +576,45 @@ const glow = (g, inner, stops) => { const r = g.createRadialGradient(128, 128, i
 const disc = (g, x, y, r, color) => { g.fillStyle = color; g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fill(); };
 const sunDisc = skyDisc(70, g => { glow(g, 40, [[0, 'rgba(255,240,200,.75)'], [.35, 'rgba(255,200,120,.25)'], [1, 'rgba(255,180,100,0)']]); disc(g, 128, 128, 48, '#fffdf2'); });
 const moonDisc = skyDisc(56, g => {
-  glow(g, 50, [[0, 'rgba(200,220,255,.45)'], [1, 'rgba(200,220,255,0)']]); disc(g, 128, 128, 58, '#f4f2e4');
-  for (const [x, y, r] of [[108, 108, 15], [146, 132, 19], [118, 154, 10], [152, 100, 8], [96, 138, 7]]) disc(g, x, y, r, 'rgba(150,152,150,.35)');
-});
+  glow(g, 50, [[0, 'rgba(255,232,190,.4)'], [1, 'rgba(255,225,180,0)']]); disc(g, 128, 128, 58, '#f2dcae');
+  g.save(); g.beginPath(); g.arc(128, 128, 58, 0, 6.2832); g.clip();
+  // 位置は満月の見かけ(中心 0, 0、半径 100、右と下が正)
+  const K = 58 / 100, X = x => 128 + x * K, Y_ = y => 128 + y * K;
+  let seed = 7; const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;   // いつも同じ模様
+  const soft = (x, y, r, col, a) => { const q = g.createRadialGradient(X(x), Y_(y), 0, X(x), Y_(y), r * K); q.addColorStop(0, `rgba(${col},${a})`); q.addColorStop(.6, `rgba(${col},${a * .7})`); q.addColorStop(1, `rgba(${col},0)`); g.fillStyle = q; g.fillRect(X(x) - r * K, Y_(y) - r * K, r * 2 * K, r * 2 * K); };
+  const m = document.createElement('canvas'); m.width = m.height = g.canvas.width; const mg = m.getContext('2d'); mg.scale(m.width / 256, m.width / 256); mg.fillStyle = '#a9895c';
+  const sea = (cx, cy, rx, ry, tilt) => {                                     // 海: ふちがぎざぎざの暗い平原。重なりは一続きになる
+    const t0 = (tilt || 0) * Math.PI / 180, blob = (x, y, a, b) => { mg.beginPath(); for (let i = 0; i <= 36; i++) { const t = i / 36 * 6.2832, k = .84 + rand() * .3, u = Math.cos(t) * a * k, v = Math.sin(t) * b * k; mg.lineTo(X(x + u * Math.cos(t0) - v * Math.sin(t0)), Y_(y + u * Math.sin(t0) + v * Math.cos(t0))); } mg.fill(); };
+    blob(cx, cy, rx, ry); for (let i = 0; i < 7; i++) { const t = rand() * 6.2832; blob(cx + Math.cos(t) * rx * .85, cy + Math.sin(t) * ry * .85, rx * .22, ry * .22); }
+  };
+  sea(-60, -26, 22, 30, 25); sea(-70, 2, 19, 30); sea(-66, 34, 22, 22); sea(-47, 46, 20, 15, 30);   // 嵐の大洋
+  sea(-13, -53, 21, 14); sea(-27, -48, 10, 9);                                // 雨の海
+  sea(21, -44, 18, 17); sea(14, -55, 10, 10);                                 // 晴れの海
+  sea(32, -28, 18, 14, 30); sea(20, -32, 9, 8);                               // 静かの海
+  sea(52, -48, 16, 13, 25); sea(62, -36, 10, 14);                             // 豊かの海(右上)
+  sea(52, -20, 10, 9);                                                        // 神酒の海
+  sea(40, -79, 12, 8, 12);                                                    // 危機の海
+  sea(-13, -28, 9, 10); sea(-22, -12, 7, 8); sea(-31, -3, 8, 7); sea(-13, -4, 7, 5);   // 蒸気の海と島の海
+  sea(-30, 14, 9, 7); sea(-35, 28, 12, 10);                                   // 既知の海
+  sea(-8, 28, 16, 12, 20); sea(5, 36, 12, 11); sea(-20, 40, 15, 11);          // 雲の海
+  sea(-22, 62, 10, 8);                                                        // 湿りの海
+  sea(-8, -76, 26, 4, 6); sea(-34, -70, 14, 4, -22);                          // 氷の海
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = .7; if ('filter' in g) g.filter = `blur(${m.width / 340}px)`; g.drawImage(m, 0, 0); g.restore();
+  g.save(); g.globalCompositeOperation = 'source-atop';
+  for (let i = 0; i < 420; i++) { const t = rand() * 6.2832, r = Math.sqrt(rand()) * 98; soft(Math.cos(t) * r, Math.sin(t) * r, 2 + rand() * 7, i % 2 ? '150,118,76' : '255,240,208', .16); }   // まだらな濃淡
+  for (const [x, y, r] of [[25, 5, 38], [45, 30, 36], [5, -5, 22], [62, 5, 30]]) soft(x, y, r, '255,238,204', .34);   // 明るい高地
+  // クレーターの光条: ティコ(右下の大きな放射)、コペルニクス、ケプラー、アリスタルコス
+  const rays = (x, y, len, n, a) => { g.lineCap = 'round';
+    for (let i = 0; i < n; i++) { const t = rand() * 6.2832, L = len * (.3 + rand() * .7), q = g.createLinearGradient(X(x), Y_(y), X(x + Math.cos(t) * L), Y_(y + Math.sin(t) * L)); q.addColorStop(0, `rgba(255,242,214,${a})`); q.addColorStop(1, 'rgba(255,242,214,0)'); g.strokeStyle = q; g.lineWidth = .3 + rand() * .9; g.beginPath(); g.moveTo(X(x), Y_(y)); g.lineTo(X(x + Math.cos(t) * L), Y_(y + Math.sin(t) * L)); g.stroke(); } };
+  soft(30, 56, 27, '255,243,216', .75); rays(30, 56, 105, 46, .6); soft(-45, 4, 20, '255,240,208', .65); rays(-45, 4, 36, 46, .5); soft(-60, 26, 12, '255,240,208', .55); rays(-60, 26, 24, 28, .5); soft(-83, 9, 7, '255,246,224', .7);
+  for (const [x, y, r] of [[30, 56, 2.8], [-45, 4, 2.6], [-60, 26, 1.8], [-83, 8, 2]]) disc(g, X(x), Y_(y), r * K, '#fff4da');
+  disc(g, X(-16), Y_(-69), 2.3 * K, 'rgba(140,112,74,.7)');                   // プラトー
+  for (let i = 0; i < 520; i++) { const t = rand() * 6.2832, r = Math.sqrt(rand()) * 98, x = Math.cos(t) * r, y = Math.sin(t) * r, c = .4 + rand() * rand() * 1.8; disc(g, X(x), Y_(y), c * K, 'rgba(255,244,218,.34)'); disc(g, X(x + c * .7), Y_(y + c * .5), c * .7 * K, 'rgba(128,98,62,.2)'); }   // 小さなクレーター
+  g.restore();
+  const limb = g.createRadialGradient(128, 128, 40, 128, 128, 58); limb.addColorStop(0, 'rgba(170,110,50,0)'); limb.addColorStop(1, 'rgba(170,110,50,.28)'); g.fillStyle = limb; g.fillRect(60, 60, 136, 136);
+  g.restore();
+}, 512);
+
 // 星。低い空ほど多く、ひとつずつまたたく
 const stars3d = (() => {
   const N = 900, pos = [], seed = [];
@@ -499,6 +625,31 @@ const stars3d = (() => {
     fragmentShader: 'varying float a; void main(){ float d = length(gl_PointCoord - 0.5); gl_FragColor = vec4(0.92, 0.95, 1.0, a*(1.0 - smoothstep(0.25, 0.5, d))); }' });
   const s = new THREE.Points(g, m); s.frustumCulled = false; scene.add(s); return s;
 })();
+// 流れ星: 夜、ときどき尾を引いて流れる
+const meteor = (() => {
+  const tex = canvasTex(256, 8, c => { const g = c.createLinearGradient(0, 0, 256, 0); g.addColorStop(0, 'rgba(170,200,255,0)'); g.addColorStop(.85, 'rgba(225,235,255,.85)'); g.addColorStop(1, '#fff'); c.fillStyle = g; c.fillRect(0, 2, 256, 4); }, 1, 1);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+  m.visible = false; m.frustumCulled = false; scene.add(m);
+  return { m, wait: rnd(5, 14), t: 0, sec: 1, from: V(0, 0, 0), move: V(0, 0, 0), tail: 60 };
+})();
+function updateMeteor(dt, night) {
+  const M = meteor;
+  if (!M.m.visible) {
+    if (night < .8 || (M.wait -= dt) > 0) return;
+    // 見ている方角の空に出して、斜め下へ流す
+    const f = camera.getWorldDirection(V(0, 0, 0)), az = Math.atan2(f.x, -f.z) * 180 / Math.PI + rnd(-30, 30), el = rnd(14, 30), side = Math.random() < .5 ? -1 : 1;
+    M.from.copy(dirOf(el, az)).multiplyScalar(500);
+    M.move.copy(dirOf(el - rnd(5, 12), az + side * rnd(14, 26))).multiplyScalar(500).sub(M.from);
+    M.t = 0; M.sec = rnd(.6, 1.1); M.tail = rnd(45, 90); M.m.visible = true; M.wait = rnd(8, 30);
+  }
+  M.t += dt; const k = M.t / M.sec;
+  if (k >= 1) { M.m.visible = false; return; }
+  const along_ = M.move.clone().normalize(), len = M.tail * Math.sin(Math.PI * Math.min(1, k * 1.1)) + 1, head = M.from.clone().addScaledVector(M.move, k);
+  const out = head.clone().normalize().negate(), up = out.clone().cross(along_).normalize();
+  M.m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(along_, up, along_.clone().cross(up)));
+  M.m.position.copy(camera.position).add(head).addScaledVector(along_, -len / 2);
+  M.m.scale.set(len, 1.6, 1); M.m.material.opacity = night * Math.sin(Math.PI * k);
+}
 let skyT = null;                                                            // 画面の太陽と月が指している時刻
 function moveSunMoon(dt) {
   if (skyT === null) skyT = clock.t;
@@ -516,6 +667,7 @@ function moveSunMoon(dt) {
   moonShine.value = se > -3 ? 0 : night * clamp((me + 1) / 5, 0, 1);
   stars3d.position.copy(camera.position); stars3d.rotation.y = skyT * .012; stars3d.visible = night > 0;
   stars3d.material.uniforms.night.value = night;
+  updateMeteor(dt, night);
 }
 
 let surfT = 0;
@@ -549,7 +701,11 @@ function updateSurf(dt) {
 // 大きな船はゆっくり、小型の漁船は少し速く。端まで行ったら反対側からまた現れる
 const SEA = 430;                                                            // 船が折り返す左右の端
 const ships = [];
-function addShip(type, x, z, dir, speed, size) {
+// 夜の大型船は、霞も含めて暗い影にする(灯りは別の粒なので明るいまま)
+const hullDim = { value: 1 };
+const nightShade = g => g.traverse(o => { if (!o.isMesh) return; o.material.onBeforeCompile = sh => { sh.uniforms.hullDim = hullDim;
+  sh.fragmentShader = 'uniform float hullDim;\n' + sh.fragmentShader.replace('#include <fog_fragment>', '#include <fog_fragment>\n  gl_FragColor.rgb *= hullDim;'); }; });
+function addShip(type, x, z, dir, speed, size, rig) {       // rig: 灯火の種類(省略時は航行中の動力船)
   const g = new THREE.Group(), paint = {}, c = col => paint[col] || (paint[col] = phong(col, 25));
   const put = (w, h, d, col, px, py, pz) => add(box(w, h, d), c(col), px, py, pz || 0, g);
   const rod = (r, h, col, px, py, pz) => add(cylg(r, r, h, 10), c(col), px, py, pz || 0, g);
@@ -581,15 +737,51 @@ function addShip(type, x, z, dir, speed, size) {
     add(new THREE.ShapeGeometry(wake), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .28, depthWrite: false, side: THREE.DoubleSide }), 0, .05, 0, g).rotation.x = -Math.PI / 2;   // 引き波
     add(box(1.6, .5, 3.4), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .5, depthWrite: false }), 4.9, .15, 0, g);   // 舳先の波しぶき
   }
-  g.position.set(x, 0, z); g.rotation.y = dir > 0 ? 0 : Math.PI; g.scale.setScalar(size || 1); scene.add(g); ships.push({ g, type, dir, speed });
+  g.position.set(x, 0, z); g.rotation.y = dir > 0 ? 0 : Math.PI; g.scale.setScalar(size || 1); scene.add(g); if (type !== 'fishing') nightShade(g);
+  const lights = NAVS[rig || type].map(def => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: navTex[def[0]], transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
+    s.position.set(def[1], def[2], def[3]); s.visible = false; g.add(s); return { s, def }; });
+  ships.push({ g, type, dir, speed, lights });
+}
+// ---------------- 航海灯 ----------------
+// 法律の配置どおり: マスト灯(白)は前から左右 112.5° まで(計225°)、左舷灯は赤・右舷灯は緑(各112.5°)、船尾灯は後ろ(135°)の白。
+// 見る向きの範囲外の灯りは見えないので、船の向きが分かる。50m 以上の大きな船はマスト灯が前後に2つ
+const NAV = { white: '255,246,225', red: '255,50,40', green: '50,255,130' };
+const navTex = {};
+for (const k in NAV) { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, '#fff'); r.addColorStop(.16, `rgba(${NAV[k]},1)`); r.addColorStop(.45, `rgba(${NAV[k]},.28)`); r.addColorStop(1, `rgba(${NAV[k]},0)`); g.fillStyle = r; g.fillRect(0, 0, 64, 64); navTex[k] = new THREE.CanvasTexture(c); }
+// [色, x, y, z, 見え始める角度, 見え終わる角度] 角度は舳先が 0°、右舷が正
+const navLights = (fore, aft, side, stern) => [
+  ['white', fore[0], fore[1], 0, -112.5, 112.5], ...(aft ? [['white', aft[0], aft[1], 0, -112.5, 112.5]] : []),
+  ['red', side[0], side[1], -side[2], -112.5, 0], ['green', side[0], side[1], side[2], 0, 112.5],
+  ['white', stern[0], stern[1], 0, 112.5, 247.5]
+];
+const NAVS = {
+  container: navLights([30, 11.8], [-24, 20], [-23.6, 14.6, 5.8], [-35.6, 6]),
+  tanker: navLights([32, 11.5], [-28, 17.6], [-27.6, 12.4, 6.8], [-38.6, 6]),
+  fishing: navLights([-.4, 5.1], null, [-1.6, 3.2, 1.35], [-5.8, 2]),
+  // トロール漁をしながら進む漁船(50m 未満): 緑と白の全周灯を上下に。進んでいるので舷灯と船尾灯もつける
+  trawler: [['green', -.4, 5.9, 0, -180, 180], ['white', -.4, 4.9, 0, -180, 180], ...navLights([0, 0], null, [-1.6, 3.2, 1.35], [-5.8, 2]).slice(1)]
+};
+const eye = V(0, 0, 0);
+function updateNavLights(s) {
+  const night = clamp((.85 - sun.light) / .3, 0, 1);
+  s.g.updateMatrixWorld(); s.g.worldToLocal(eye.copy(camera.position));
+  for (const l of s.lights) {
+    const [, x, , z, from, to] = l.def;
+    let a = Math.atan2(eye.z - z, eye.x - x) * 180 / Math.PI; if (from >= 100 && a < 0) a += 360;
+    const seen = clamp(Math.min(a - from, to - a) / 4 + .5, 0, 1);            // 範囲の端は少しだけぼかす
+    l.s.visible = night * seen > .01; l.s.material.opacity = night * seen;
+    l.s.scale.setScalar(Math.hypot(eye.x - x, eye.z - z) * (l.def[0] === 'white' ? .021 : .019));   // 遠くでも点として見える大きさ(船の縮尺の中で計算)
+  }
 }
 addShip('container', -70, -235, 1, .55, .6);                                // 大きな船は遠くを、ごくゆっくり
 addShip('tanker', 120, -255, -1, .4, .6);
 addShip('fishing', 25, -105, -1, 4.2);
-addShip('fishing', -190, -140, 1, 3.4);
+addShip('fishing', -190, -140, 1, 1.4, 1, 'trawler');               // 網を曳くのでゆっくり
 let cloudT = 0;
 function updateShips(dt) {
   cloudT += dt;
+  hullDim.value = 1 - .48 * clamp((.85 - sun.light) / .3, 0, 1);
   for (const c of harbor.clouds) {                                          // 山頂の雲: ゆっくり流れ、出たり消えたり
     const w = cloudT / c.period * 6.2832 + c.phase;
     c.s.material.opacity = clamp(Math.sin(w) * 1.4 + .25, 0, .92); c.s.position.x = c.x + Math.sin(w * .5) * 9;
@@ -599,6 +791,7 @@ function updateShips(dt) {
     let x = s.g.position.x + s.dir * s.speed * dt;
     if (x * s.dir > SEA) x = -SEA * s.dir;
     s.g.position.x = x; s.g.position.y = s.type === 'fishing' ? Math.sin(x * .9 + s.speed) * .08 : 0;
+    updateNavLights(s);
   }
 }
 
@@ -613,16 +806,16 @@ function addBeacon(x, y, z, parent, rgb, period, shift) {                   // p
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }));
   s.position.set(x, y, z); s.visible = false; parent.add(s); beacons.push({ s, period, shift });
 }
-addBeacon(-58, 8.3, -61, harbor.wall, '255,60,45', 4, 0);
-addBeacon(40, 8.3, -61, harbor.wall, '70,255,150', 4, 2);
+addBeacon(-58, 9.65, -60.7, harbor.wall, '255,60,45', 4, 0);
+addBeacon(58, 11.68, -60.4, harbor.wall, '70,255,150', 4, 2);
 addBeacon(15, 15.2, -42.8, scenery[3], '255,240,200', 6, 1);                // 沖の大きな灯台
 // 漁港の水銀灯: 高い柱から腕が張り出し、夜は青白く灯って足元を照らす
 const lamps = [];
 { const pole = phong(0x8d959b, 50), dark = phong(0x3a4248, 40), V2 = (r, y) => new THREE.Vector2(r, y);
   const radial = (stops) => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 0, 64, 64, 64); for (const [k, col] of stops) r.addColorStop(k, col); g.fillStyle = r; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); };
   const glowTex = radial([[0, '#fff'], [.14, 'rgba(225,245,255,.95)'], [.4, 'rgba(170,220,235,.28)'], [1, 'rgba(150,210,230,0)']]), poolTex = radial([[0, 'rgba(190,230,240,.9)'], [.55, 'rgba(170,215,230,.35)'], [1, 'rgba(160,210,230,0)']]);
-  for (const [x, z] of [[-24, 11.6], [-13, 2.3], [-2, 11.6], [13, 2.3], [24, 11.6]]) {
-    const g = new THREE.Group(), in_ = Math.sign(-x) || 1; g.position.set(x, DECK, z); harbor.decor.add(g);   // 腕は岸壁の中ほどへ向ける
+  const mercury = (parent, x, y, z, dx, dz, k) => {                          // dx, dz: 腕を向ける方。k: 大きさ
+    const g = new THREE.Group(), in_ = 1; g.position.set(x, y, z); g.rotation.y = Math.atan2(-dz, dx); g.scale.setScalar(k || 1); parent.add(g);
     add(cylg(.17, .21, .16, 14), dark, 0, .08, 0, g); add(cylg(.075, .12, 5.4, 14), pole, 0, 2.78, 0, g); add(box(.16, .36, .06), dark, 0, .75, -.11, g);
     const curve = new THREE.CatmullRomCurve3([V(0, 5.4, 0), V(0, 6.05, 0), V(in_ * .32, 6.42, 0), V(in_ * .95, 6.46, 0)]);
     add(new THREE.TubeGeometry(curve, 24, .06, 10), pole, 0, 0, 0, g);
@@ -631,7 +824,16 @@ const lamps = [];
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending })); glow.position.set(in_ * 1.12, 6.26, 0); glow.scale.setScalar(2.6); g.add(glow);
     const pool = add(new THREE.CircleGeometry(3.4, 32), new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), in_ * 1.1, .025, 0, g); pool.rotation.x = -Math.PI / 2;
     lamps.push({ bulb, glow, pool });
-  }
+  };
+  for (const [x, z] of [[-24, 11.6], [-13, 2.3], [-2, 11.6], [13, 2.3], [24, 11.6]]) mercury(harbor.decor, x, DECK, z, Math.sign(-x) || 1, 0);   // 腕は岸壁の中ほどへ
+  const [, river, , offshore] = scenery;
+  for (let x = -20; x <= 20; x += 8) mercury(river, x, 5.37, -44.6, 0, 1, .6);   // 水門の上の通路
+  for (const x of [-18, -9, 9, 18]) mercury(river, x, DECK, 4.6, 0, -1, .75);   // 橋
+  for (const x of [-44, -32, -20, -6, 8, 24, 40]) mercury(harbor.wall, x, 1.6, -62.6, 0, 1, .8);   // 漁港の堤防
+  mercury(harbor.wall, -53.6, 1.6, -61.2, -1, 0, .7);
+  mercury(harbor.wall, 51.5, 1.6, -61.2, 1, 0, .75);   // 漁港の灯台のふもと
+  for (const x of [32, 50, 70, 94, 120]) mercury(offshore, x, 1.8, -43, -1, 0, .8);   // 沖の堤防
+  for (const s of [-1, 1]) mercury(offshore, 15 + s * 2.3, 2.1, -42.6, s, 0, .55);   // 沖の灯台のふもと
 }
 let beaconT = 0;
 function updateBeacons(dt) {
