@@ -274,5 +274,48 @@ function makeDuneGrass(){ const gb = _GB(), n = 9;                              
       mesh.frustumCulled = false; parent.add(mesh);
     });
   }
-  return { plant, scatter };
+  // 草の株(レイメイの草を移したもの): 根元から放射状に広がる葉の束。根元は濃く先は明るい黄緑で、ところどころ先が枯れる。風でそよぐ
+  const clump = (() => {
+    const BLADES = 11, SEGS = 2, pos = [], colr = [], idx = [];
+    const dark = new THREE.Color(0x35601c), midc = new THREE.Color(0x66953a), light = new THREE.Color(0xa9cc62), dry = new THREE.Color(0xc2b65a), tmp = new THREE.Color();
+    const T = new THREE.Vector3(), N = new THREE.Vector3(), S = new THREE.Vector3(), O = new THREE.Vector3();
+    for (let b = 0; b < BLADES; b++) {
+      const a = b / BLADES * Math.PI * 2 + Math.random() * .5, len = .45 + Math.random() * .75, lean = .12 + Math.random() * .8 * (b % 3 === 0 ? .35 : 1), w = .034 + Math.random() * .03;
+      const rx = Math.cos(a), rz = Math.sin(a), dryTip = Math.random() < .16, hueJ = (Math.random() - .5) * .025, litJ = (Math.random() - .5) * .07;
+      S.set(-rz, 0, rx); O.set(rx, 0, rz);
+      const pts = [];
+      for (let i = 0; i <= SEGS; i++) { const t = i / SEGS; pts.push(V(rx * (lean * len * t * t + .02), len * t * (1 - .3 * t * lean), rz * (lean * len * t * t + .02))); }
+      const base = pos.length / 3;
+      for (let i = 0; i <= SEGS; i++) {
+        const t = i / SEGS, ww = w * (1 - t * .97) * (i === SEGS ? .02 : 1), p = pts[i], q = pts[Math.min(i + 1, SEGS)], r = pts[Math.max(i - 1, 0)];
+        T.set(q.x - r.x, q.y - r.y, q.z - r.z); N.crossVectors(T, S).normalize(); if (N.dot(O) < 0) N.negate();
+        tmp.copy(dark).lerp(midc, Math.min(1, t * 1.6)).lerp(light, Math.pow(t, 1.6)); if (dryTip) tmp.lerp(dry, Math.pow(t, 2.2) * .8); tmp.offsetHSL(hueJ, 0, litJ);
+        for (const k of [-1, 0, 1]) { const m = k === 0 ? 1.08 : 1, lift = k === 0 ? ww * .5 : 0; pos.push(p.x + S.x * ww * k + N.x * lift, p.y + N.y * lift, p.z + S.z * ww * k + N.z * lift); colr.push(tmp.r * m, tmp.g * m, tmp.b * m); }
+      }
+      for (let i = 0; i < SEGS; i++) { const o = base + i * 3; idx.push(o, o + 3, o + 1, o + 1, o + 3, o + 4, o + 1, o + 4, o + 2, o + 2, o + 4, o + 5); }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3));
+    geo.setIndex(idx); geo.computeVertexNormals();
+    const nor = geo.attributes.normal; for (let i = 0; i < nor.count; i++) { const n = V(nor.getX(i), Math.abs(nor.getY(i)) + 1.2, nor.getZ(i)).normalize(); nor.setXYZ(i, n.x, n.y, n.z); }   // 上向きに寄せて、地面の色となじませる
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: 0x111a08 });
+    mat.onBeforeCompile = sh => {
+      sh.uniforms.wind = sky.material.uniforms.time;
+      sh.vertexShader = 'uniform float wind;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        float ph = instanceMatrix[3].x * .35 + instanceMatrix[3].z * .27;
+        float sw = sin(wind * 1.6 + ph) * .5 + sin(wind * 2.7 + ph * 1.7) * .25, h2 = position.y * position.y;
+        transformed.x += sw * .2 * h2; transformed.z += cos(wind * 1.3 + ph) * .11 * h2;`);
+    };
+    return { geo, mat };
+  })();
+  function grass(parent, list) {                                            // list: [{ x, y, z, s }]
+    const mesh = new THREE.InstancedMesh(clump.geo, clump.mat, list.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color();
+    list.forEach((t, i) => {
+      q.setFromEuler(new THREE.Euler(R(-.08, .08), R(0, 6.28), R(-.08, .08)));
+      mesh.setMatrixAt(i, m.compose(V(t.x, t.y - .03, t.z), q, V(t.s, t.s * R(.8, 1.4), t.s)));
+      mesh.setColorAt(i, c.setHSL(R(.22, .3), R(.35, .6), R(.82, 1)));
+    });
+    mesh.frustumCulled = false; parent.add(mesh);
+  }
+  return { plant, scatter, grass };
 })();

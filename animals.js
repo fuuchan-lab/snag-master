@@ -197,6 +197,7 @@ const Animals = (() => {
     const legs = [-1, 1].map(s => {
       const g = new THREE.Group(); g.position.set(s * .032, .14, -.01); root.add(g);
       const shank = new THREE.Group(); shank.position.y = -.062; g.add(shank);
+      add(g, new THREE.CylinderGeometry(.0105, .0085, .05, 8), yellow, 0, .05 / 2, 0); orb(g, yellow, 0, 0, 0, .0085);   // 腿は胴の中まで
       add(g, new THREE.CylinderGeometry(.0085, .0052, .062, 8), yellow, 0, -.062 / 2, 0);
       orb(shank, yellow, 0, 0, 0, .0052 * 1.25);
       add(shank, new THREE.CylinderGeometry(.0052, .0052 * .85, .14 - .062, 8), yellow, 0, -(.14 - .062) / 2, 0);
@@ -260,6 +261,7 @@ const Animals = (() => {
     const legs = [-1, 1].map(s => {
       const g = new THREE.Group(); g.position.set(s * .034, .13, -.005); root.add(g);
       const shank = new THREE.Group(); shank.position.y = -.06; g.add(shank);
+      add(g, new THREE.CylinderGeometry(.022, .015, .085, 8), skin, 0, .085 / 2, 0); orb(g, skin, 0, 0, 0, .015);   // 腿は胴の中まで
       add(g, new THREE.CylinderGeometry(.015, .0085, .06, 8), skin, 0, -.06 / 2, 0);
       orb(shank, skin, 0, 0, 0, .0085 * 1.25);
       add(shank, new THREE.CylinderGeometry(.0085, .0085 * .85, .13 - .06, 8), skin, 0, -(.13 - .06) / 2, 0);

@@ -131,12 +131,46 @@ function fishingBoat(g, trim) {
   for (let i = -3; i <= 3; i += 2) for (const s of [-1, 1]) { const t = add(new THREE.TorusGeometry(.26, .1, 6, 12), c(0x1b1d20), i * 1.1, .85, s * 1.56, g); t.frustumCulled = true; }
   put2(1.4, .5, 1.2, 0xc99a2e, 1.8, 1.55); put2(.5, .9, .5, 0xe05a2a, -4, 1.75);
 }
+// 堤防などのコンクリート: 打ち継ぎの目地、型枠の穴、雨だれ、ひびを描いた絵(4m四方)。水際は濡れて藻が付く
+let concreteMat = null;
+// 消波ブロックの肌: 砂利の粒と汚れ
+let tetraTex = null;
+const tetraMat = color => lam(color, { map: tetraTex || (tetraTex = canvasTex(256, 256, c => {
+  speckle('#e4e1d8')(c, 256, 256);
+  for (let i = 0; i < 1800; i++) { c.fillStyle = `rgba(45,42,34,${rnd(.15, .5)})`; const s = rnd(1, 3); c.fillRect(rnd(0, 256), rnd(0, 256), s, s); }
+  for (let i = 0; i < 24; i++) { const x = rnd(0, 256), y = rnd(0, 256), r = rnd(12, 40), gr = c.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(80,74,56,${rnd(.12, .28)})`); gr.addColorStop(1, 'rgba(80,74,56,0)'); c.fillStyle = gr; c.fillRect(x - r, y - r, r * 2, r * 2); }
+}, 2, 1)) });
+function concreteBox(w, h, d, x, y, z, parent, tint) {
+  if (!concreteMat) concreteMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: canvasTex(512, 512, c => {
+    c.fillStyle = '#aaa79d'; c.fillRect(0, 0, 512, 512);
+    const blot = (n, r0, r1, col) => { for (let i = 0; i < n; i++) { const px = rnd(0, 512), py = rnd(0, 512), r = rnd(r0, r1), gr = c.createRadialGradient(px, py, 0, px, py, r); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(128,126,118,0)'); c.fillStyle = gr; c.fillRect(px - r, py - r, r * 2, r * 2); } };
+    blot(46, 30, 110, 'rgba(70,66,56,.2)'); blot(34, 20, 80, 'rgba(215,212,200,.28)'); blot(10, 10, 40, 'rgba(122,96,60,.22)');      // むらと汚れ
+    for (let i = 0; i < 9000; i++) { c.fillStyle = Math.random() < .62 ? `rgba(40,38,32,${rnd(.12, .5)})` : `rgba(235,232,222,${rnd(.15, .5)})`; const s = rnd(.8, 2.6); c.fillRect(rnd(0, 512), rnd(0, 512), s, s); }   // 砂利と気泡の穴
+    for (let i = 0; i < 40; i++) { const px = rnd(0, 512), py = rnd(0, 380), L = rnd(60, 220), gr = c.createLinearGradient(0, py, 0, py + L); gr.addColorStop(0, `rgba(55,50,40,${rnd(.1, .3)})`); gr.addColorStop(1, 'rgba(55,50,40,0)'); c.fillStyle = gr; c.fillRect(px, py, rnd(2, 9), L); }   // 雨だれ
+    c.strokeStyle = 'rgba(45,42,36,.5)'; c.lineWidth = 1.2;
+    for (let i = 0; i < 6; i++) { let px = rnd(0, 512), py = rnd(0, 512); c.beginPath(); c.moveTo(px, py); for (let k = 0; k < 9; k++) { px += rnd(-14, 14); py += rnd(2, 20); c.lineTo(px, py); } c.stroke(); }   // ひび
+    for (const [a, b, cw, ch] of [[0, 0, 7, 512], [0, 252, 512, 4]]) { c.fillStyle = 'rgba(40,38,32,.6)'; c.fillRect(a, b, cw, ch); c.fillStyle = 'rgba(235,232,222,.45)'; c.fillRect(a + (cw < ch ? cw : 0), b + (cw < ch ? 0 : ch), cw < ch ? 3 : cw, cw < ch ? ch : 2); }   // 目地
+    for (const px of [128, 384]) for (const py of [128, 384]) { c.fillStyle = 'rgba(40,38,32,.55)'; c.beginPath(); c.arc(px, py, 7, 0, 7); c.fill(); c.strokeStyle = 'rgba(235,232,222,.5)'; c.lineWidth = 2; c.beginPath(); c.arc(px, py, 8, .3, 2.8); c.stroke(); }   // 型枠の穴
+  }) });
+  const geo = new THREE.BoxGeometry(w, h, d, 1, Math.max(1, Math.ceil(h / .2)), 1), P = geo.attributes.position, N = geo.attributes.normal, U = geo.attributes.uv, color = [];
+  const base = new THREE.Color(tint || 0xffffff), wet = new THREE.Color(0x77756a), algae = new THREE.Color(0x4d5a34), col = new THREE.Color();
+  for (let i = 0; i < P.count; i++) {
+    const px = P.getX(i) + x, py = P.getY(i) + y, pz = P.getZ(i) + z, side = Math.abs(N.getY(i)) < .5;
+    U.setXY(i, (side && Math.abs(N.getX(i)) > .5 ? pz : px) / 4, (side ? py : pz) / 4);
+    col.setRGB(1.25, 1.25, 1.22);                                           // 影の面でも模様が見える明るさ
+    if (py < .95) col.lerp(wet, clamp((.95 - py) / .4, 0, 1));             // 水際は濡れて暗く、藻の帯
+    if (py < .45) col.lerp(algae, clamp((.45 - py) / .25, 0, 1));
+    color.push(col.r * base.r, col.g * base.g, col.b * base.b);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+  return add(geo, concreteMat, x, y, z, parent);
+}
 function buildHarbor() {
   const concrete = harbor.quayMat = lam(0xffffff, { map: canvasTex(256, 256, speckle('#9d9b94'), 24, 4) });
   const wall = lam(0xffffff, { map: canvasTex(256, 256, speckle('#77756d'), 24, 1) });
   harbor.target = harbor.quay;
   add(box(60, .2, 30), concrete, 0, DECK - .1, 15);                                  // 岸壁の上
-  add(box(60, 7, 30), wall, 0, DECK - 3.71, 15.01);                                     // 岸壁の側面
+  concreteBox(60, 7, 30, 0, DECK - 3.71, 15.01);                                     // 岸壁の側面
   add(box(60, .5, 1), lam(0x4c5b3c), 0, -.1, .02);                                  // 水際の藻
   add(box(60, .14, .45), lam(0xc9c4b2), 0, DECK + .06, .2);                         // 縁石
   harbor.target = harbor.decor;
@@ -170,8 +204,8 @@ function buildHarbor() {
   moorShips();
 
   // 防波堤・テトラ・灯台
-  add(box(120, 2.4, 3), wall, 0, .4, -62, harbor.wall);
-  const tet = lam(0x8f8d86), leg = cylg(.22, .55, 1.6, 8), up = V(0, 1, 0);
+  concreteBox(120, 2.4, 3, 0, .4, -62, harbor.wall);
+  const tet = tetraMat(0x9d9b93), leg = cylg(.22, .55, 1.6, 8), up = V(0, 1, 0);
   const dirs = [V(0, 1, 0), V(.943, -.333, 0), V(-.471, -.333, .816), V(-.471, -.333, -.816)];
   for (let i = 0; i < 150; i++) {
     const g = new THREE.Group(); g.position.set(rnd(-58, 58), rnd(-.2, .5), rnd(-59.8, -58.2)); g.rotation.set(rnd(0, 6), rnd(0, 6), 0); harbor.wall.add(g);
