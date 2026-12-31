@@ -27,7 +27,7 @@
     ['長押しして離す：仕掛けを投げる（長いほど遠く）', 'Hold and release: cast (hold longer to cast farther)'],
     [/投げたあと(スペースキー|タップ)：シャクる（針を引いてひっかける・浮き上がる）/, (m, a) => `After casting, ${a === 'タップ' ? 'tap' : 'press Space'}: jerk (pulls the hook to snag, and lifts it)`],
     ['シャクらないと沈む。左の「タナ」で深さと魚影を確認', 'The hook sinks if you wait. Check depth and fish on the left'],
-    [/掛かったら：白い針が緑の中にある時に(クリック|タップ)（画面が赤く光った瞬間は押さない）/, (m, a) => `Hooked: ${a === 'タップ' ? 'tap' : 'click'} while the white needle is in the green (never while the screen flashes red)`],
+    [/掛かったら：白い針が緑の中にある時に(スペースキー|タップ)（画面が赤く光った瞬間は押さない）/, (m, a) => `Hooked: ${a === 'タップ' ? 'tap' : 'press Space'} while the white needle is in the green (never while the screen flashes red)`],
     ['カモメとウに注意（ウは追い払えない）', 'Beware of gulls and cormorants (cormorants cannot be shooed)'],
     ['右クリック / E：仕掛けを回収　ドラッグ：見回す　A / D：移動', 'Right-click / E: reel in   Drag: look   A / D: move'],
     ['回収ボタン：仕掛けを回収　ドラッグ：見回す　◀▶：移動', 'Reel button: reel in   Drag: look   ◀▶: move'],

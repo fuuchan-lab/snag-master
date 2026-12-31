@@ -727,6 +727,7 @@ function endCharge() {
 function click() {
   if (!playing || !rig || trophy && trophy.t < .7) return;
   if (rig.mode === 'fight') {
+    if (rig.t < .5) return;                                                 // 掛かった直後の押しすぎはアウトにしない
     if (rig.flash > 0) { fail(); return; }                                  // 赤く光っている間に押すとアウト
     if (Math.abs(rig.u - rig.zc) > rig.zw / 2 + .008) { fail(); return; }
     rig.hits++; swing = .34; swingUp = true;
@@ -741,7 +742,7 @@ el.addEventListener('pointerdown', e => {
   if (thief && thief.mode === 'hand' && thief.t >= 0) { shooThief(); return; }
   drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false };
   el.setPointerCapture(e.pointerId);
-  if (rig && rig.mode === 'fight') { click(); drag = null; }   // 合わせは押した瞬間
+  if (rig && rig.mode === 'fight' && e.pointerType !== 'mouse') { click(); drag = null; }   // 指の合わせは押した瞬間(PCはスペースキー)
   else startCharge(e.clientX, e.clientY);
 });
 el.addEventListener('pointermove', e => {
@@ -757,7 +758,7 @@ el.addEventListener('pointerup', e => {
 el.addEventListener('pointercancel', () => { drag = null; charge = null; drawPower(); });
 addEventListener('keydown', e => {
   keys[e.code] = true; if (e.code === 'KeyE') retrieve();
-  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat && rig && rig.mode === 'wait') click(); }   // シャクる
+  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat && rig && (rig.mode === 'wait' || rig.mode === 'fight')) click(); }   // シャクる・引き上げる
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 $('start').onclick = () => { $('title').style.display = 'none'; playing = true; Snd.init(); };
