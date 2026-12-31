@@ -704,10 +704,11 @@ function holdRod() {
 // rig: fly(投げ) → wait(シャクって狙う) → fight(合わせメーター。fsBite/fsClick を引き継ぎ)
 let rig = null;
 const HOOKS = 3, HOOK_GAP = .3, SINK = .44;                                          // シャクらないと毎秒44cm沈む
+const REFRACT = .14, LOOK_DEPTH = .45;                     // 水に入る所の折れ / 水中は浅く見える
 function hookModel() {                                                     // 3本の掛け針をつけた仕掛け
   const g = new THREE.Group(), steel = phong(0xdfe6ea, 160);
   for (let i = 0; i < HOOKS; i++) {
-    const h = new THREE.Group(); h.position.z = -i * HOOK_GAP; g.add(h);
+    const h = new THREE.Group(); h.position.set(0, -.075, -i * HOOK_GAP / 1.3); g.add(h);   // 玉の所を糸が通る(仕掛けは1.3倍で出す)
     add(cylg(.005, .005, .07, 6), steel, 0, .03, 0, h);
     for (let k = 0; k < 3; k++) { const a = new THREE.Group(); a.rotation.y = k * 2.094; h.add(a); add(new THREE.TorusGeometry(.028, .005, 6, 12, Math.PI), steel, .028, 0, 0, a).rotation.z = Math.PI; }
     add(new THREE.SphereGeometry(.013, 8, 6), phong(i ? 0xff5a3c : 0xffd23c, 90), 0, .075, 0, h);
@@ -866,7 +867,7 @@ function updateRig(dt, t) {
     }
     else s.y = Math.max(BOTTOM, s.y - SINK * dt);
     const u = pullDir(), h = s.hooks;
-    h.position.set(s.x, s.y, s.z); h.rotation.y = Math.atan2(u.x, u.z);
+    h.position.set(s.x, s.y, s.z);
     s.end.set(s.x, 0, s.z);                                               // 糸が水に入る点
     if ((s.ripple -= dt) <= 0) { s.ripple = s.jerk > 0 ? .1 : .9; const e = s.entry || s; splash(e.x, e.z, 0, 0); }   // ウキの代わりの目印になる波紋
   } else {                                                                // ファイト中
@@ -890,17 +891,35 @@ function updateRig(dt, t) {
     if (s.t > 6 + s.need * 2) { fail(); return; }
     drawMeter();
   }
-  // 糸: 竿の先 → 水面 → 針
-  // 竿先から針まで、ひと続きの曲線で結ぶ(水面で折らない)
+  // 糸: 竿の先 → 水面 → 針。どちらもまっすぐで、水に入る所だけ屈折で少し折れて見える
   bendRod(dt);                                                             // 針の位置が決まってから曲げる
-  const a = rod.userData.tip.getWorldPosition(V(0, 0, 0)), bow = s.mode === 'fight' ? 0 : .3 * (1 - clamp(bend / .25, 0, 1));
-  const P = s.line.geometry.attributes.position, h = s.hooks.position;
-  s.entry = null;
-  for (let i = 0; i < 14; i++) {                                            // ほぼまっすぐで、少しだけ右下へふくらむ(針の下で折り返さない)
-    const k = i / 13, w = Math.sin(k * Math.PI) * (bow + (s.mode === 'fight' ? Math.sin(t * 55) * .014 : 0)), x = a.x + (h.x - a.x) * k + w, y = a.y + (h.y - a.y) * k - w * .4, z = a.z + (h.z - a.z) * k;
-    P.setXYZ(i, x, y, z);
-    if (!s.entry && y <= 0) s.entry = { x, z };                             // 糸が水に入る所
+  const a = rod.userData.tip.getWorldPosition(V(0, 0, 0)), h = s.hooks.position;
+  const P = s.line.geometry.attributes.position, wait = s.mode === 'wait';
+  const aim = wait ? (p => V(p.x, s.y * LOOK_DEPTH, p.z))(hookPoints()[1]) : h.clone();   // 水中の糸が向かう所(待ちは、まん中の針)
+  let entry = null;
+  if (aim.y < 0) {                                                        // まっすぐ結んだ場合より少し手前で水に入る → 水中は少し浅い角度になる
+    const k = a.y / (a.y - aim.y) * (1 - REFRACT);
+    entry = V(a.x + (aim.x - a.x) * k, 0, a.z + (aim.z - a.z) * k);
   }
+  let end = h;
+  if (wait && entry) {                                                    // 針は水中の糸の直線上に並べる
+    const dir = aim.clone().sub(entry).normalize();
+    const gap = clamp(s.dist * .13, .7, 2);                                  // 見た目の針の間隔。遠いほど広げて3本を見分けられるようにする
+    s.hooks.children.forEach((c, i) => { c.position.z = -i * gap / 1.3; });     // 掛かりの判定は HOOK_GAP のまま
+    s.hooks.position.copy(entry).addScaledVector(dir, Math.max(.1, aim.distanceTo(entry) - gap));
+    s.hooks.quaternion.setFromUnitVectors(V(0, 0, -1), dir);
+    end = s.hooks.position.clone().addScaledVector(dir, gap * (HOOKS - 1));
+  }
+  const bend1 = entry || a.clone().lerp(end, .5), buzzing = s.mode === 'fight' ? Math.sin(t * 55) * .014 : 0;
+  // たわみ: 長いほど大きい。シャクる時・竿が曲がる時・ファイト中は張る
+  const taut = s.mode === 'fight' ? .9 : s.jerk > 0 ? .85 : clamp(bend / .25, 0, .8);
+  const sag = Math.min(a.y * .2, a.distanceTo(bend1) * .025) * (1 - taut);
+  for (let i = 0; i < 14; i++) {                                            // 0〜7: 水面まで / 7〜13: 水面から針まで
+    const p = i <= 7 ? a.clone().lerp(bend1, i / 7) : bend1.clone().lerp(end, (i - 7) / 6);
+    const w = i <= 7 ? Math.sin(i / 7 * Math.PI) * buzzing : 0, k = i / 7;
+    P.setXYZ(i, p.x + w, p.y - w * .4 - (i <= 7 ? 4 * k * (1 - k) * sag : 0), p.z);   // 水面より上は自重で少し垂れる(懸垂線に近い放物線)
+  }
+  s.entry = entry && { x: entry.x, z: entry.z };                             // 糸が水に入る所
   P.needsUpdate = true;
 }
 
