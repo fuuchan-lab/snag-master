@@ -95,6 +95,42 @@ const cylg = (r0, r1, h, n) => new THREE.CylinderGeometry(r0, r1, h, n || 16);
 
 const harbor = { boats: new THREE.Group(), wall: new THREE.Group(), hills: new THREE.Group(), quay: new THREE.Group(), decor: new THREE.Group(), target: null, quayMat: null };
 scene.add(harbor.boats, harbor.wall, harbor.hills, harbor.quay, harbor.decor);
+// ---------------- 係留の綱 ----------------
+const moorings = [];
+function moorShips() {
+  for (const m of moorings) {
+    m.boat.updateMatrixWorld();
+    const a = m.from.clone().applyMatrix4(m.boat.matrixWorld), b = m.to, sag = .04;   // ほんの少したるむ
+    let prev = a;
+    m.parts.forEach((part, i) => {
+      const k = (i + 1) / m.parts.length, p = a.clone().lerp(b, k); p.y -= 4 * k * (1 - k) * sag;
+      const d = p.clone().sub(prev), len = d.length();
+      part.position.copy(prev).addScaledVector(d, .5); part.scale.y = len * 1.08; part.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize());
+      prev = p;
+    });
+  }
+}
+function hull(g, len, beam, h, color, y, flare) {                           // 舳先(+x)が反り、船尾が丸い船体
+  const s = new THREE.Shape(), a = len / 2, b = beam / 2;
+  s.moveTo(-a + b * .5, -b); s.lineTo(a - beam * 1.3, -b); s.quadraticCurveTo(a - beam * .25, -b * .75, a, 0); s.quadraticCurveTo(a - beam * .25, b * .75, a - beam * 1.3, b);
+  s.lineTo(-a + b * .5, b); s.quadraticCurveTo(-a, b * .8, -a, 0); s.quadraticCurveTo(-a, -b * .8, -a + b * .5, -b);
+  const geo = new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false, curveSegments: 8 }), P = geo.attributes.position;
+  for (let i = 0; i < P.count; i++) { const k = P.getZ(i) / h, x = P.getX(i); if (x > a - beam) P.setX(i, x + (flare || 0) * k * (x - a + beam) / beam); }
+  geo.computeVertexNormals();
+  const m = add(geo, phong(color, 25), 0, y, 0, g); m.rotation.x = -Math.PI / 2; return m;
+}
+// 漁船(舳先は +x、長さ11)。沖を走る船も、岸壁に係留する船もこの形
+function fishingBoat(g, trim) {
+  const paint = {}, c = col => paint[col] || (paint[col] = phong(col, 25));
+  const put2 = (w, h, d, col, px, py, pz) => add(box(w, h, d), c(col), px, py, pz || 0, g);
+  const rod2 = (r, h, col, px, py, pz) => add(cylg(r, r, h, 10), c(col), px, py, pz || 0, g);
+  hull(g, 11, 3, .5, trim, 0, .5); hull(g, 11, 3.05, .8, 0xf1f1ec, .5, 1.3); put2(9.6, .14, 3.1, 0xc8382e, -.8, 1.2);
+  put2(2.6, 1.6, 2, 0xf4f6f7, -2.2, 2.1); put2(2.66, .55, 2.06, 0x22303c, -2.2, 2.45); put2(3, .18, 2.3, trim, -2.2, 2.98);
+  rod2(.07, 3.6, 0x3a4046, -.4, 3.1); put2(.08, .08, 1.6, 0x3a4046, -.4, 4.4); rod2(.03, 2.4, 0xcfd6da, -3.2, 4.2);
+  for (const s of [-1, 1]) { const r = rod2(.04, 4.5, 0x3a4046, -4.2, 2.9, s * 1.3); r.rotation.z = .9; }
+  for (let i = -3; i <= 3; i += 2) for (const s of [-1, 1]) { const t = add(new THREE.TorusGeometry(.26, .1, 6, 12), c(0x1b1d20), i * 1.1, .85, s * 1.56, g); t.frustumCulled = true; }
+  put2(1.4, .5, 1.2, 0xc99a2e, 1.8, 1.55); put2(.5, .9, .5, 0xe05a2a, -4, 1.75);
+}
 function buildHarbor() {
   const concrete = harbor.quayMat = lam(0xffffff, { map: canvasTex(256, 256, speckle('#9d9b94'), 24, 4) });
   const wall = lam(0xffffff, { map: canvasTex(256, 256, speckle('#77756d'), 24, 1) });
@@ -113,23 +149,25 @@ function buildHarbor() {
   add(box(400, .2, 400), lam(0x34463a), 0, -4, -195);                               // 海底
   for (let i = 0; i < 60; i++) { const r = add(new THREE.DodecahedronGeometry(rnd(.15, .45), 1), lam(0x26382e), rnd(-25, 25), -4, rnd(-35, -1)); r.rotation.set(rnd(0, 3), rnd(0, 3), 0); }
 
-  // 漁船
+  // 漁船: 沖を走る船と同じ形を、舳先を岸壁(+z)に向けて置く
   function boat(x, z, rot, stripe) {
     const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; harbor.boats.add(g);
-    const s = new THREE.Shape(); s.moveTo(-1.1, -3.4); s.lineTo(1.1, -3.4); s.quadraticCurveTo(1.45, 1, 0, 4); s.quadraticCurveTo(-1.45, 1, -1.1, -3.4);
-    const hull = (h, y, mat, k) => { const m = add(new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false }), mat, 0, y, 0, g); m.rotation.x = Math.PI / 2; m.scale.set(k, k, 1); };
-    hull(.55, .75, phong(0xeceff1, 50), 1); hull(.16, .9, phong(stripe, 40), 1.03); hull(.4, .2, phong(0x8e2f2a, 20), .94);
-    add(box(1.4, 1.1, 1.8), phong(0xf2f2ee), 0, 1.45, 1.3, g); add(box(1.6, .1, 2), phong(stripe), 0, 2.05, 1.3, g);
-    add(box(1.42, .38, 1.5), phong(0x1d3444, 120), 0, 1.65, 1.3, g);
-    add(cylg(.04, .05, 2.6, 8), phong(0xbbbbbb, 80), 0, 3.2, .7, g);
-    add(cylg(.025, .025, 1.6, 6), phong(0xbbbbbb, 80), 0, 3.9, .7, g).rotation.z = Math.PI / 2;
+    const m = new THREE.Group(); m.rotation.y = -Math.PI / 2; m.scale.setScalar(.72); g.add(m);
+    fishingBoat(m, stripe);
+    const rail = phong(0xcfd6da, 80);                                        // 舳先の手すり。綱はこの上に結ぶ
+    for (const s of [-1, 1]) { for (const [px, pz] of [[3.4, 1.15], [4.4, .75], [5.3, .2]]) add(cylg(.05, .05, 1.25, 8), rail, px, 1.9, s * pz, m); const r = add(box(2.15, .1, .1), rail, 4.35, 2.52, s * .68, m); r.rotation.y = s * .46; }
     bobbing.push({ g, ph: rnd(0, 6) });
   }
-  for (const [x, rot, col] of [[-17.8, .05, 0x1f5fa8], [-21, -.04, 0x23806a], [17.8, -.05, 0xc0392b], [21, .04, 0x1f5fa8]]) {   // 舳先を岸壁につけて係留（釣り場の外の端）
-    boat(x, -4.5, rot, col);
-    const rope = new THREE.BufferGeometry().setFromPoints([V(x + Math.sin(rot) * 3.8, .85, -.7), V(x - .25, DECK - .25, .1), V(x - .25, DECK + .25, .8)]);
-    harbor.boats.add(new THREE.Line(rope, new THREE.LineBasicMaterial({ color: 0xd9ceb0 })));
+  const ropeMat = lam(0xd9ceb0), ropeGeo = cylg(.03, .03, 1, 6);
+  for (const [x, rot, col, posts] of [[-17.8, .05, 0x1f5fa8, [-21, -15]], [-21, -.04, 0x23806a, [-27, -21]], [17.8, -.05, 0xc0392b, [15, 21]], [21, .04, 0x1f5fa8, [21, 27]]]) {   // 舳先を岸壁につけて係留（釣り場の外の端）
+    boat(x, -5.2, rot, col);
+    const b = bobbing[bobbing.length - 1];
+    posts.forEach((post, i) => {                                              // 舳先から左右の係船柱(黒い柱)へ、柱に巻いて結ぶ
+      const loop = add(new THREE.TorusGeometry(.17, .032, 8, 20), ropeMat, post, DECK + .27 + i * .07, .85, harbor.boats); loop.rotation.x = Math.PI / 2;
+      moorings.push({ boat: b.g, from: V((post < x ? -1 : 1) * .35, 1.82, 3.3), to: V(post, DECK + .27 + i * .07, .68), parts: Array.from({ length: 10 }, () => add(ropeGeo, ropeMat, 0, 0, 0, harbor.boats)) });
+    });
   }
+  moorShips();
 
   // 防波堤・テトラ・灯台
   add(box(120, 2.4, 3), wall, 0, .4, -62, harbor.wall);
@@ -1052,6 +1090,7 @@ function step(dt) {
   }
   waterMat.uniforms.time.value = sky.material.uniforms.time.value = T;
   for (const b of bobbing) { b.g.position.y = Math.sin(T * 1.25 + b.ph) * .15; b.g.rotation.z = Math.sin(T * .95 + b.ph) * .09; b.g.rotation.x = Math.sin(T * 1.45 + b.ph * 1.7) * .045; }
+  moorShips();                                                             // 船の揺れに合わせて綱も動く
   for (const g of gulls) {
     g.a += g.sp * dt; g.g.position.set(Math.cos(g.a) * g.r, g.h, g.cz + Math.sin(g.a) * g.r * .6);
     g.g.rotation.y = Math.atan2(-Math.sin(g.a), Math.cos(g.a) * .6);

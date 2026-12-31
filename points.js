@@ -384,15 +384,6 @@ function updateSurf(dt) {
 // 大きな船はゆっくり、小型の漁船は少し速く。端まで行ったら反対側からまた現れる
 const SEA = 430;                                                            // 船が折り返す左右の端
 const ships = [];
-function hull(g, len, beam, h, color, y, flare) {                           // 舳先(+x)が反り、船尾が丸い船体
-  const s = new THREE.Shape(), a = len / 2, b = beam / 2;
-  s.moveTo(-a + b * .5, -b); s.lineTo(a - beam * 1.3, -b); s.quadraticCurveTo(a - beam * .25, -b * .75, a, 0); s.quadraticCurveTo(a - beam * .25, b * .75, a - beam * 1.3, b);
-  s.lineTo(-a + b * .5, b); s.quadraticCurveTo(-a, b * .8, -a, 0); s.quadraticCurveTo(-a, -b * .8, -a + b * .5, -b);
-  const geo = new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false, curveSegments: 8 }), P = geo.attributes.position;
-  for (let i = 0; i < P.count; i++) { const k = P.getZ(i) / h, x = P.getX(i); if (x > a - beam) P.setX(i, x + (flare || 0) * k * (x - a + beam) / beam); }
-  geo.computeVertexNormals();
-  const m = add(geo, phong(color, 25), 0, y, 0, g); m.rotation.x = -Math.PI / 2; return m;
-}
 function addShip(type, x, z, dir, speed, size) {
   const g = new THREE.Group(), paint = {}, c = col => paint[col] || (paint[col] = phong(col, 25));
   const put = (w, h, d, col, px, py, pz) => add(box(w, h, d), c(col), px, py, pz || 0, g);
@@ -420,12 +411,7 @@ function addShip(type, x, z, dir, speed, size) {
     put(7, 1.4, 10, 0x23282d, 31, 5); rod(.14, 5.5, 0xeceff1, 32, 8.4);
     house(-28, 4.3, 4, 7, 9.5); funnel(-34, 4.3, 0xb8452f);
   } else {
-    hull(g, 11, 3, .5, 0x2563a8, 0, .5); hull(g, 11, 3.05, .8, 0xf1f1ec, .5, 1.3); put(9.6, .14, 3.1, 0xc8382e, -.8, 1.2);
-    put(2.6, 1.6, 2, 0xf4f6f7, -2.2, 2.1); put(2.66, .55, 2.06, 0x22303c, -2.2, 2.45); put(3, .18, 2.3, 0x2563a8, -2.2, 2.98);
-    rod(.07, 3.6, 0x3a4046, -.4, 3.1); put(.08, .08, 1.6, 0x3a4046, -.4, 4.4); rod(.03, 2.4, 0xcfd6da, -3.2, 4.2);
-    for (const s of [-1, 1]) { const r = rod(.04, 4.5, 0x3a4046, -4.2, 2.9, s * 1.3); r.rotation.z = .9; }
-    for (let i = -3; i <= 3; i += 2) for (const s of [-1, 1]) { const t = add(new THREE.TorusGeometry(.26, .1, 6, 12), c(0x1b1d20), i * 1.1, .85, s * 1.56, g); t.frustumCulled = true; }
-    put(1.4, .5, 1.2, 0xc99a2e, 1.8, 1.55); put(.5, .9, .5, 0xe05a2a, -4, 1.75);
+    fishingBoat(g, 0x2563a8);
     const wake = new THREE.Shape(); wake.moveTo(-5, -.9); wake.lineTo(-24, -3.2); wake.lineTo(-20, 0); wake.lineTo(-24, 3.2); wake.lineTo(-5, .9);
     add(new THREE.ShapeGeometry(wake), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .28, depthWrite: false, side: THREE.DoubleSide }), 0, .05, 0, g).rotation.x = -Math.PI / 2;   // 引き波
     add(box(1.6, .5, 3.4), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .5, depthWrite: false }), 4.9, .15, 0, g);   // 舳先の波しぶき
