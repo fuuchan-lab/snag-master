@@ -558,7 +558,7 @@ function moveRod(dt) {
   const fight = rig && rig.mode === 'fight';
   jerkT += dt / (fight ? 1 + 1.6 * heavy(rig.fish.len) : 1);                // 重い魚ほど、竿はゆっくりしか上がらない
   swing = Math.max(0, swing - dt);
-  const rest = fight ? .2 + Math.sin(T * 14) * .03 : trophy ? .25 + Math.sin(T * 30) * .012 : 0;
+  const rest = fight ? .2 + Math.sin(T * 14) * .03 : trophy ? .25 + .5 * heavy(trophy.f.len) + Math.sin(T * 30) * .012 : 0;   // 大物は重さに耐えて高く構える
   if (jerkT < JERK_RISE) rodA = jerkFrom + (JERK_ANGLE - jerkFrom) * ease(jerkT / JERK_RISE);
   else if (jerkT < JERK_RISE + JERK_HOLD) rodA = JERK_ANGLE;
   else rodA = JERK_ANGLE + (rest - JERK_ANGLE) * ease((jerkT - JERK_RISE - JERK_HOLD) / JERK_BACK);
@@ -575,7 +575,7 @@ function bendRod(dt) {
   if (rig && rig.mode === 'fight') {
     const w = heavy(rig.fish.len), lift = clamp(rodA / JERK_ANGLE, 0, 1);  // 立てるほど深く曲がる
     want = .45 + 1.15 * w + lift * (.4 + .5 * w) + Math.sin(T * 11) * Math.sin(T * 4.3) * (.04 + .12 * w);
-  } else if (!rig && trophy) want = .25 + 1.1 * heavy(trophy.f.len) + Math.sin(T * 26) * .05;
+  } else if (!rig && trophy) { const m = thrash(trophy); want = .2 + 1.3 * m.w + (m.a * .04 + m.b * .08) * m.power; }   // あばれるたびに竿が叩かれる
   else if (rig && rig.mode === 'wait' && jerkT < JERK_MOVE) want = .3 + .85 * Math.sin(Math.PI * jerkT / JERK_MOVE);
   for (let left = dt; left > 0; left -= 1 / 120) {
     const h = Math.min(left, 1 / 120);
@@ -705,6 +705,12 @@ function land() {
   buzz([150, 60, 150, 60, 300]);
 }
 let trophy = null;
+// 大きい魚ほど大きくあばれる。ときどき勢いよく跳ねるように身をよじる(-1〜1 の揺れと、その強さ)
+function thrash(R) {
+  const w = heavy(R.f.len), rate = 1 - .45 * w;                             // 大きいほど、ゆっくり大きく
+  const burst = Math.pow(Math.max(0, Math.sin(R.t * 4.6 + 1)), 3);          // 勢いづく間
+  return { w, power: (.35 + 1.9 * w) * (1 + 1.1 * burst), a: Math.sin(R.t * 24 * rate), b: Math.sin(R.t * 9 * rate) };
+}
 // 釣った魚は、掛かった所に針が刺さったまま、竿先から糸で吊るして見せる。頭=頭が上、尾=尾が上、胴=横向き
 const HANG = {                                                              // at: 針が刺さる所(体長に対する割合) / nose: 頭の向き / back: 背の向き
   '頭': { at: [0, .012, .47], nose: [0, 1, 0], back: [-1, 0, 0] },
@@ -734,16 +740,18 @@ function updateTrophy(dt) {
   const R = trophy, f = R.f, h = HANG[R.part] || HANG['胴']; R.t += dt;
   const k = ease(R.t / .7), d = Math.max(.72, f.len * 2.3), size = clamp(f.len * .28, .065, .14);
   // 吊るす位置(画面に対して)と、ぶるぶる震える分
-  const shake = Math.sin(R.t * 47) * .006 + Math.sin(R.t * 31) * .004, swayX = Math.sin(R.t * 3.1) * .025 * d;
-  const hang = V(.03 * d + swayX + shake, (R.part === '胴' ? .04 : .2) * d + Math.sin(R.t * 39) * .005, -d).applyMatrix4(camera.matrixWorld);
+  const m = thrash(R);
+  const shake = (Math.sin(R.t * 47) * .006 + Math.sin(R.t * 31) * .004) * m.power, swayX = (Math.sin(R.t * 3.1) * .02 + m.b * .018 * m.power) * d;
+  const hang = V(.03 * d + swayX + shake, (R.part === '胴' ? .04 - .12 * m.w : .2 - .19 * m.w) * d + (Math.sin(R.t * 39) * .005 + m.a * .006) * m.power, -d).applyMatrix4(camera.matrixWorld);
   const at = V(...h.at).multiplyScalar(f.len), Z = V(...h.nose), Y = V(...h.back), X = Y.clone().cross(Z);
   const pose = camera.quaternion.clone().multiply(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z)));
-  const rock = new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1).applyQuaternion(camera.quaternion), Math.sin(R.t * 26) * .08 + Math.sin(R.t * 4.3) * .07);
-  pose.premultiply(rock);                                                  // 針を支点にして揺れる
+  const rock = new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1).applyQuaternion(camera.quaternion), (m.a * .07 + m.b * .08) * m.power);
+  const twist = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0).applyQuaternion(camera.quaternion), m.b * .22 * m.power);   // 身をひねる
+  pose.premultiply(twist).premultiply(rock);                                                  // 針を支点にして揺れる
   f.m.quaternion.copy(R.turn).slerp(pose, k);
   const to = hang.sub(at.clone().applyQuaternion(pose));
   f.m.position.lerpVectors(R.from, to, k); f.m.position.y += Math.sin(k * Math.PI) * .8;
-  f.ph += dt * 30; wiggle(f, .2);
+  f.ph += dt * (34 - 16 * m.w); wiggle(f, .13 + .12 * m.power);
   // 針は刺さった所に付いたまま。糸はその目から竿先へ
   const spot = at.applyQuaternion(f.m.quaternion).add(f.m.position), up = V(0, 1, 0).applyQuaternion(camera.quaternion);
   catchHook.scale.setScalar(size); catchHook.quaternion.copy(camera.quaternion).premultiply(rock);
