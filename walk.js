@@ -122,10 +122,47 @@ function dropFood(F) {
   if (F.bones) F.bones.forEach(g => g.children.forEach(c => c.geometry.dispose()));
 }
 const ramp = (t, a, b) => { const k = clamp((t - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
-const BILL = { gull: [0, -.012, .082], cormorant: [0, -.012, .098] };       // くちばしでくわえる位置(頭の座標)
+const muzzle = len => .395 + Math.min(.035, len * .06);   // 食べる猫の、体の中心から口先まで(小さい魚は低いので少し近づく)
+// かじり残った身の、いちばん頭側の位置
+function fishFront(F) {
+  const bites = F.fish.U.uBite.value.slice(0, F.fish.U.uN.value);
+  let front = -F.len;
+  for (const o of [F.m.children[0], F.m.children[1]]) {
+    const p = o.geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      if (z > front && !bites.some(b => Math.hypot(x - b.x, y - b.y, z - b.z) < b.w)) front = z;
+    }
+  }
+  return front;
+}
+const BILL = { gull: [0, -.012, .097], cormorant: [0, -.012, .098] };       // くちばしでくわえる位置(頭の座標)
 function grab(P, F) {                                                       // くちばしに横向きにくわえる
   F.held = true; F.ht = 0; P.a.head.add(F.m);
   F.m.position.set(...BILL[P.type]); F.m.rotation.set(0, Math.PI / 2, 0); F.m.scale.setScalar(1 / P.a.g.scale.x);
+  if (P.type === 'gull') pinch(P, F);
+}
+// カモメ: 上下のくちばしの間に身を挟む。太い魚は、くちばしに収まる太さの尾の付け根の方をくわえる
+function pinch(P, F) {
+  const [, , bz] = BILL.gull, k = 1 / P.a.g.scale.x, v = new THREE.Vector3();
+  F.m.position.set(0, 0, bz); F.m.rotation.set(0, Math.PI / 2, 1.15);
+  const body = new THREE.Mesh(F.m.children[0].geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })), ray = new THREE.Raycaster();
+  let best = null;
+  for (let i = 0; i <= 9; i++) {
+    const x = F.len * .05 * i * k; F.m.position.x = x; F.m.updateMatrix();
+    let lo = 9, hi = -9;                                                     // ひれを除いた身の厚みを、上下から当てて測る
+    body.matrixWorld.copy(F.m.matrix);
+    for (const dx of [-.006, 0, .006]) for (const up of [-1, 1]) {
+      ray.set(v.set(dx, -up * 2, bz), new THREE.Vector3(0, up, 0));
+      for (const h of ray.intersectObject(body)) { lo = Math.min(lo, h.point.y); hi = Math.max(hi, h.point.y); }
+    }
+    if (hi > lo && (!best || hi - lo < best.h)) best = { x, lo, hi, h: hi - lo };
+    if (best && best.h <= .032) break;
+  }
+  if (!best) return;
+  const d = bz - .04, h = best.h;
+  F.m.position.set(best.x, -.008 + h * .35 - best.hi, bz);
+  F.open = [Math.atan(h * .35 / d), Math.atan(h * .65 / d)];
 }
 // ウの丸のみ: 横ぐわえ → 首を振る → 放り上げて頭を向こうに → 首を上げる → 飲み込む → のどの膨らみが下りる
 function swallow(P, F) {
@@ -236,6 +273,66 @@ function updateKite(dt) {
   }
 }
 
+// ---------------- 水面で狩りをするウ ----------------
+// ときどき現れて泳ぎ、潜って、魚をくわえて浮かび上がり、水面で丸のみにする。まわりの魚は避ける
+const HUNT_SCALE = 1.8, SHY = 2.3;                                          // SHY: 魚がウを避ける距離
+const hunter = { a: null, F: null, mode: null, wait: rnd(12, 25), t: 0, x: 0, z: 0, h: 0, at: null };
+function endHunt() {
+  if (hunter.F) { dropFood(hunter.F); hunter.F = null; }
+  if (hunter.a) hunter.a.g.visible = false;
+  hunter.mode = null; hunter.wait = rnd(35, 80);
+}
+function startHunt() {
+  const H = hunter;
+  if (!H.a) { H.a = Animals.cormorant(); H.a.g.scale.setScalar(HUNT_SCALE); H.a.g.rotation.order = 'YXZ'; H.a.legs.forEach(l => { l.visible = false; }); scene.add(H.a.g); }
+  const side = Math.random() < .5 ? -1 : 1;
+  H.x = camera.position.x + side * rnd(2.4, 4); H.z = rnd(-7.5, -5); H.t = 0; H.at = point; H.mode = 'swim';
+  H.h = Math.atan2(camera.position.x - H.x, camera.position.z - H.z) - side * rnd(1.2, 1.5);   // 横顔が見える向き(手前へは少しだけ)
+  splash(H.x, H.z, 0, 0);
+}
+function catchFish(H) {                                                     // くわえて浮かび上がる
+  const sp = ['bora', 'konoshiro', 'seigo'][Math.floor(Math.random() * 3)], len = rnd(.3, .42), m = fishModel(sp, len);
+  m.scale.setScalar(1 / HUNT_SCALE); H.a.head.add(m);
+  H.F = { m, len, fish: edible(m), ht: 0 };
+  splash(H.x, H.z, 34, 2.8); Snd.splash(.55, 4);
+  if (!rig) toast('ウが魚を捕まえた！', '#bff5c0');
+}
+function updateHunter(dt) {
+  const H = hunter;
+  if (!H.mode) { if (playing && (H.wait -= dt) <= 0) startHunt(); return; }
+  if (H.at !== point) { endHunt(); return; }                                // 場所を移った
+  const before = H.t, g = H.a.g, passed = s => before < s && H.t >= s;
+  H.t += dt;
+  const next = mode => { H.mode = mode; H.t = 0; };
+  const ahead = d => [H.x + Math.sin(H.h) * d, H.z + Math.cos(H.h) * d];
+  const still = () => H.a.pose('hold', T, 1, { up: 0, bulge: 0, at: 0, gape: 0, tip: 0, shake: 0 });
+  let sink = 0, lean = 0, speed = .12;
+  if (H.mode === 'swim' || H.mode === 'leave') {                            // 泳いでから、頭から潜る
+    still();
+    const go = H.mode === 'swim' ? 2.2 : 1.4;
+    sink = Math.max(H.mode === 'swim' ? 1 - ramp(H.t, 0, .7) : 0, ramp(H.t, go + .15, go + .9)); lean = .95 * ramp(H.t, go, go + .5);
+    if (passed(go + .4)) { splash(...ahead(.25), 16, 1.8); Snd.splash(.3, 4); }
+    if (H.t > go + .95) { if (H.mode === 'leave') { endHunt(); return; } next('under'); sink = 1; }
+  } else if (H.mode === 'under') {                                          // 水の中: 波紋だけが進んでいく
+    sink = 1; speed = .45;
+    if (Math.floor(before / .5) !== Math.floor(H.t / .5)) splash(H.x, H.z, 2, .5);
+    if (H.t > 2.6) { next('eat'); catchFish(H); }
+  } else {                                                                  // 浮かび上がって、水面で丸のみ
+    sink = 1 - ramp(H.t, 0, .35);
+    const F = H.F; F.ht = Math.max(0, H.t - .5);
+    const done = swallow({ a: H.a, phase: 1 }, F);
+    if (F.ht < 1.9) F.m.rotation.x += Math.sin(H.t * 19) * .4 * (1 - ramp(F.ht, 1.3, 1.9));   // くわえられて暴れる
+    if (Math.floor(before / .45) !== Math.floor(H.t / .45) && F.ht < 2) splash(...ahead(.3), 5, .9);
+    if (done) { dropFood(F); H.F = null; next('leave'); sink = 0; }
+  }
+  H.x += Math.sin(H.h) * speed * dt; H.z += Math.cos(H.h) * speed * dt;
+  if (H.mode !== 'under' && Math.floor(before / 1.4) !== Math.floor(H.t / 1.4)) splash(H.x, H.z, 0, 0);   // 泳ぐ波紋
+  scare(H.x, H.z, SHY);
+  g.visible = sink < 1;
+  g.position.set(H.x, WATER - .2 * HUNT_SCALE - sink * .75 + Math.sin(T * 2.1) * .012, H.z);
+  g.rotation.set(.22 + lean, H.h, 0);                                      // 足をたたみ、体を水平にして浮かぶ
+}
+
 // ---------------- 猫とカモメとウ ----------------
 const pets = [];
 function addPet(type, kind, x, z) {
@@ -339,16 +436,16 @@ function updatePets(dt) {
       if (F.steal && F.t >= F.steal) { F.steal = 0; if (P.type === 'gull' || (cat ? F.eat / F.need < .35 : !F.held || F.ht < 1)) callKite(P, F, F.quick && 1.1); }
       const land = Math.min(1, F.t / .5);
       if (!F.held) F.m.position.set(F.from.x + (F.x - F.from.x) * land, F.from.y + (groundY(F.z) + F.len * .1 - F.from.y) * land + Math.sin(land * Math.PI) * .4, F.from.z + (F.z - F.from.z) * land);
-      if (!F.arrived) { mode = 'walk'; F.arrived = land >= 1 && goTo(P, F.x, F.z, cat ? 1.6 : 1.1, dt, cat ? .38 + F.len * .45 : .24 + F.len * .12); if (P.state === 'idle') { F.arrived = true; P.state = 'eat'; } }
+      if (!F.arrived) { mode = 'walk'; F.arrived = land >= 1 && goTo(P, F.x, F.z, cat ? 1.6 : 1.1, dt, cat ? muzzle(F.len) + F.front : .24 + F.len * .12); if (P.state === 'idle') { F.arrived = true; P.state = 'eat'; } }
       else if (cat) {                                                        // 猫: 頭の方から少しずつかじる
         mode = 'eat'; F.eat += dt; const k = F.eat / F.need, n = Math.min(F.bites, Math.floor(ramp(k, .02, .92) * .4 * F.bites + clamp((k - .02) / .9, 0, 1) * .6 * F.bites));
         if (n !== F.fish.U.uN.value) {
           F.fish.U.uN.value = n; F.fish.hideEyes();
-          const front = n ? F.fish.U.uBite.value[n - 1].z : F.len * .5;
-          F.front = front; F.bones.forEach(g => { g.visible = g.position.z < front + F.len * .14; });
+          F.front = fishFront(F); F.bones.forEach(g => { g.visible = g.position.z + F.len * .03 < F.front; });
         }
-        const gap = Math.hypot(F.x - P.x, F.z - P.z), want = .38 + Math.max(-.05, (F.front === undefined ? F.len * .5 : F.front) - F.len * .05);
-        if (gap > want + .02) goTo(P, F.x, F.z, .25, dt, want);              // 減った分だけ前へ
+        const dx = F.x - P.x, dz = F.z - P.z, gap = Math.hypot(dx, dz) || 1, want = muzzle(F.len) + F.front;
+        goTo(P, F.x, F.z, gap > want + .01 ? .25 : 0, dt, gap > want + .01 ? want : 99);   // 向き直り、減った分だけ前へ
+        if (gap < want) { const back = Math.min(want - gap, dt * 1.2); shift(P, -dx / gap * back, -dz / gap * back); }   // 魚にめり込まない所まで下がる
         if ((P.voice -= dt) <= 0) P.voice = 1.4;
         if (k >= 1) { dropFood(F); P.food = null; P.state = 'idle'; P.t = 4; Snd.meow(.16); toast(`${P.name}は満足そうだ（ごろごろ）`, '#ffe27a'); }
       } else {                                                              // 鳥: まずくちばしで拾い上げる
@@ -380,10 +477,12 @@ function updatePets(dt) {
     P.a.pose(mode, T, P.phase);
   }
   updateKite(dt);
+  updateHunter(dt);
   collidePets(true);
   for (const P of pets) {
     const hop = P.fly ? P.alt : P.kick ? Math.sin(Math.PI * Math.min(1, P.kick.t / KICK_TIME)) * .32 : 0;
     P.a.g.position.set(P.x, groundY(P.z) + hop, P.z); P.a.g.rotation.y = P.h;
+    if (P.a.gape) { const F = P.food || (P.fly && P.fly.F); P.a.gape(...(F && F.open && F.m.parent === P.a.head ? F.open : [0, 0])); }
   }
 }
 function nearestPet() {
@@ -399,12 +498,13 @@ function feed(index) {
   const m = fishModel(e.sp, e.len); scene.add(m);
   const fishy = edible(m);
   const dx = spot.x - P.x, dz = spot.z - P.z, d = Math.hypot(dx, dz) || 1, k = Math.min(.55, d * .5);
-  const x = P.x + dx / d * k, z = P.z + dz / d * k;
+  const far = P.type === 'cat' ? Math.max(k, muzzle(e.len) + e.len * .5) : k;   // 猫には、口先より向こうに落とす
+  const x = P.x + dx / d * far, z = P.z + dz / d * far;
   m.rotation.set(0, Math.atan2(P.x - x, P.z - z) + rnd(-.25, .25), Math.PI / 2);     // 頭を相手に向けて落ちる m.position.set(spot.x, camera.position.y - .5, spot.z);
   P.fed++; P.want = false; P.rollT = 8;
   P.food = { m, len: e.len, x, z, from: m.position.clone(), t: 0, eat: 0, need: 4 + e.len * 9, arrived: false, held: false, fish: fishy, steal: Math.random() < STEAL ? rnd(.6, 2) : 0 };
   if (P.type === 'cat') { P.food.quick = Math.random() < SNATCH; if (P.food.quick) P.food.steal = .05; else if (Math.random() < .6) P.food.steal = 0; }
-  if (P.type === 'cat') biteMarks(P.food); P.state = 'walk'; P.voice = .2;
+  if (P.type === 'cat') { biteMarks(P.food); P.food.front = fishFront(P.food); } P.state = 'walk'; P.voice = .2;
   toast(`${P.name}に${fishName(e.sp, e.len)} ${cm(e.len)}cmをあげた`, '#bff5c0'); Snd.swing(); if (P.type === 'cat') Snd.meow(.14);
   save(); renderUI();
 }

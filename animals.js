@@ -177,9 +177,16 @@ const Animals = (() => {
     loft(body, [[.07, .22, .044, .048], [.11, .255, .032, .034], [.138, .29, .028, .028]], () => WHITE);
     loft(head, [[-.042, .0, .006, .006], [-.028, .002, .033, .033], [0, .004, .042, .04], [.028, .0, .033, .03], [.046, -.004, .016, .015]], () => WHITE);
     const yellow = solid(0xf0c01c, 60);
-    const bill = add(head, new THREE.CylinderGeometry(.006, .014, .06, 10), yellow, 0, -.008, .068); bill.rotation.x = Math.PI / 2;
-    add(head, new THREE.CylinderGeometry(.0075, .008, .01, 10), solid(0x151515, 40), 0, -.008, .092).rotation.x = Math.PI / 2;   // くちばし先の黒帯
-    add(head, new THREE.CylinderGeometry(.003, .0072, .014, 10), solid(0xd8362a, 60), 0, -.009, .103).rotation.x = Math.PI / 2;  // 赤い先端
+    // くちばしは上下に分け、付け根で開いて魚を挟めるようにする(閉じると1本に見える)
+    const [upper, lower] = [1, -1].map(d => {
+      const jaw = new THREE.Group(); jaw.position.set(0, -.008, .04); head.add(jaw);
+      const part = (r0, r1, len, col, z) => { const m = add(jaw, new THREE.CylinderGeometry(r0, r1, len, 10), col, 0, d * .0042, z - .04); m.rotation.x = Math.PI / 2; m.scale.z = .56; };
+      part(.0082, .0138, .048, yellow, .062);
+      part(.0076, .0082, .012, solid(0x151515, 40), .092);                       // くちばし先の黒帯
+      part(.0034, .0076, .013, solid(0xd8362a, 60), .1045);                      // 赤い先端
+      return jaw;
+    });
+    const gape = (up, down) => { upper.rotation.x = -up; lower.rotation.x = down; };
     for (const s of [-1, 1]) {
       orb(head, solid(0xc8342c, 60), s * .0345, .011, .016, .006, .0095, .0095);
       orb(head, solid(0xf2dc6a, 100), s * .037, .011, .016, .006, .0076, .0076);
@@ -232,7 +239,7 @@ const Animals = (() => {
       if (mode === 'fly') wings.forEach((w, i) => { const u = t * 9 + phase; w.rotation.z = (i ? 1 : -1) * (Math.sin(u) * .55 + Math.sin(u * 2) * .1 + .08); });
     }
     setFlying(true);
-    return { g: root, head, wings, pose, name: 'カモメ' };
+    return { g: root, head, wings, pose, gape, name: 'カモメ' };
   }
   // ---------------- ウ（鵜） ----------------
   function cormorant() {
@@ -369,7 +376,7 @@ const Animals = (() => {
       shapeNeck(up, bulge, act ? act.at : 0);
     }
     pose('fly', 0, 0);
-    return { g: root, head, wings, pose, name: 'ウ' };
+    return { g: root, head, wings, legs, pose, name: 'ウ' };
   }
   // ---------------- トビ（とんび） ----------------
   // 原点は足でつかむ所。体はその上
