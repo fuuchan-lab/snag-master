@@ -564,7 +564,7 @@ const lights = scene.children.filter(o => o.isLight).map(l => ({ l, base: l.inte
 // ---------------- 太陽と月 ----------------
 // [時刻, 高さ(度)]。画面は少し下を向いているので、朝夕と月は水平線の近くを通る
 const SUN_PATH = [[0, -30], [4.5, -5], [5, 1], [6, 5], [8, 33], [14.5, 30], [16, 9], [17, 6.5], [18, 4], [19, -1], [19.6, -6], [24, -30]];
-const MOON_PATH = [[0, 9], [4, 7], [5.5, 1], [6.5, -6], [18, -6], [19, 4.5], [21, 7.5], [24, 9]];
+const MOON_PATH = [[0, 9], [3, 7], [3.8, 2], [4.4, -6], [19.4, -6], [20, 1], [21, 7.5], [24, 9]];   // 太陽が沈みきってから出て、昇る前に沈む
 const along = (path, t) => { let i = 0; while (i < path.length - 2 && t > path[i + 1][0]) i++; const [a, x] = path[i], [b, y] = path[i + 1]; return x + (y - x) * clamp((t - a) / (b - a), 0, 1); };
 const dirOf = (elev, azim) => { const e = elev * Math.PI / 180, a = azim * Math.PI / 180; return V(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)); };
 function skyDisc(size, draw, px) {                                          // 山や海より奥に置く丸い絵。px: 絵の細かさ(座標は 256 のまま描く)
@@ -660,7 +660,7 @@ function moveSunMoon(dt) {
   const sd = dirOf(se, wide * (t > 12 ? -33 + 19 * clamp((t - 15) / 2, 0, 1) : -14 - 19 * clamp((t - 6) / 2, 0, 1)));
   const md = dirOf(me, wide * (24 - 22 * (((t - 18 + 24) % 24) / 12)));              // 月は夜のあいだに少しずつ横へ動く
   sunDisc.position.copy(camera.position).addScaledVector(sd, 520); sunDisc.visible = se > -4;
-  moonDisc.position.copy(camera.position).addScaledVector(md, 520); moonDisc.visible = me > -3;
+  moonDisc.position.copy(camera.position).addScaledVector(md, 520); moonDisc.visible = me > -3 && !sunDisc.visible;
   const low = clamp(1 - (se - 2) / 22, 0, 1);                               // 低いほど赤い
   sunDisc.material.color.setRGB(1, 1 - .45 * low, 1 - .72 * low);
   SUN.copy(se > -3 ? sd : md);                                              // 水面の照り返しと空の明るみは、出ている方に合わせる
