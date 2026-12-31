@@ -25,7 +25,7 @@
     ['針の上を通った瞬間にシャクってひっかけよう。', 'then jerk the line to snag one as it passes over your hook.'],
     ['はじめる', 'Start'],
     ['長押しして離す：仕掛けを投げる（長いほど遠く）', 'Hold and release: cast (hold longer to cast farther)'],
-    [/投げたあと(左クリック|タップ)：シャクる（針を引いてひっかける・浮き上がる）/, (m, a) => `After casting, ${a === 'タップ' ? 'tap' : 'click'}: jerk (pulls the hook to snag, and lifts it)`],
+    [/投げたあと(スペースキー|タップ)：シャクる（針を引いてひっかける・浮き上がる）/, (m, a) => `After casting, ${a === 'タップ' ? 'tap' : 'press Space'}: jerk (pulls the hook to snag, and lifts it)`],
     ['シャクらないと沈む。左の「タナ」で深さと魚影を確認', 'The hook sinks if you wait. Check depth and fish on the left'],
     [/掛かったら：白い針が緑の中にある時に(クリック|タップ)（画面が赤く光った瞬間は押さない）/, (m, a) => `Hooked: ${a === 'タップ' ? 'tap' : 'click'} while the white needle is in the green (never while the screen flashes red)`],
     ['カモメとウに注意（ウは追い払えない）', 'Beware of gulls and cormorants (cormorants cannot be shooed)'],

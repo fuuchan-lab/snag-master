@@ -651,7 +651,7 @@ function updateRig(dt, t) {
     const u = pullDir(), h = s.hooks;
     h.position.set(s.x, s.y, s.z); h.rotation.y = Math.atan2(u.x, u.z);
     s.end.set(s.x, 0, s.z);                                               // 糸が水に入る点
-    if ((s.ripple -= dt) <= 0) { s.ripple = s.jerk > 0 ? .1 : .9; splash(s.x, s.z, 0, 0); }   // ウキの代わりの目印になる波紋
+    if ((s.ripple -= dt) <= 0) { s.ripple = s.jerk > 0 ? .1 : .9; const e = s.entry || s; splash(e.x, e.z, 0, 0); }   // ウキの代わりの目印になる波紋
   } else {                                                                // ファイト中
     const p = Math.min(1, s.hits / s.need * .75 + s.t * .05), k = Math.min(1, dt * 2);   // 合わせるたび、時間がたつほど手前に寄る
     s.x += (s.sx + (camera.position.x - s.sx) * p - s.x) * k;
@@ -673,10 +673,16 @@ function updateRig(dt, t) {
     drawMeter();
   }
   // 糸: 竿の先 → 水面 → 針
-  const a = rod.userData.tip.getWorldPosition(V(0, 0, 0)), b = s.end, sag = s.mode === 'fight' ? .05 : s.jerk > 0 ? .1 : .35;
+  // 竿先から針まで、ひと続きの曲線で結ぶ(水面で折らない)
+  const a = rod.userData.tip.getWorldPosition(V(0, 0, 0)), bow = s.mode === 'fight' ? 0 : s.jerk > 0 ? .08 : .3;
   const P = s.line.geometry.attributes.position, h = s.hooks.position;
-  for (let i = 0; i < 13; i++) { const k = i / 12; P.setXYZ(i, a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k - Math.sin(k * Math.PI) * sag, a.z + (b.z - a.z) * k); }
-  P.setXYZ(13, h.x, h.y, h.z); P.needsUpdate = true;
+  s.entry = null;
+  for (let i = 0; i < 14; i++) {                                            // ほぼまっすぐで、少しだけ右下へふくらむ(針の下で折り返さない)
+    const k = i / 13, w = Math.sin(k * Math.PI) * bow, x = a.x + (h.x - a.x) * k + w, y = a.y + (h.y - a.y) * k - w * .4, z = a.z + (h.z - a.z) * k;
+    P.setXYZ(i, x, y, z);
+    if (!s.entry && y <= 0) s.entry = { x, z };                             // 糸が水に入る所
+  }
+  P.needsUpdate = true;
 }
 
 // ---------------- 層（タナ）の表示 ----------------
@@ -743,9 +749,15 @@ el.addEventListener('pointermove', e => {
   if (drag.moved) { charge = null; drawPower(); yaw += (e.clientX - drag.x) * .004; if (!walking) yaw = clamp(yaw, -1.35, 1.35); pitch = clamp(pitch + (e.clientY - drag.y) * .004, walking ? -1.35 : -1.1, walking ? .6 : .25); }
   drag.x = e.clientX; drag.y = e.clientY;
 });
-el.addEventListener('pointerup', () => { if (drag && !drag.moved) { if (charge) endCharge(); else click(); } drag = null; });
+el.addEventListener('pointerup', e => {
+  if (drag && !drag.moved) { if (charge) endCharge(); else if (e.pointerType !== 'mouse') click(); }   // マウスのシャクりはスペースキー
+  drag = null;
+});
 el.addEventListener('pointercancel', () => { drag = null; charge = null; drawPower(); });
-addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'KeyE') retrieve(); });
+addEventListener('keydown', e => {
+  keys[e.code] = true; if (e.code === 'KeyE') retrieve();
+  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat && rig && rig.mode === 'wait') click(); }   // シャクる
+});
 addEventListener('keyup', e => { keys[e.code] = false; });
 $('start').onclick = () => { $('title').style.display = 'none'; playing = true; Snd.init(); };
 
