@@ -153,11 +153,59 @@ function buildHarbor() {
   add(cylg(.24, .2, .42), phong(0x2f6fb5, 40), 1.6, DECK + .21, 1.1);
   add(box(.7, .36, .38), phong(0xe8ecef, 60), -1.7, DECK + .18, 1.3); add(box(.72, .08, .4), phong(0x2563a8, 60), -1.7, DECK + .4, 1.3);
   harbor.target = null;
-  // 遠くの山
-  for (let i = 0; i < 26; i++) {
-    const x = -420 + i * 34, h = x > -300 && x < 20 ? rnd(12, 17) : rnd(22, 60), m =   // 夕日が沈む方角は山を低くする
-      add(new THREE.ConeGeometry(h * rnd(1.8, 2.6), h, 9, 1), lam(0x587066), x, h / 2 - 4, -330 - rnd(0, 60), harbor.hills);
-    m.rotation.y = rnd(0, 6);
+  // 遠くの山: 起伏のある尾根が二重に連なる。手前は濃く、奥は霞んで淡い。尾根筋と谷、森の濃淡をつける
+  {
+    const hash = (x, y) => { const q = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return q - Math.floor(q); };
+    const vn = (x, y) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v);
+      return (hash(i, j) * (1 - a) + hash(i + 1, j) * a) * (1 - b) + (hash(i, j + 1) * (1 - a) + hash(i + 1, j + 1) * a) * b; };
+    const fbm = (x, y) => vn(x, y) * .55 + vn(x * 2.1, y * 2.1) * .27 + vn(x * 4.3, y * 4.3) * .13 + vn(x * 9, y * 9) * .05;
+    const range = (z, depth, base, amp, seed, col, hazeCol, haze) => {
+      const X = 320, Y = 14, W = 900, pos = [], color = [], idx = [], green = new THREE.Color(col), far = new THREE.Color(hazeCol), c = new THREE.Color();
+      for (let i = 0; i <= X; i++) {
+        const x = -W / 2 + W * i / X;
+        const low = 1 - .62 * clamp((x + 330) / 60, 0, 1) * clamp((50 - x) / 60, 0, 1);      // 夕日が沈む方角は山を低くする
+        const top = (base + amp * Math.pow(fbm(x * .011 + seed, seed), 1.7) * 2 + (fbm(x * .06, seed + 3) - .5) * 5) * low;
+        if (z < -350 && Math.abs(x) < 250) harbor.peaks.push({ x, y: top, z });
+        for (let j = 0; j <= Y; j++) {
+          const v = j / Y, gully = fbm((x + v * 34 * (fbm(x * .02, seed + 9) - .5) * 3) * .045 + seed, v * 1.6);   // 斜面を下る尾根と谷
+          pos.push(x, -3 + (top + 3) * v, z + depth * (1 - v) + (gully - .5) * 22 * (1 - v * .7));
+          c.copy(green).multiplyScalar(.62 + .75 * gully + (vn(x * .35 + seed, v * 22) - .5) * .28);
+          c.lerp(far, clamp(haze * .75 + .78 * Math.pow(1 - v, 2.2) + (fbm(x * .018, seed + v * 3) - .5) * .35 * (1 - v), 0, .95));   // ふもとほど霞が濃い(濃さにむらがある)
+          color.push(c.r, c.g, c.b);
+        }
+      }
+      for (let i = 0; i < X; i++) for (let j = 0; j < Y; j++) { const a = i * (Y + 1) + j, b = a + Y + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+      g.setIndex(idx); g.computeVertexNormals();
+      add(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false })   /* 霞みは色に入れてある */, 0, 0, 0, harbor.hills);
+    };
+    harbor.peaks = [];                                                       // 雲がかかる高い峰
+    range(-372, 16, 16, 30, 4.7, 0x52707e, 0xb4ccdb, .42);                  // 奥の峰
+    range(-335, 22, 8, 17, 1.3, 0x3d5a40, 0xa3bcc8, .2);                   // 手前の山並み
+    // 山頂にかかる雲。峰ごとに、かかったり晴れたりをゆっくり繰り返す
+    const cloudTex = k => {
+      const cv = document.createElement('canvas'); cv.width = 256; cv.height = 96; const c = cv.getContext('2d');
+      for (let i = 0; i < 46; i++) {
+        const u = hash(i, k) - .5, x = 128 + u * 170, y = 52 + (hash(k, i) - .5) * 30 * (1 - Math.abs(u)), r = 14 + hash(i + 7, k) * 22 * (1 - Math.abs(u));
+        const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(240,245,250,.48)'); g.addColorStop(1, 'rgba(240,245,250,0)');
+        c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2);
+      }
+      return new THREE.CanvasTexture(cv);
+    };
+    const picked = [];
+    for (const p of harbor.peaks.slice().sort((a, b) => b.y - a.y)) if (picked.length < 4 && picked.every(q => Math.abs(q.x - p.x) > 70)) picked.push(p);
+    harbor.clouds = picked.map((p, i) => {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudTex(i + 2), transparent: true, depthWrite: false, fog: false }));
+      s.position.set(p.x, p.y - 3.5, p.z + 14); s.scale.set(92 + i * 9, 24 + i * 2, 1); harbor.hills.add(s);
+      return { s, x: p.x, phase: [1.6, 4.4, .4, 3.2][i], period: 130 + i * 37 };
+    });
+    // 霞の帯: 二つの山並みの間と、手前のふもとにたなびく
+    const mist = cloudTex(11);
+    [[-250, 9, -350, 210, 17, .6], [-40, 7, -352, 260, 14, .5], [150, 11, -350, 230, 20, .65], [300, 8, -349, 180, 16, .55],
+     [-170, 3.5, -306, 190, 9, .55], [60, 3, -304, 240, 8, .5], [230, 4, -306, 170, 10, .6]].forEach(([x, y, z, w, h, o]) => {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: mist, transparent: true, opacity: o, depthWrite: false, fog: false }));
+      s.position.set(x, y, z); s.scale.set(w, h, 1); harbor.hills.add(s);
+    });
   }
 }
 const bobbing = [], gulls = [];
@@ -218,7 +266,23 @@ function fishSkin(sp) {                                                    // �
   return new THREE.MeshPhongMaterial({ map, shininess: 90, specular: 0x9fb0b8, side: THREE.DoubleSide });
 }
 const skinMats = { bora: fishSkin('bora'), konoshiro: fishSkin('konoshiro'), seigo: fishSkin('seigo') };
-const finMat = new THREE.MeshPhongMaterial({ color: 0x5f6c68, transparent: true, opacity: .85, side: THREE.DoubleSide, shininess: 40 });
+// ひれ: 薄い膜に、付け根から先へ広がる筋(鰭条)。横(u)が筋の並び、縦(v)が付け根→先
+const finMat = (() => {
+  const W = 256, H = 128, N = 11, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const c = cv.getContext('2d'), grad = c.createLinearGradient(0, H, 0, 0);
+  grad.addColorStop(0, 'rgba(96,110,104,.95)'); grad.addColorStop(1, 'rgba(132,148,138,.55)');
+  c.fillStyle = grad; c.fillRect(0, 0, W, H);
+  const ray = (x0, x1, y0, y1, w, color) => { c.strokeStyle = color; c.lineWidth = w; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); };
+  for (let i = 0; i <= N; i++) {
+    const x = 3 + i * (W - 6) / N, half = (W - 6) / N * .22;
+    ray(x, x, H, 0, 5, 'rgba(38,48,46,.95)'); ray(x + 4, x + 4, H, 0, 2.5, 'rgba(196,208,196,.9)');
+    ray(x, x - half, H * .45, 0, 2, 'rgba(48,60,56,.85)'); ray(x, x + half + 4, H * .45, 0, 2, 'rgba(48,60,56,.85)');   // 先で枝分かれする
+  }
+  c.globalCompositeOperation = 'destination-out';                          // 筋と筋の間の先を少し切り込む
+  for (let i = 0; i < N; i++) { const x = 3 + (i + .5) * (W - 6) / N; c.beginPath(); c.moveTo(x - 8, 0); c.lineTo(x, 15); c.lineTo(x + 8, 0); c.fill(); }
+  const map = new THREE.CanvasTexture(cv); map.anisotropy = 4;
+  return new THREE.MeshPhongMaterial({ map, transparent: true, alphaTest: .05, side: THREE.DoubleSide, shininess: 50, specular: 0x556066 });
+})();
 const eyeW = phong(0xd8cf9a, 90), eyeB = phong(0x07070a, 160), eyeGeo = new THREE.SphereGeometry(1, 10, 8);
 
 function fishModel(sp, L) {                                                // 頭が +z
@@ -238,12 +302,25 @@ function fishModel(sp, L) {                                                // �
     }
     for (let i = 0; i < N; i++) for (let j = 0; j < R; j++) { const a = i * (R + 1) + j, b = a + R + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); }
     g.add(new THREE.Mesh(geo(pos, idx, uv), skinMats[sp])); }
-  { const pos = [], idx = [];
-    const tri = (...p) => { const o = pos.length / 3; for (const q of p) pos.push(q[0] * L, q[1] * L, q[2] * L); for (let i = 1; i < p.length - 1; i++) idx.push(o, o + i, o + i + 1); };
-    tri([0, .03, -.29], [0, .125, -.5], [0, 0, sp === 'seigo' ? -.43 : -.38], [0, -.125, -.5], [0, -.03, -.29]);   // 尾びれ
+  { const pos = [], uv = [], idx = [];
+    const along = (pts, u) => { const x = u * (pts.length - 1), i = Math.min(pts.length - 2, Math.floor(x)), k = x - i; return pts[i].map((v, n) => v + (pts[i + 1][n] - v) * k); };
+    const sheet = (base, edgeLine) => {                                     // 付け根の線から外ふちの線まで膜を張る
+      const o = pos.length / 3, U = 12, R = 4;
+      for (let j = 0; j <= R; j++) for (let i = 0; i <= U; i++) {
+        const a = along(base, i / U), b = along(edgeLine, i / U), v = j / R;
+        pos.push(...a.map((x, n) => (x + (b[n] - x) * v) * L)); uv.push(i / U, v);
+      }
+      for (let j = 0; j < R; j++) for (let i = 0; i < U; i++) { const a = o + j * (U + 1) + i, b = a + U + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); }
+    };
+    const notch = sp === 'seigo' ? -.445 : -.415;                           // 尾びれ: 上下が丸く張った二叉
+    sheet([[0, .032, -.285], [0, -.032, -.285]], [[0, .11, -.45], [0, .132, -.505], [0, .085, -.475], [0, .035, notch - .008], [0, 0, notch], [0, -.035, notch - .008], [0, -.085, -.475], [0, -.132, -.505], [0, -.11, -.45]]);
     // 背びれ(上)・尻びれ(下)は、付け根を体の輪郭に少し埋めて浮かないようにする
     const edge = (side, z) => side * at(side > 0 ? S.top : S.bot, (.5 - z) / .8) * .86;
-    const fin = (side, z0, ay, az, z1) => { const zm = (z0 + z1) / 2; tri([0, edge(side, zm), zm], [0, edge(side, z0), z0], [0, ay, az], [0, edge(side, z1), z1]); };
+    const fin = (side, z0, ay, az, z1) => {
+      const zm = (z0 + z1) / 2, y0 = edge(side, z0), y1 = edge(side, z1), lerp = (p, q, k) => p.map((v, n) => v + (q[n] - v) * k);
+      const front = [0, y0, z0], tip = [0, ay, az], back = [0, y1, z1];
+      sheet([front, [0, edge(side, zm), zm], back], [front, lerp(front, tip, .72), tip, lerp(tip, back, .45), lerp(tip, back, .8)]);
+    };
     if (sp === 'bora') {
       fin(1, .2, .165, .12, .07);                                                          // 第一背びれ
       fin(1, -.06, .115, -.13, -.2);                                                       // 第二背びれ
@@ -257,12 +334,13 @@ function fishModel(sp, L) {                                                // �
       fin(1, -.03, .155, -.1, -.22);
       fin(-1, -.07, -.14, -.14, -.22);
     }
+    const paddle = (root0, tip, root1) => sheet([root0, root1], [root0.map((v, n) => v + (tip[n] - v) * .75), tip, root1.map((v, n) => v + (tip[n] - v) * .6)]);
     const belly = (x, z) => { const t = (.5 - z) / .8, w = at(F_WID, t) * S.wid; return -at(S.bot, t) * Math.sqrt(Math.max(0, 1 - (x / w) ** 2)) * .9; };
     for (const s of [-1, 1]) {
-      tri([s * at(F_WID, .29) * S.wid * .92, .02, .27], [s * .13, 0, .15], [s * at(F_WID, .33) * S.wid * .9, -.02, .24]);   // 胸びれ
-      tri([s * .035, belly(.035, .1), .1], [s * .07, -.13, 0], [s * .02, belly(.02, .03), .03]);   // 腹びれ
+      paddle([s * at(F_WID, .29) * S.wid * .92, .02, .27], [s * .135, -.005, .14], [s * at(F_WID, .33) * S.wid * .9, -.022, .24]);   // 胸びれ
+      paddle([s * .035, belly(.035, .1), .1], [s * .072, -.133, -.005], [s * .02, belly(.02, .03), .03]);   // 腹びれ
     }
-    g.add(new THREE.Mesh(geo(pos, idx), finMat)); }
+    g.add(new THREE.Mesh(geo(pos, idx, uv), finMat)); }
   for (const s of [-1, 1]) {
     const x = s * at(F_WID, .09) * S.wid * L * .9, r = L * (sp === 'seigo' ? .028 : .022);
     for (const [m, k, ox] of [[eyeW, 1, 0], [eyeB, .6, .6]]) { const e = add(eyeGeo, m, x + s * ox * r, L * .012, zOf(.09), g); e.scale.set(r * k * .6, r * k, r * k); }
@@ -625,8 +703,8 @@ function holdRod() {
 // ---------------- 仕掛け ----------------
 // rig: fly(投げ) → wait(シャクって狙う) → fight(合わせメーター。fsBite/fsClick を引き継ぎ)
 let rig = null;
-const HOOKS = 7, HOOK_GAP = .17, SINK = .44;                                          // シャクらないと毎秒44cm沈む
-function hookModel() {                                                     // 7本の掛け針をつけた仕掛け
+const HOOKS = 3, HOOK_GAP = .3, SINK = .44;                                          // シャクらないと毎秒44cm沈む
+function hookModel() {                                                     // 3本の掛け針をつけた仕掛け
   const g = new THREE.Group(), steel = phong(0xdfe6ea, 160);
   for (let i = 0; i < HOOKS; i++) {
     const h = new THREE.Group(); h.position.z = -i * HOOK_GAP; g.add(h);
@@ -741,7 +819,7 @@ function updateTrophy(dt) {
   if (trophy) trophy.f.m.visible = !walking;                               // 散策中は竿ごとしまう
   if (!trophy) return;
   const R = trophy, f = R.f, h = HANG[R.part] || HANG['胴']; R.t += dt;
-  const k = ease(R.t / .7), d = Math.max(.72, f.len * 2.3), size = clamp(f.len * .28, .065, .14);
+  const k = ease(R.t / .7), d = Math.max(.72, f.len * 2.3), size = clamp(f.len * .17, .042, .082);
   // 吊るす位置(画面に対して)と、ぶるぶる震える分
   const m = thrash(R);
   const shake = (Math.sin(R.t * 47) * .006 + Math.sin(R.t * 31) * .004) * m.power, swayX = (Math.sin(R.t * 3.1) * .02 + m.b * .018 * m.power) * d;
@@ -754,7 +832,7 @@ function updateTrophy(dt) {
   f.m.quaternion.copy(R.turn).slerp(pose, k);
   const to = hang.sub(at.clone().applyQuaternion(pose));
   f.m.position.lerpVectors(R.from, to, k); f.m.position.y += Math.sin(k * Math.PI) * .8;
-  f.ph += dt * (34 - 16 * m.w); wiggle(f, .13 + .12 * m.power);
+  f.ph += dt * (34 - 16 * m.w); wiggle(f, Math.min(.2, .09 + .04 * m.power));                    // 曲げすぎると尾が折れて見える
   // 針は刺さった所に付いたまま。糸はその目から竿先へ
   const spot = at.applyQuaternion(f.m.quaternion).add(f.m.position), up = V(0, 1, 0).applyQuaternion(camera.quaternion);
   catchHook.scale.setScalar(size); catchHook.quaternion.copy(camera.quaternion).premultiply(rock);

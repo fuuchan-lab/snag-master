@@ -298,35 +298,65 @@ function moveSunMoon(dt) {
 // 大きな船はゆっくり、小型の漁船は少し速く。端まで行ったら反対側からまた現れる
 const SEA = 430;                                                            // 船が折り返す左右の端
 const ships = [];
-function hull(g, len, beam, h, color, y) {                                  // 舳先(+x)のとがった船体
+function hull(g, len, beam, h, color, y, flare) {                           // 舳先(+x)が反り、船尾が丸い船体
   const s = new THREE.Shape(), a = len / 2, b = beam / 2;
-  s.moveTo(-a, -b); s.lineTo(a - beam, -b); s.lineTo(a, 0); s.lineTo(a - beam, b); s.lineTo(-a, b);
-  const m = add(new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false }), phong(color, 25), 0, y, 0, g); m.rotation.x = -Math.PI / 2; return m;
+  s.moveTo(-a + b * .5, -b); s.lineTo(a - beam * 1.3, -b); s.quadraticCurveTo(a - beam * .25, -b * .75, a, 0); s.quadraticCurveTo(a - beam * .25, b * .75, a - beam * 1.3, b);
+  s.lineTo(-a + b * .5, b); s.quadraticCurveTo(-a, b * .8, -a, 0); s.quadraticCurveTo(-a, -b * .8, -a + b * .5, -b);
+  const geo = new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false, curveSegments: 8 }), P = geo.attributes.position;
+  for (let i = 0; i < P.count; i++) { const k = P.getZ(i) / h, x = P.getX(i); if (x > a - beam) P.setX(i, x + (flare || 0) * k * (x - a + beam) / beam); }
+  geo.computeVertexNormals();
+  const m = add(geo, phong(color, 25), 0, y, 0, g); m.rotation.x = -Math.PI / 2; return m;
 }
-function addShip(type, x, z, dir, speed) {
-  const g = new THREE.Group(), white = phong(0xeceff1, 40), dark = phong(0x2f3338, 20), put = (w, h, d, m, px, py) => add(box(w, h, d), m, px, py, 0, g);
+function addShip(type, x, z, dir, speed, size) {
+  const g = new THREE.Group(), paint = {}, c = col => paint[col] || (paint[col] = phong(col, 25));
+  const put = (w, h, d, col, px, py, pz) => add(box(w, h, d), c(col), px, py, pz || 0, g);
+  const rod = (r, h, col, px, py, pz) => add(cylg(r, r, h, 10), c(col), px, py, pz || 0, g);
+  const rails = (x0, x1, y, w) => { for (const s of [-1, 1]) { put(x1 - x0, .08, .08, 0xcfd6da, (x0 + x1) / 2, y + .9, s * w); for (let x = x0; x <= x1; x += 2.5) put(.08, .9, .08, 0xcfd6da, x, y + .45, s * w); } };
+  const house = (px, y, floors, w, d) => {                                  // 船橋: 段になった白い居住区と窓の列、左右に張り出した操舵室
+    for (let i = 0; i < floors; i++) { const k = 1 - i * .05; put(w * k, 1.7, d * k, 0xeceff1, px, y + .85 + i * 1.8); put(w * k + .06, .5, d * k + .06, 0x35434f, px, y + 1.05 + i * 1.8); }
+    const top = y + floors * 1.8;
+    put(w * .7, 1.5, d * 1.35, 0xeceff1, px + .4, top + .75); put(w * .7 + .08, .65, d * 1.35 + .08, 0x22303c, px + .4, top + .9);
+    rod(.09, 4, 0x3a4046, px, top + 3.5); put(.12, .12, 3, 0x3a4046, px, top + 4.3); put(1.6, .25, .25, 0xeceff1, px, top + 5.4);
+  };
+  const funnel = (px, y, col) => { put(2.6, 4, 2.8, col, px, y + 2); put(2.66, .9, 2.86, 0xeceff1, px, y + 2.6); put(2.66, .7, 2.86, 0x1d2126, px, y + 4.2); };
   if (type === 'container') {
-    hull(g, 52, 8, 2, 0x8a2f26, 0); hull(g, 52, 8, 2.6, 0x26333f, 2);
-    put(6, 8, 6.5, white, -20, 8.6); put(1.8, 3, 1.8, dark, -22, 14);
-    const box8 = [0xb8452f, 0x2f6a9e, 0x3f8a5a, 0xc99a2e, 0x8d9aa3];
-    for (let i = 0; i < 7; i++) for (let k = 0; k < 1 + (i * 5) % 3; k++) put(4.4, 2.2, 7, phong(box8[(i + k * 2) % 5], 20), -13 + i * 4.8, 5.7 + k * 2.3);
+    hull(g, 70, 10, 1.6, 0x8a2f26, 0, 1); hull(g, 70, 10, 3.2, 0x1f3348, 1.6, 2.6); put(58, .25, 10.05, 0xeceff1, -4, 1.7);
+    put(9, 1.6, 9, 0x1f3348, 27, 5.6); rails(23, 31, 6.4, 4); rod(.12, 5, 0xeceff1, 30, 9);
+    house(-24, 4.8, 5, 6, 8); funnel(-30, 4.8, 0x2563a8);
+    const cols = [0xb8452f, 0x2f6a9e, 0x3f8a5a, 0xc99a2e, 0x8d9aa3, 0x9a3f6a, 0xd9d4c4, 0x2b4a7a];
+    for (let i = 0; i < 10; i++) for (let j = 0; j < 3; j++) { const tall = 2 + (i * 7 + j * 5) % 3 - (i > 7 ? 1 : 0); for (let k = 0; k < tall; k++) put(4.1, 1.55, 2.9, cols[(i * 3 + j * 5 + k * 7) % 8], -18.4 + i * 4.35, 5.6 + k * 1.62, (j - 1) * 3.05); }
   } else if (type === 'tanker') {
-    hull(g, 60, 10, 2.2, 0x8a2f26, 0); hull(g, 60, 10, 2.4, 0x1f2428, 2.2);
-    put(7, 7, 8, white, -23, 8.1); put(2, 3.2, 2, phong(0xb8452f, 25), -25, 13);
-    put(40, .5, .8, phong(0xb9c0c4, 40), 4, 5.6); for (let i = 0; i < 6; i++) add(cylg(1.5, 1.5, 1.2, 12), phong(0xa65a3a, 20), -11 + i * 6.5, 5.2, 0, g);
-    put(.4, 6, .4, white, 24, 7.6);
+    hull(g, 76, 12, 2, 0x8a2f26, 0, 1); hull(g, 76, 12, 2.2, 0x23282d, 2, 2); put(64, .2, 12.05, 0xeceff1, -4, 2.05);
+    put(62, .25, 10.6, 0x8c4a35, -1, 4.3); rails(-22, 30, 4.4, 5.6);
+    put(46, .35, .35, 0xc3cbd0, 4, 5.6); for (const s of [-1.2, 1.2]) put(46, .25, .25, 0x9aa4aa, 4, 5.2, s);
+    for (let i = 0; i < 9; i++) { put(.3, 1.3, 3.4, 0x9aa4aa, -17 + i * 5.5, 5); rod(1.2, .5, 0x6f3a2a, -14.5 + i * 5.5, 4.6, 3); rod(1.2, .5, 0x6f3a2a, -14.5 + i * 5.5, 4.6, -3); }
+    put(2.5, 1, 9, 0xc3cbd0, 4, 5); for (const s of [-3.6, 3.6]) { rod(.22, 3.6, 0xeceff1, 3, 6.4, s); put(6, .25, .25, 0xeceff1, 5.8, 8, s); }
+    put(7, 1.4, 10, 0x23282d, 31, 5); rod(.14, 5.5, 0xeceff1, 32, 8.4);
+    house(-28, 4.3, 4, 7, 9.5); funnel(-34, 4.3, 0xb8452f);
   } else {
-    hull(g, 9, 2.8, 1.1, 0xf1f1ec, 0); put(9, .25, 2.9, phong(0x2563a8, 40), -.5, .75);
-    put(2.4, 1.7, 2, white, -2, 1.95); put(.14, 3.4, .14, dark, .6, 2.8); put(1.4, .14, .14, dark, .6, 4);
-    add(new THREE.PlaneGeometry(14, 1.6), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .35, depthWrite: false }), -11, .05, 0, g).rotation.x = -Math.PI / 2;   // 引き波
+    hull(g, 11, 3, .5, 0x2563a8, 0, .5); hull(g, 11, 3.05, .8, 0xf1f1ec, .5, 1.3); put(9.6, .14, 3.1, 0xc8382e, -.8, 1.2);
+    put(2.6, 1.6, 2, 0xf4f6f7, -2.2, 2.1); put(2.66, .55, 2.06, 0x22303c, -2.2, 2.45); put(3, .18, 2.3, 0x2563a8, -2.2, 2.98);
+    rod(.07, 3.6, 0x3a4046, -.4, 3.1); put(.08, .08, 1.6, 0x3a4046, -.4, 4.4); rod(.03, 2.4, 0xcfd6da, -3.2, 4.2);
+    for (const s of [-1, 1]) { const r = rod(.04, 4.5, 0x3a4046, -4.2, 2.9, s * 1.3); r.rotation.z = .9; }
+    for (let i = -3; i <= 3; i += 2) for (const s of [-1, 1]) { const t = add(new THREE.TorusGeometry(.26, .1, 6, 12), c(0x1b1d20), i * 1.1, .85, s * 1.56, g); t.frustumCulled = true; }
+    put(1.4, .5, 1.2, 0xc99a2e, 1.8, 1.55); put(.5, .9, .5, 0xe05a2a, -4, 1.75);
+    const wake = new THREE.Shape(); wake.moveTo(-5, -.9); wake.lineTo(-24, -3.2); wake.lineTo(-20, 0); wake.lineTo(-24, 3.2); wake.lineTo(-5, .9);
+    add(new THREE.ShapeGeometry(wake), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .28, depthWrite: false, side: THREE.DoubleSide }), 0, .05, 0, g).rotation.x = -Math.PI / 2;   // 引き波
+    add(box(1.6, .5, 3.4), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .5, depthWrite: false }), 4.9, .15, 0, g);   // 舳先の波しぶき
   }
-  g.position.set(x, 0, z); g.rotation.y = dir > 0 ? 0 : Math.PI; scene.add(g); ships.push({ g, type, dir, speed });
+  g.position.set(x, 0, z); g.rotation.y = dir > 0 ? 0 : Math.PI; g.scale.setScalar(size || 1); scene.add(g); ships.push({ g, type, dir, speed });
 }
-addShip('container', -70, -230, 1, 1.6);
-addShip('tanker', 120, -250, -1, 1.1);
+addShip('container', -70, -235, 1, .55, .6);                                // 大きな船は遠くを、ごくゆっくり
+addShip('tanker', 120, -255, -1, .4, .6);
 addShip('fishing', 25, -105, -1, 4.2);
 addShip('fishing', -190, -140, 1, 3.4);
+let cloudT = 0;
 function updateShips(dt) {
+  cloudT += dt;
+  for (const c of harbor.clouds) {                                          // 山頂の雲: ゆっくり流れ、出たり消えたり
+    const w = cloudT / c.period * 6.2832 + c.phase;
+    c.s.material.opacity = clamp(Math.sin(w) * 1.4 + .25, 0, .92); c.s.position.x = c.x + Math.sin(w * .5) * 9;
+  }
   for (const s of ships) {
     s.g.visible = inv.point !== 1;                                          // 河口は水門の先なので船は見えない
     let x = s.g.position.x + s.dir * s.speed * dt;
@@ -365,6 +395,7 @@ const sun = { tint: V(1, 1, 1), light: 1 }, fade = { from: V(1, 1, 1), light: 1,
 function paintSky() {
   tint.value.copy(sun.tint);
   for (const { l, base } of lights) l.intensity = base * sun.light;
+  for (const m of harbor.hills.children) m.material.color.setRGB(sun.tint.x, sun.tint.y, sun.tint.z);   // 霧を使わない山も時間帯の色に
   scene.fog.color.copy(fogBase).multiply(new THREE.Color(sun.tint.x, sun.tint.y, sun.tint.z));
 }
 function updateSky(dt) {
