@@ -487,6 +487,9 @@ const Snd = {
   coin() { this.tone(988, 0, .15); this.tone(1319, .09, .15); }
 };
 
+// スマホの振動(対応していない端末では何もしない)
+const buzz = p => { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) { /* 使えなくても遊べる */ } };
+
 // ---------------- 持ち物（金貨・竿・魚籠） ----------------
 const SAVE = 'bora-hikkake-v1';
 const inv = { gold: 0, bag: [], best: 0, total: 0 };
@@ -555,7 +558,7 @@ function moveRod(dt) {
   const fight = rig && rig.mode === 'fight';
   jerkT += dt / (fight ? 1 + 1.6 * heavy(rig.fish.len) : 1);                // 重い魚ほど、竿はゆっくりしか上がらない
   swing = Math.max(0, swing - dt);
-  const rest = fight ? .2 + Math.sin(T * 14) * .03 : 0;
+  const rest = fight ? .2 + Math.sin(T * 14) * .03 : trophy ? .25 + Math.sin(T * 30) * .012 : 0;
   if (jerkT < JERK_RISE) rodA = jerkFrom + (JERK_ANGLE - jerkFrom) * ease(jerkT / JERK_RISE);
   else if (jerkT < JERK_RISE + JERK_HOLD) rodA = JERK_ANGLE;
   else rodA = JERK_ANGLE + (rest - JERK_ANGLE) * ease((jerkT - JERK_RISE - JERK_HOLD) / JERK_BACK);
@@ -572,7 +575,8 @@ function bendRod(dt) {
   if (rig && rig.mode === 'fight') {
     const w = heavy(rig.fish.len), lift = clamp(rodA / JERK_ANGLE, 0, 1);  // 立てるほど深く曲がる
     want = .45 + 1.15 * w + lift * (.4 + .5 * w) + Math.sin(T * 11) * Math.sin(T * 4.3) * (.04 + .12 * w);
-  } else if (rig && rig.mode === 'wait' && jerkT < JERK_MOVE) want = .3 + .85 * Math.sin(Math.PI * jerkT / JERK_MOVE);
+  } else if (!rig && trophy) want = .25 + 1.1 * heavy(trophy.f.len) + Math.sin(T * 26) * .05;
+  else if (rig && rig.mode === 'wait' && jerkT < JERK_MOVE) want = .3 + .85 * Math.sin(Math.PI * jerkT / JERK_MOVE);
   for (let left = dt; left > 0; left -= 1 / 120) {
     const h = Math.min(left, 1 / 120);
     bendV += ((want - bend) * 260 - bendV * 20) * h; bend += bendV * h;
@@ -583,9 +587,10 @@ const ROD_Y0 = .45, ROD_Y1 = 1.7, BEND_N = 32;                              // �
 function shapeRod() {
   const U = rod.userData, Y = V(0, 1, 0), dir = V(0, -1, 0);
   let a = 0;
-  if (rig && rig.mode !== 'fly') {
+  const load = rig ? (rig.mode !== 'fly' ? rig.hooks.position : null) : trophy ? trophy.eye : null;   // 糸が引いている先
+  if (load) {
     rod.updateWorldMatrix(true, false);
-    const to = rod.worldToLocal(rig.hooks.position.clone()).sub(U.tip0);
+    const to = rod.worldToLocal(load.clone()).sub(U.tip0);
     const side = V(to.x, 0, to.z);
     if (side.lengthSq() > 1e-6) { dir.copy(side).normalize(); a = clamp(bend, -.2, Math.min(2.4, Y.angleTo(to) * .95)); }
   }
@@ -636,9 +641,11 @@ function makeLine(n, color, opacity) {
 function clearRig() {
   if (!rig) return;
   for (const o of [rig.hooks, rig.line]) scene.remove(o);
+  if (rig.mode === 'fight') buzz(0);
   $('meter').style.display = 'none'; showFlash(false); rig = null;
 }
 function cast(x, z) {
+  endTrophy();                                                             // 見せている魚は、投げたらしまう
   const hooks = hookModel(); hooks.scale.setScalar(1.3); hooks.position.copy(camera.position); scene.add(hooks);
   rig = { mode: 'fly', t: 0, x, z, dist: Math.hypot(x - camera.position.x, z - .6), from: camera.position.clone(), hooks, line: makeLine(14, 0xf4f4f4, .75), end: camera.position.clone(), fish: null, jerk: 0, cool: 0, ripple: 0, y: -.1 };
   Snd.swing(); swing = .42; jerkT = 9;
@@ -690,19 +697,65 @@ function land() {
   const caught = { entry: { sp: f.sp, len: f.len }, gold, best: inv.best };
   inv.gold += gold; inv.total++; if (bora) inv.best = Math.max(inv.best, f.len); inv.bag.push(caught.entry); if (inv.bag.length > 50) inv.bag.shift();
   toast(`${bora ? '' : '外道！ '}${fishName(f.sp, f.len)} ${cm(f.len)}cm を釣った！ 金貨+${gold}${record ? '　自己新！' : ''}`);
-  trophy = { f, t: 0, from: f.m.position.clone(), catch: caught };
+  const part = rig.part;
+  trophy = { f, t: 0, part, from: f.m.position.clone(), turn: f.m.quaternion.clone(), eye: f.m.position.clone(), catch: caught };
   if (!thief && Math.random() < gullRisk(f.len) * .5) startThief(f, 'hand', .5);
   fish.splice(fish.indexOf(f), 1);
   clearRig(); save(); renderUI();
+  buzz([150, 60, 150, 60, 300]);
 }
 let trophy = null;
-function updateTrophy(dt) {                                                // 釣れた魚を手元に引き寄せて見せる
+// 釣った魚は、掛かった所に針が刺さったまま、竿先から糸で吊るして見せる。頭=頭が上、尾=尾が上、胴=横向き
+const HANG = {                                                              // at: 針が刺さる所(体長に対する割合) / nose: 頭の向き / back: 背の向き
+  '頭': { at: [0, .012, .47], nose: [0, 1, 0], back: [-1, 0, 0] },
+  '尾': { at: [0, 0, -.34], nose: [0, -1, 0], back: [1, 0, 0] },
+  '胴': { at: [0, .088, .02], nose: [1, 0, 0], back: [0, 1, 0] }
+};
+const catchHook = (() => {                                                  // 3本針。目(原点)が上、針先は下で上へ返る。大きさ 1
+  const g = new THREE.Group(), steel = phong(0xe6edf2, 160);
+  add(new THREE.TorusGeometry(.13, .035, 8, 18), steel, 0, 0, 0, g);
+  add(cylg(.045, .045, .55, 8), steel, 0, -.4, 0, g);
+  for (let k = 0; k < 3; k++) {
+    const a = new THREE.Group(); a.rotation.y = k * 2.094 + .5; g.add(a);
+    const path = new THREE.CatmullRomCurve3([V(0, -.55, 0), V(.03, -.88, 0), V(.2, -1.02, 0), V(.38, -.92, 0), V(.42, -.66, 0)]);
+    add(new THREE.TubeGeometry(path, 20, .04, 7), steel, 0, 0, 0, a);
+    add(new THREE.ConeGeometry(.055, .18, 7), steel, .422, -.58, 0, a);
+  }
+  g.visible = false; scene.add(g); return g;
+})();
+const catchLine = makeLine(16, 0xffffff, .95); catchLine.visible = false;
+function endTrophy() {
   if (!trophy) return;
-  const T = trophy, f = T.f; T.t += dt;
-  const k = Math.min(1, T.t / .7), to = V(0, -.08, -1.15).applyMatrix4(camera.matrixWorld);
-  f.m.position.lerpVectors(T.from, to, k); f.m.position.y += Math.sin(k * Math.PI) * .8;
-  f.m.rotation.set(0, camera.rotation.y + Math.PI / 2, Math.sin(T.t * 18) * .12, 'YXZ'); f.ph += dt * 22; wiggle(f, .18);
-  if (T.t > 2.4) { scene.remove(f.m); f.m.children[0].geometry.dispose(); f.m.children[1].geometry.dispose(); trophy = null; }
+  const m = trophy.f.m; scene.remove(m); m.children[0].geometry.dispose(); m.children[1].geometry.dispose(); trophy = null;
+}
+function updateTrophy(dt) {
+  catchHook.visible = catchLine.visible = !!trophy && !walking;
+  if (!trophy) return;
+  const R = trophy, f = R.f, h = HANG[R.part] || HANG['胴']; R.t += dt;
+  const k = ease(R.t / .7), d = Math.max(.72, f.len * 2.3), size = clamp(f.len * .28, .065, .14);
+  // 吊るす位置(画面に対して)と、ぶるぶる震える分
+  const shake = Math.sin(R.t * 47) * .006 + Math.sin(R.t * 31) * .004, swayX = Math.sin(R.t * 3.1) * .025 * d;
+  const hang = V(.03 * d + swayX + shake, (R.part === '胴' ? .04 : .2) * d + Math.sin(R.t * 39) * .005, -d).applyMatrix4(camera.matrixWorld);
+  const at = V(...h.at).multiplyScalar(f.len), Z = V(...h.nose), Y = V(...h.back), X = Y.clone().cross(Z);
+  const pose = camera.quaternion.clone().multiply(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z)));
+  const rock = new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1).applyQuaternion(camera.quaternion), Math.sin(R.t * 26) * .08 + Math.sin(R.t * 4.3) * .07);
+  pose.premultiply(rock);                                                  // 針を支点にして揺れる
+  f.m.quaternion.copy(R.turn).slerp(pose, k);
+  const to = hang.sub(at.clone().applyQuaternion(pose));
+  f.m.position.lerpVectors(R.from, to, k); f.m.position.y += Math.sin(k * Math.PI) * .8;
+  f.ph += dt * 30; wiggle(f, .2);
+  // 針は刺さった所に付いたまま。糸はその目から竿先へ
+  const spot = at.applyQuaternion(f.m.quaternion).add(f.m.position), up = V(0, 1, 0).applyQuaternion(camera.quaternion);
+  catchHook.scale.setScalar(size); catchHook.quaternion.copy(camera.quaternion).premultiply(rock);
+  catchHook.position.copy(spot).addScaledVector(up.clone().applyQuaternion(rock), size * .8);
+  R.eye.copy(catchHook.position);
+  const a = rod.userData.tip.getWorldPosition(V(0, 0, 0)), side = V(1, 0, 0).applyQuaternion(camera.quaternion), P = catchLine.geometry.attributes.position;
+  for (let i = 0; i < 16; i++) {
+    const q = i / 15, p = a.clone().lerp(R.eye, q).addScaledVector(side, Math.sin(q * Math.PI) * Math.sin(R.t * 55) * .012);   // 張った糸が細かく震える
+    P.setXYZ(i, p.x, p.y, p.z);
+  }
+  P.needsUpdate = true;
+  if (R.t > 3.2) endTrophy();
 }
 
 function updateRig(dt, t) {
@@ -738,6 +791,7 @@ function updateRig(dt, t) {
     f.ph += dt * 24; f.m.position.set(x, -.16 + Math.sin(t * 9) * .1, z);
     f.m.rotation.set(Math.sin(t * 7) * .25, Math.atan2(-u.x, -u.z) + Math.sin(t * 6) * .6, Math.sin(t * 11) * .5, 'YXZ'); wiggle(f, .22);
     if (Math.random() < dt * 5) splash(x, z, 5, 1.6);
+    if ((s.buzzT = (s.buzzT || 0) - dt) <= 0) { s.buzzT = .28; const ms = Math.round(30 + 90 * heavy(f.len)); buzz([ms, 40, ms]); }   // 引いている間のぶるぶる
     s.hooks.position.copy(f.m.position); s.end.set(x, 0, z);
     s.u += s.dir * s.speed * dt; if (s.u > 1) { s.u = 2 - s.u; s.dir = -1; } else if (s.u < 0) { s.u = -s.u; s.dir = 1; }
     if (s.flash > 0) s.flash -= dt;
@@ -755,7 +809,7 @@ function updateRig(dt, t) {
   const P = s.line.geometry.attributes.position, h = s.hooks.position;
   s.entry = null;
   for (let i = 0; i < 14; i++) {                                            // ほぼまっすぐで、少しだけ右下へふくらむ(針の下で折り返さない)
-    const k = i / 13, w = Math.sin(k * Math.PI) * bow, x = a.x + (h.x - a.x) * k + w, y = a.y + (h.y - a.y) * k - w * .4, z = a.z + (h.z - a.z) * k;
+    const k = i / 13, w = Math.sin(k * Math.PI) * (bow + (s.mode === 'fight' ? Math.sin(t * 55) * .014 : 0)), x = a.x + (h.x - a.x) * k + w, y = a.y + (h.y - a.y) * k - w * .4, z = a.z + (h.z - a.z) * k;
     P.setXYZ(i, x, y, z);
     if (!s.entry && y <= 0) s.entry = { x, z };                             // 糸が水に入る所
   }
