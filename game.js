@@ -30,7 +30,7 @@ vec3 skyColor(vec3 d, vec3 sun){
   float s = max(dot(d, sun), 0.0);
   return c + vec3(1.0,0.86,0.62) * (pow(s, 900.0)*1.6 + pow(s, 12.0)*0.18);
 }
-float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+float hash(vec2 p){ vec3 q = fract(vec3(p.xyx)*0.1031); q += dot(q, q.yzx+33.33); return fract((q.x+q.y)*q.z); }   // sin を使わない(一部のGPUで四角いまだらになる)
 float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
   return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }`;
 const sky = new THREE.Mesh(new THREE.SphereGeometry(600, 32, 20), new THREE.ShaderMaterial({
@@ -773,6 +773,25 @@ function drawLayers() {                                                    // �
   $('marks').innerHTML = !on ? '' : fish.filter(f => Math.hypot(f.x - rig.x, f.z - rig.z) < 2).map(f =>
     `<i style="top:${pct(f.y)}%;left:${clamp(50 + (f.x - rig.x) * 22, 6, 94)}%"></i>`).join('');
 }
+
+// 画面が低い時も、タナと下の説明が重ならないようにする(スマホは index.html の body.touch の配置)
+function fitHud() {
+  if (document.body.classList.contains('touch')) return;
+  const hud = $('hud'), layers = $('layers'), help = $('help'), col = $('column');
+  help.style.left = '12px'; help.style.maxWidth = Math.max(220, innerWidth - 250) + 'px';   // 右下のボタンも避ける
+  if (layers.style.display === 'none') return;
+  const top = hud.offsetTop + hud.offsetHeight + 6; layers.style.top = top + 'px';
+  const extra = layers.offsetHeight - col.offsetHeight + 24;              // 見出し・深さの文字(2行になる分も)
+  let room = help.offsetTop - top - extra;
+  if (room < 90) {                                                        // 縦に入らなければ、説明をタナの右へ
+    const x = layers.offsetLeft + layers.offsetWidth + 8;
+    help.style.left = x + 'px'; help.style.maxWidth = Math.max(180, innerWidth - x - 230) + 'px';
+    room = innerHeight - 12 - top - extra;
+  }
+  col.style.height = clamp(room, 40, 190) + 'px';
+}
+addEventListener('resize', fitHud);
+if (window.ResizeObserver) { const o = new ResizeObserver(() => requestAnimationFrame(fitHud)); o.observe($('hud')); o.observe($('help')); }
 
 // ---------------- 操作 ----------------
 let walking = false, scareMul = 1;
