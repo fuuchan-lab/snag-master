@@ -371,12 +371,12 @@ function buildHarbor() {
       add(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false })   /* 霞みは色に入れてある */, 0, 0, 0, harbor.hills);
     };
     // 富士山: 山並みのずっと奥。裾を長く引く反った斜面と、平らで欠けのある頂、沢に沿って筋になる雪
-    { const CX = -34, Z = -420, H = 46, R = 112, TOP = 7, X = 300, Y = 60, pos = [], color = [], idx = [];
+    { const CX = -34, Z = -420, H = 46, R = 185, TOP = 7, X = 360, Y = 60, pos = [], color = [], idx = [];
       const rock = new THREE.Color(0x566b8c), snow = new THREE.Color(0xf3f6fb), far = new THREE.Color(0xb4ccdb), c = new THREE.Color();
       for (let i = 0; i <= X; i++) {
         const x = -R + 2 * R * i / X, r = Math.abs(x);
         const top = r <= TOP ? H - 1.6 + (vn(x * .55, 2.3) - .5) * 3.2 + Math.pow(r / TOP, 4) * 1.6                      // 火口のふち
-          : H * Math.pow(1 - (r - TOP) / (R - TOP), 2.05) + (fbm(x * .09, 8.1) - .5) * 1.8;
+          : H * Math.pow(1 - (r - TOP) / (R - TOP), 3) + (fbm(x * .09, 8.1) - .5) * 1.4;   // 裾は長く、なだらかに
         for (let j = 0; j <= Y; j++) {
           const y = -3 + (top + 3) * j / Y, h = clamp(y / H, 0, 1), a = x / (H - y + 14);                                  // a: 頂から放射する沢の向き
           const streak = fbm(a * 11 + 3, h * 1.3), line = .66 - (streak - .5) * .62 + (vn(x * .5, y * .35) - .5) * .06;
@@ -820,13 +820,24 @@ function rodObj() {
   const part = (geo, m, x, y, z) => add(geo, m, x, y, z, g);
   const cyl = (r0, r1, h, y, m, x, z) => part(cylg(r1, r0, h, 10), m, x || 0, y, z || 0);
   const blank = mat(0x1d2b45, 90), cork = mat(0xc8985c, 6), metal = mat(0xc9ccd2, 110), black = mat(0x202228, 50);
-  add(new THREE.CylinderGeometry(.004, .018, L, 10, 40), blank, 0, L / 2, 0, g);   // しなるので縦に細かく分ける
+  // 竿: 手元は黒、穂先は細く、アタリが見える蛍光の黄色。しなるので縦に細かく分ける
+  const JOINT = .86, R0 = .018, RJ = .0095, R1 = .0032, radius = y => y < JOINT ? R0 + (RJ - R0) * y / JOINT : RJ + (R1 - RJ) * (y - JOINT) / (L - JOINT);
+  add(new THREE.CylinderGeometry(RJ, R0, JOINT, 10, 24), blank, 0, JOINT / 2, 0, g);
+  add(new THREE.CylinderGeometry(R1, RJ, L - JOINT, 10, 30), new THREE.MeshPhongMaterial({ color: 0xe4ff14, emissive: 0x6a7600, shininess: 60 }), 0, (JOINT + L) / 2, 0, g);
+  // ガイド: 黒い枠に銀の輪。先へ行くほど小さく、間がつまる
+  const GUIDES = [.62, .88, 1.08, 1.25, 1.39, 1.51, 1.61, L].map((y, i) => { const r = .023 - i * .0022; return { y, r, z: -(radius(y) + r + .007) }; });
   cyl(.03, .028, .2, .1, cork); cyl(.033, .033, .02, .01, black); cyl(.022, .022, .16, .28, black); cyl(.028, .027, .12, .42, cork); cyl(.026, .02, .03, .5, metal);
   cyl(.009, .009, .11, .28, metal, 0, -.055).rotation.x = Math.PI / 2;
   cyl(.045, .03, .09, .275, black, 0, -.125);
   cyl(.052, .052, .018, .33, metal, 0, -.125); cyl(.038, .038, .05, .36, mat(0xf2f2ec, 30), 0, -.125); cyl(.048, .048, .014, .392, metal, 0, -.125);
-  for (let i = 0; i < 6; i++) { const y = [.72, .98, 1.2, 1.39, 1.55, 1.69][i], r = .028 - i * .0035; part(new THREE.TorusGeometry(r, .0035, 6, 16), metal, 0, y, -r - .012).rotation.x = Math.PI / 2; }
-  const tip = new THREE.Object3D(); tip.position.set(0, L, -.02); g.add(tip); g.userData.tip = tip;
+  for (const { y, r, z } of GUIDES) {
+    part(new THREE.TorusGeometry(r, Math.max(.0022, r * .2), 6, 18), black, 0, y, z).rotation.x = Math.PI / 2;
+    part(new THREE.TorusGeometry(r * .66, Math.max(.001, r * .09), 5, 18), metal, 0, y, z).rotation.x = Math.PI / 2;
+    const foot = -z - r - radius(y) * .5;                                   // 足と、根元の糸巻き
+    part(box(.004, .006, foot), black, 0, y - .006, -radius(y) * .5 - foot / 2);
+    if (y < L) cyl(radius(y) * 1.35, radius(y) * 1.3, .026, y - .012, black);
+  }
+  const tip = new THREE.Object3D(); tip.position.set(0, L, GUIDES[GUIDES.length - 1].z); g.add(tip); g.userData.tip = tip;
   // 部品の位置を頂点に焼き込んで、まとめて曲げられるようにする
   g.userData.parts = g.children.filter(m => m.isMesh).map(m => {
     m.updateMatrix(); m.geometry.applyMatrix4(m.matrix); m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); m.frustumCulled = false;
@@ -835,7 +846,7 @@ function rodObj() {
   });
   g.userData.tip0 = tip.position.clone();
   // 白い糸: リールのスプールから、ガイドの輪の中を順に通って穂先へ(竿と一緒に曲がる)
-  const path = [[0, .355, -.087], [0, .4, -.108], ...[.72, .98, 1.2, 1.39, 1.55, 1.69].map((y, i) => [0, y, -(.028 - i * .0035) - .012]), [tip.position.x, tip.position.y, tip.position.z]];
+  const path = [[0, .355, -.087], [0, .4, -.108], ...GUIDES.map(q => [0, q.y, q.z])];
   const thread = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xf4f4f4, transparent: true, opacity: .85 }));
   thread.geometry.setAttribute('position', new THREE.Float32BufferAttribute(path.flat(), 3)); thread.frustumCulled = false; g.add(thread); g.userData.thread = { line: thread, path };
   g.scale.setScalar(ROD_SCALE);
