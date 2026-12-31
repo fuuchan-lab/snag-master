@@ -82,7 +82,7 @@ const floaters = (x, z, parent) => { const g = new THREE.Group(); g.position.set
     add(cylg(.025, .025, 2, 8), steel, -4.6, DECK + 1, 1.2, beach); add(new THREE.ConeGeometry(1.2, .45, 12), red, -4.6, DECK + 2.1, 1.2, beach);
     add(box(.7, .36, .38), white, 1.9, DECK + .18, 1.3, beach); add(cylg(.24, .2, .42), phong(0x2f6fb5, 40), -1.6, DECK + .21, 1.3, beach);
   }
-  // 沖の消波ブロック: 積み上がったテトラ、大きな灯台、島と貨物船（陸は見えない）
+  // 沖の消波ブロック: 積み上がったテトラ、大きな灯台と島（陸は見えない）
   const leg = cylg(.2, .5, 1.5, 8), up = V(0, 1, 0), dirs = [V(0, 1, 0), V(.943, -.333, 0), V(-.471, -.333, .816), V(-.471, -.333, -.816)];
   const tetra = (x, y, z, k) => { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.set(rnd(0, 6), rnd(0, 6), 0); g.scale.setScalar(k); offshore.add(g); for (const d of dirs) { const m = add(leg, lam(0xa9a69b), d.x * .65, d.y * .65, d.z * .65, g); m.quaternion.setFromUnitVectors(up, d); } };
   for (const side of [-1, 1]) for (let i = 0; i < 90; i++) { const u = Math.random(); tetra(side * (12.5 + u * 8 + rnd(0, 1.5)), -.6 + u * rnd(1.5, 4), rnd(-30, -1), rnd(.9, 1.6)); }
@@ -90,7 +90,6 @@ const floaters = (x, z, parent) => { const g = new THREE.Group(); g.position.set
   add(cylg(1.3, 2, 12, 20), phong(0xf1f1ec, 30), 15, 8, -44, offshore); add(cylg(1.7, 1.7, .4, 20), phong(0x333333), 15, 14.2, -44, offshore);
   add(cylg(.9, .9, 1.6, 12), phong(0x9fd8e8, 140), 15, 15.2, -44, offshore); add(new THREE.ConeGeometry(1.3, 1.3, 16), red, 15, 16.6, -44, offshore); add(cylg(1.66, 1.72, 2, 20), red, 15, 7, -44, offshore);
   for (const [x, z, r] of [[-130, -300, 34], [-92, -320, 20], [190, -360, 46]]) { const m = add(new THREE.SphereGeometry(r, 20, 10), lam(0x42604a), x, -r * .45, z, offshore); m.scale.y = .8; }
-  add(box(34, 4, 6), phong(0x7a2e2a), -35, 2, -240, offshore); add(box(7, 8, 5), white, -47, 8, -240, offshore); for (let i = 0; i < 5; i++) add(box(4, 3, 5), phong(colors[i]), -37 + i * 5, 5.5, -240, offshore);
 }
 // 散策できる陸地（河口・砂浜・消波ブロック）
 { const [, river, beach, offshore] = scenery, wood = lam(0x6a4d33), dark = lam(0x4a3524), white = phong(0xeceff1, 40), red = phong(0xb03a2a, 30), stone = lam(0x8d8a80);
@@ -295,6 +294,47 @@ function moveSunMoon(dt) {
   stars3d.material.uniforms.night.value = night;
 }
 
+// ---------------- 沖を行く船 ----------------
+// 大きな船はゆっくり、小型の漁船は少し速く。端まで行ったら反対側からまた現れる
+const SEA = 430;                                                            // 船が折り返す左右の端
+const ships = [];
+function hull(g, len, beam, h, color, y) {                                  // 舳先(+x)のとがった船体
+  const s = new THREE.Shape(), a = len / 2, b = beam / 2;
+  s.moveTo(-a, -b); s.lineTo(a - beam, -b); s.lineTo(a, 0); s.lineTo(a - beam, b); s.lineTo(-a, b);
+  const m = add(new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false }), phong(color, 25), 0, y, 0, g); m.rotation.x = -Math.PI / 2; return m;
+}
+function addShip(type, x, z, dir, speed) {
+  const g = new THREE.Group(), white = phong(0xeceff1, 40), dark = phong(0x2f3338, 20), put = (w, h, d, m, px, py) => add(box(w, h, d), m, px, py, 0, g);
+  if (type === 'container') {
+    hull(g, 52, 8, 2, 0x8a2f26, 0); hull(g, 52, 8, 2.6, 0x26333f, 2);
+    put(6, 8, 6.5, white, -20, 8.6); put(1.8, 3, 1.8, dark, -22, 14);
+    const box8 = [0xb8452f, 0x2f6a9e, 0x3f8a5a, 0xc99a2e, 0x8d9aa3];
+    for (let i = 0; i < 7; i++) for (let k = 0; k < 1 + (i * 5) % 3; k++) put(4.4, 2.2, 7, phong(box8[(i + k * 2) % 5], 20), -13 + i * 4.8, 5.7 + k * 2.3);
+  } else if (type === 'tanker') {
+    hull(g, 60, 10, 2.2, 0x8a2f26, 0); hull(g, 60, 10, 2.4, 0x1f2428, 2.2);
+    put(7, 7, 8, white, -23, 8.1); put(2, 3.2, 2, phong(0xb8452f, 25), -25, 13);
+    put(40, .5, .8, phong(0xb9c0c4, 40), 4, 5.6); for (let i = 0; i < 6; i++) add(cylg(1.5, 1.5, 1.2, 12), phong(0xa65a3a, 20), -11 + i * 6.5, 5.2, 0, g);
+    put(.4, 6, .4, white, 24, 7.6);
+  } else {
+    hull(g, 9, 2.8, 1.1, 0xf1f1ec, 0); put(9, .25, 2.9, phong(0x2563a8, 40), -.5, .75);
+    put(2.4, 1.7, 2, white, -2, 1.95); put(.14, 3.4, .14, dark, .6, 2.8); put(1.4, .14, .14, dark, .6, 4);
+    add(new THREE.PlaneGeometry(14, 1.6), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .35, depthWrite: false }), -11, .05, 0, g).rotation.x = -Math.PI / 2;   // 引き波
+  }
+  g.position.set(x, 0, z); g.rotation.y = dir > 0 ? 0 : Math.PI; scene.add(g); ships.push({ g, type, dir, speed });
+}
+addShip('container', -70, -230, 1, 1.6);
+addShip('tanker', 120, -250, -1, 1.1);
+addShip('fishing', 25, -105, -1, 4.2);
+addShip('fishing', -190, -140, 1, 3.4);
+function updateShips(dt) {
+  for (const s of ships) {
+    s.g.visible = inv.point !== 1;                                          // 河口は水門の先なので船は見えない
+    let x = s.g.position.x + s.dir * s.speed * dt;
+    if (x * s.dir > SEA) x = -SEA * s.dir;
+    s.g.position.x = x; s.g.position.y = s.type === 'fishing' ? Math.sin(x * .9 + s.speed) * .08 : 0;
+  }
+}
+
 // 空・水面・光の色。時間帯が変わる時は、ゆっくり移り変わる
 const DUSK_FADE = 45;                                                       // 秒(ゲーム内の約2時間)
 const sun = { tint: V(1, 1, 1), light: 1 }, fade = { from: V(1, 1, 1), light: 1, t: 0, sec: 0 };
@@ -339,7 +379,7 @@ function setTime(i) {                                                      // �
   sun.tint.copy(before.tint); sun.light = before.light; applySky(2);          // 選んで変えた時は、短い時間で移る
 }
 function updateClock(dt) {
-  updateSmoke(dt); updateSky(dt);
+  updateSmoke(dt); updateSky(dt); updateShips(dt);
   if (!playing) return;
   advance(dt / HOUR_SEC);
   if (stale.length && (swapT -= dt) <= 0) {
