@@ -757,6 +757,7 @@ function updateThief(dt) {
     T.g.position.x += (T.from.x < camera.position.x ? -2 : 2) * dt; T.g.position.y += 2.4 * dt; T.g.position.z -= 4.5 * dt;
     T.g.rotation.set(-.35, Math.PI, 0, 'YXZ');
     if (T.mode === 'carry') {
+      T.f.m.scale.setScalar(1 + (T.f.m.scale.x - 1) * Math.exp(-dt * 9));     // 吊るして見せていた時の大きさから、実寸へ戻す
       T.f.m.position.copy(T.g.position);
       if (T.name === 'トビ') { T.f.m.position.y -= T.f.len * .08; T.f.m.rotation.set(0, Math.PI, Math.sin(T.t * 20) * .15, 'YXZ'); }   // 足でつかむ
       else { T.f.m.position.y -= .12; T.f.m.position.z -= .25; T.f.m.rotation.set(0, Math.PI / 2, Math.sin(T.t * 20) * .3, 'YXZ'); }
@@ -987,6 +988,7 @@ function shapeRod() {
   const axis = Y.clone().cross(dir).normalize(); if (!axis.lengthSq()) axis.set(1, 0, 0);
   const ds = (ROD_Y1 - ROD_Y0) / BEND_N, C = [V(0, ROD_Y0, 0)], angle = t => a * Math.pow(t, 1.5);
   for (let i = 0; i < BEND_N; i++) { const q = angle((i + .5) / BEND_N); C.push(C[i].clone().addScaledVector(Y, Math.cos(q) * ds).addScaledVector(dir, Math.sin(q) * ds)); }
+  U.curve = C;
   const Q = new THREE.Quaternion(), p = V(0, 0, 0), c = V(0, 0, 0);
   const at = (x, y, z) => {                                                 // 真っすぐな竿の点を、曲がった竿の点へ
     const t = clamp((y - ROD_Y0) / (ROD_Y1 - ROD_Y0), 0, 1), k = t * BEND_N, i = Math.min(BEND_N - 1, Math.floor(k));
@@ -1129,6 +1131,13 @@ function endTrophy() {
   if (!trophy) return;
   freeFish(trophy.f.m); trophy = null;
 }
+// 目から竿のいちばん遠い所までの奥行き(吊るした魚は、これより向こうに置く)
+function rodDepth() {
+  rod.updateWorldMatrix(true, false);
+  const eye = camera.matrixWorldInverse.copy(camera.matrixWorld).invert(); let far = 0;
+  for (const c of rod.userData.curve) far = Math.max(far, -c.clone().applyMatrix4(rod.matrixWorld).applyMatrix4(eye).z);
+  return far;
+}
 function updateTrophy(dt) {
   catchHook.visible = catchLine.visible = !!trophy && !walking;
   if (trophy) trophy.f.m.visible = !walking;                               // 散策中は竿ごとしまう
@@ -1138,20 +1147,30 @@ function updateTrophy(dt) {
   // 吊るす位置(画面に対して)と、ぶるぶる震える分
   const m = thrash(R);
   const shake = (Math.sin(R.t * 47) * .006 + Math.sin(R.t * 31) * .004) * m.power, swayX = (Math.sin(R.t * 3.1) * .02 + m.b * .018 * m.power) * d;
-  const hang = V(.03 * d + swayX + shake, (R.part === '胴' ? .04 - .12 * m.w : .2 - .19 * m.w) * d + (Math.sin(R.t * 39) * .005 + m.a * .006) * m.power, -d).applyMatrix4(camera.matrixWorld);
-  const at = V(...h.at).multiplyScalar(f.len), Z = V(...h.nose), Y = V(...h.back), X = Y.clone().cross(Z);
+  // 竿の左側の、竿より向こうに吊るす。見た目の大きさが変わらないように、遠くした分だけ(zoom)大きくする
+  const wide = Math.tan(camera.fov * Math.PI / 360) * camera.aspect, half = f.len * (R.part === '胴' ? .5 : .12) / d;
+  const left = clamp(wide - half - .02, .03, .13), depth = rodDepth();
+  R.depth = R.depth ? R.depth + (depth - R.depth) * Math.min(1, dt * 6) : depth;   // しなりで竿先が揺れても、魚の奥行きは揺らさない
+  let zoom = Math.max(1, (R.depth + .06) / (d - f.len * .25));
+  const hang = V(-left * d + swayX + shake, (R.part === '胴' ? .04 - .12 * m.w : .2 - .19 * m.w) * d + (Math.sin(R.t * 39) * .005 + m.a * .006) * m.power, -d).applyMatrix4(camera.matrixWorld);
+  // 真下を向くと、その先は岸壁。中へ入らない所まで近づける
+  const ray = hang.clone().sub(camera.position), body = f.len * (R.part === '胴' ? .4 : .7);
+  if (camera.position.z + ray.z * zoom > -.12 - body * zoom) zoom = clamp((camera.position.y - DECK - .2) / (body - ray.y), .5, zoom);
+  R.zoom = zoom = R.zoom ? R.zoom + (zoom - R.zoom) * Math.min(1, dt * 12) : zoom;
+  hang.copy(camera.position).addScaledVector(ray, zoom);
+  const at = V(...h.at).multiplyScalar(f.len * zoom), Z = V(...h.nose), Y = V(...h.back), X = Y.clone().cross(Z);
   const pose = camera.quaternion.clone().multiply(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z)));
   const rock = new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1).applyQuaternion(camera.quaternion), (m.a * .07 + m.b * .08) * m.power);
   const twist = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0).applyQuaternion(camera.quaternion), m.b * .22 * m.power);   // 身をひねる
   pose.premultiply(twist).premultiply(rock);                                                  // 針を支点にして揺れる
-  f.m.quaternion.copy(R.turn).slerp(pose, k);
+  f.m.quaternion.copy(R.turn).slerp(pose, k); f.m.scale.setScalar(1 + (zoom - 1) * k);
   const to = hang.sub(at.clone().applyQuaternion(pose));
   f.m.position.lerpVectors(R.from, to, k); f.m.position.y += Math.sin(k * Math.PI) * .8;
   f.ph += dt * (34 - 16 * m.w); wiggle(f, Math.min(.2, .09 + .04 * m.power));                    // 曲げすぎると尾が折れて見える
   // 針は刺さった所に付いたまま。糸はその目から竿先へ
-  const spot = at.applyQuaternion(f.m.quaternion).add(f.m.position), up = V(0, 1, 0).applyQuaternion(camera.quaternion);
-  catchHook.scale.setScalar(size); catchHook.quaternion.copy(camera.quaternion).premultiply(rock);
-  catchHook.position.copy(spot).addScaledVector(up.clone().applyQuaternion(rock), size * .8);
+  const spot = at.multiplyScalar(f.m.scale.x / zoom).applyQuaternion(f.m.quaternion).add(f.m.position), up = V(0, 1, 0).applyQuaternion(camera.quaternion);
+  catchHook.scale.setScalar(size * f.m.scale.x); catchHook.quaternion.copy(camera.quaternion).premultiply(rock);
+  catchHook.position.copy(spot).addScaledVector(up.clone().applyQuaternion(rock), size * f.m.scale.x * .8);
   R.eye.copy(catchHook.position);
   const a = rod.userData.tip.getWorldPosition(V(0, 0, 0)), side = V(1, 0, 0).applyQuaternion(camera.quaternion), P = catchLine.geometry.attributes.position;
   for (let i = 0; i < 16; i++) {

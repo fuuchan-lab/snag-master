@@ -353,7 +353,7 @@ function rowBoat(parent, x, z) {                                             // 
     Foliage.scatter(beach, 'shell', Array.from({ length: 70 }, () => { const z = rnd(-.2, 2.1); const x = rnd(-9, 9); return { x, y: groundAt(x, z) + .004, z, s: rnd(.7, 1.3) }; }));
     Foliage.scatter(beach, 'star', Array.from({ length: 5 }, () => { const z = rnd(-.4, 1.8); const x = (Math.random() < .5 ? -1 : 1) * rnd(2.5, 10); return { x, y: groundAt(x, z) + .004, z, s: rnd(.8, 1.2) }; }));
     const onGround = (x, z) => { const g = new THREE.Group(); g.position.y = coastH(x, z) - DECK - .03; beach.add(g); return g; };   // 道具は少し砂に沈める
-    parasol(onGround(-4.6, 1.2), -4.6, 1.2);
+    parasol(onGround(-6.4, 6), -6.4, 6);                                     // 釣り座(z = .9 を左右に動く)をふさがない、浜の奥に立てる
     cooler(1.9, 1.3, onGround(1.9, 1.3)); bucket(-1.6, 1.3, 0x2f6fb5, onGround(-1.6, 1.3));
   }
   // 沖の消波ブロック: 積み上がったテトラ、大きな灯台と島（陸は見えない）
