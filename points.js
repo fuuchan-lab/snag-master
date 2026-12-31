@@ -104,6 +104,7 @@ function upstreamRange(parent) {
   const at = (x, z) => {                                                      // その地点の高さと、どの山並みか
     let y = 0, L = LAYERS[0], rel = 0;
     for (const l of LAYERS) {
+      if (z < l.z - 28 - l.front || z > l.z + 28 + l.back) continue;          // 届かない山並みは計算しない
       const zc = l.z + (fbm(x * .011 + l.seed, l.seed) - .5) * 55, d = z - zc, t = 1 - Math.abs(d) / (d < 0 ? l.front : l.back);
       if (t <= 0) continue;
       const peak = l.h * (.45 + 1.1 * Math.pow(fbm(x * .0105 + l.seed * 3, 1.7), 1.6)) * (.16 + .84 * ease((Math.abs(x) - 12) / l.valley));
@@ -351,7 +352,7 @@ function rowBoat(parent, x, z) {                                             // 
     add(box(70, 4, 90), earth, 0, DECK - 2.05, 265, river);                      // ずっと上流は山すその陸
     for (const s of [-1, 1]) add(box(230, 4, 371), earth, s * 144, DECK - 2.05, 124.5, river);   // 土手の外側の陸
     for (const s of [-1, 1]) add(box(30, .03, 130), meadow, s * 44.5, DECK - .02, 69, river);
-    upstreamRange(river);                                                       // 上流の山
+    harbor.buildUpstream = () => upstreamRange(river);                                                       // 上流の山
     const many = (n, f) => Array.from({ length: n }, () => f(Math.random() < .5 ? -1 : 1));
     const offRoad = (z, m) => z < -m || z > 5 + m;                              // 道路(z 0〜5)にかからない所
     Foliage.scatter(river, 'rock', many(90, s => ({ x: s * rnd(20.2, 21.8), y: rnd(-.1, .25), z: rnd(6, 130), s: rnd(.25, .8) })));
@@ -661,6 +662,7 @@ const LOOK = [
 // 足元と生き物を場所に合わせる（散策もその場所を歩く）。砂浜は岸壁がなく、猫もいない
 function updateLand() {
   const look = LOOK[inv.point];
+  if (harbor.ready) harbor.ready(inv.point);                                // 初めて行く場所の仕上げ(optimize.js)
   area = AREAS[inv.point];
   scenery.forEach((g, i) => { g.visible = i === inv.point; });
   harbor.quay.visible = !look.beach; harbor.decor.visible = inv.point === 0; harbor.slab.visible = inv.point !== 1;
@@ -675,7 +677,6 @@ function updateLand() {
   for (const P of pets) P.a.g.position.set(P.x, groundY(P.z), P.z);
   if (walking && blocked(spot.x, spot.z)) { spot.x = 0; spot.z = 1.6; }
 }
-const freeFish = m => { scene.remove(m); m.children[0].geometry.dispose(); m.children[1].geometry.dispose(); };
 function populate() {
   computeCond(); Object.assign(COUNT, cond.count);
   const spread = (sp, total, spots) => spots.forEach(([x, z0], i) => {

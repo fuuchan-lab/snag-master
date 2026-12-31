@@ -41,6 +41,8 @@
   body:not(.touch) #stop::after{content:"R";margin-left:8px;font-size:10px;opacity:.85;border:1px solid currentColor;border-radius:3px;padding:0 3px;vertical-align:middle}
   .row{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:3px;font-size:13px}
   #move{position:fixed;right:12px;bottom:66px;font-size:16px;padding:10px 16px}
+  #home{position:fixed;right:12px;bottom:120px;background:#46545c}
+  body.walking #home{bottom:190px}
   #points{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(5,14,22,.6);z-index:2}
   #points>div{background:rgba(8,18,26,.95);border-radius:14px;padding:14px 18px;width:min(420px,90vw);max-height:92vh;overflow:auto;text-align:center}
   #points h2{margin:0 0 8px;font-size:20px}
@@ -77,6 +79,8 @@
   body.touch #stop,body.touch #move{font-size:13px;padding:10px}
   body.touch #stop{right:6px;bottom:12px}
   body.touch #move{right:6px;bottom:62px}
+  body.touch #home{right:6px;bottom:112px;font-size:12px;padding:8px 10px}
+  body.touch.walking #home{bottom:62px}
   body.touch #retrieve{right:6px;bottom:112px;font-size:15px;padding:12px 20px}
   body.touch #goleft,body.touch #goright{bottom:12px;width:56px;height:52px;font-size:20px}
   body.touch #goleft{left:6px}
@@ -100,6 +104,7 @@
 <div id="hud" class="panel"></div>
 <button id="stop">中止（エリア散策）</button>
 <button id="move">ポイント・時間</button>
+<button id="home">最初の画面へ</button>
 <div id="points"></div>
 <div id="pad"><button data-k="TurnLeft" data-key="Q">↺</button><button data-k="ArrowUp" data-key="W">▲</button><button data-k="TurnRight" data-key="E">↻</button><button data-k="ArrowLeft" data-key="A">◀</button><button data-k="ArrowDown" data-key="S">▼</button><button data-k="ArrowRight" data-key="D">▶</button></div>
 <div id="side" class="panel"></div>
@@ -133,7 +138,7 @@ addEventListener('error', e => {
   box.textContent += '\n' + t;
 }, true);
 </script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="lib/three.r128.min.js"></script>
 <script src="animals.js"></script>
 <script src="i18n.js"></script>
 <script src="stars.js"></script>
@@ -142,9 +147,14 @@ addEventListener('error', e => {
 <script src="walk.js"></script>
 <script src="foliage.js"></script>
 <script src="points.js"></script>
+<script src="optimize.js"></script>
 <script src="events.js"></script>
 <script src="shadows.js"></script>
 <div data-appver style="position:fixed;left:0;right:0;bottom:env(safe-area-inset-bottom,0px);z-index:40;color:#fff;text-shadow:0 0 3px #000"></div>
-<script src="appver.js" data-version="2026.12.31.20" data-mode="game" defer></script>
+<script src="appver.js" data-version="2026.12.31.21" data-mode="game" defer></script>
+<script>
+// 2回目からは端末に置いたファイルで始める(sw.js)。最初の読み込みのじゃまをしないように、始まってから登録する
+if (navigator.serviceWorker) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { /* 使えない環境では、ふつうに読み込む */ }));
+</script>
 </body>
 </html>

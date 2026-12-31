@@ -81,7 +81,7 @@
     [/(\d+)時〜/, 'from $1:00'],
     ['（今ここ）', ' (here)'],
     [/釣れやすさ (★*☆*)　多いサイズ：/, 'Bite $1  Common size: '],
-    ['閉じる', 'Close'],
+    ['閉じる', 'Close'], ['最初の画面へ', 'Title screen'],
     ['金貨', 'Gold'],
     [/リール竿（(\d+)m）/, 'Reel rod ($1m)'],
     [/釣った数 (\d+)　最大ボラ/, 'Caught $1  Best mullet'],

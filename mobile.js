@@ -13,7 +13,7 @@
 
   const add = (id, text) => { const b = document.body.appendChild(document.createElement('button')); b.id = id; b.textContent = text; return b; };
   const toggle = add('helpbtn', '？'); toggle.onclick = () => document.body.classList.toggle('showhelp');
-  const back = add('retrieve', '回収'); back.onclick = () => retrieve();
+  const home = $('home'), back = add('retrieve', '回収'); back.onclick = () => retrieve();
   const hold = (id, text, code) => {
     const b = add(id, text);
     b.addEventListener('pointerdown', e => { e.preventDefault(); keys[code] = true; });
@@ -28,11 +28,12 @@
   const fit = () => { camera.fov = innerWidth < innerHeight ? 80 : wide; camera.updateProjectionMatrix(); };
   addEventListener('resize', fit); fit();
 
+  const show1 = (b, on) => { if (b.shown !== on) { b.shown = on; b.style.display = on ? 'block' : 'none'; } };   // 変わった時だけ書き換える
   (function show() {
     const fishing = playing && !walking;
-    back.style.display = fishing && rig && rig.mode === 'wait' ? 'block' : 'none';
-    for (const b of sides) b.style.display = fishing && !rig ? 'block' : 'none';
-    toggle.style.display = playing ? 'block' : 'none';
+    show1(back, !!(fishing && rig && rig.mode === 'wait'));
+    for (const b of sides) show1(b, fishing && !rig);
+    show1(toggle, playing); show1(home, !rig);                               // 仕掛けを投げている間は、同じ場所に「回収」が出る
     requestAnimationFrame(show);
   })();
 })();

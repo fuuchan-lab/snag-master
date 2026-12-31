@@ -18,8 +18,8 @@ const PET_R = .42;                                                          // �
 // 置いてある物を形から拾う: 足もとから胸の高さにかかる物は、通り抜けられない。建物などの大きな物は solid に書いてある
 for (const a of AREAS) a.things = [];
 function findThings(a, roots) {
-  const list = [], box3 = new THREE.Box3(), one = new THREE.Box3(), m = new THREE.Matrix4();
-  const take = (b, o) => {
+  const list = [], one = new THREE.Box3(), m = new THREE.Matrix4();
+  const take = b => {
     const w = b.max.x - b.min.x, d = b.max.z - b.min.z, x = (b.min.x + b.max.x) / 2, z = (b.min.z + b.max.z) / 2, y = groundY(z);
     if (b.max.x < a.x0 || b.min.x > a.x1 || b.max.z < a.z0 || b.min.z > a.z1) return;
     if (b.max.y < y + .16 || b.min.y > y + .8) return;                        // 低いものはまたげる。高いものは下をくぐれる
@@ -28,10 +28,11 @@ function findThings(a, roots) {
   };
   const visit = o => {
     if (!o.visible || o.userData.soft) return;
-    if (o.isMesh) {
+    if (o.userData.parts) o.userData.parts.forEach(b => take(one.copy(b).applyMatrix4(o.matrixWorld)));   // まとめた物(optimize.js)は、元の形ごとに
+    else if (o.isMesh) {
       if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
-      if (o.isInstancedMesh) for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m); take(one.copy(o.geometry.boundingBox).applyMatrix4(m.premultiply(o.matrixWorld)), o); }
-      else take(box3.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld), o);
+      if (o.isInstancedMesh) for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m); take(one.copy(o.geometry.boundingBox).applyMatrix4(m.premultiply(o.matrixWorld))); }
+      else take(one.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld));
     }
     o.children.forEach(visit);
   };
@@ -513,7 +514,7 @@ function feed(index) {
 let shownNear = null;
 function setWalking(on) {
   if (!playing || walking === on) return;
-  walking = on; charge = null; drawPower(); clearRig(); updateLand();
+  walking = on; document.body.classList.toggle('walking', on); charge = null; drawPower(); clearRig(); updateLand();
   if (thief && thief.mode === 'hand') { thief.mode = 'leave'; thief.t = 0; }
   if (on) { spot.x = px; spot.z = 1.6; yaw = Math.PI; pitch = -.3;
     for (let k = 1; blocked(spot.x, spot.z) && k < 60; k++) spot.x = px + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * .25; }   // 物の上に立たない

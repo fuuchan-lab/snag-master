@@ -502,14 +502,14 @@ const finMat = (() => {
 })();
 const eyeW = phong(0xd8cf9a, 90), eyeB = phong(0x07070a, 160), eyeGeo = new THREE.SphereGeometry(1, 10, 8);
 
-function fishModel(sp, L) {                                                // 頭が +z
+function fishModel(sp, L, far) {                                                // 頭が +z
   const S = SPECIES[sp], g = new THREE.Group(), zOf = t => L * (.5 - t * .8);
   const geo = (pos, idx, uv) => {
     const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     if (uv) q.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     q.setIndex(idx); q.computeVertexNormals(); q.userData.base = Float32Array.from(pos); return q;
   };
-  { const pos = [], uv = [], idx = [], N = 30, R = 18;
+  { const pos = [], uv = [], idx = [], N = far ? 20 : 30, R = far ? 12 : 18;   // far: 水中を泳ぐ群れ用の、頂点の少ない形
     for (let i = 0; i <= N; i++) {
       const t = i / N, hi = at(S.top, t) * L, lo = at(S.bot, t) * L, w = at(F_WID, t) * S.wid * L;
       for (let j = 0; j <= R; j++) {
@@ -522,7 +522,7 @@ function fishModel(sp, L) {                                                // �
   { const pos = [], uv = [], idx = [];
     const along = (pts, u) => { const x = u * (pts.length - 1), i = Math.min(pts.length - 2, Math.floor(x)), k = x - i; return pts[i].map((v, n) => v + (pts[i + 1][n] - v) * k); };
     const sheet = (base, edgeLine) => {                                     // 付け根の線から外ふちの線まで膜を張る
-      const o = pos.length / 3, U = 12, R = 4;
+      const o = pos.length / 3, U = far ? 6 : 12, R = far ? 2 : 4;
       for (let j = 0; j <= R; j++) for (let i = 0; i <= U; i++) {
         const a = along(base, i / U), b = along(edgeLine, i / U), v = j / R;
         pos.push(...a.map((x, n) => (x + (b[n] - x) * v) * L)); uv.push(i / U, v);
@@ -565,7 +565,58 @@ function fishModel(sp, L) {                                                // �
   g.traverse(o => { o.frustumCulled = false; });
   return g;
 }
+// ---- 群れの描画: 同じ種類の魚はまとめて1回で描き、尾の振りは GPU で計算する ----
+// 掛かった魚・釣った魚だけは、曲げたりかじられたりするので1匹ずつの形(fishModel)に替える
+const shoal = (() => {
+  const MAX = 700, kinds = {}, m = new THREE.Matrix4(), size = new THREE.Vector3();
+  const wavy = mat => {
+    const c = mat.clone();
+    c.onBeforeCompile = s => { s.vertexShader = 'attribute vec2 wag;\n' + s.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n float q = max(0.0, 0.35 - position.z); transformed.x += sin(wag.x - q * 4.0) * q * q * wag.y;'); };
+    return c;
+  };
+  const shade = wavy(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
+  const make = sp => {
+    const model = fishModel(sp, 1, true), [body, fins, ...eyes] = model.children, wag = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 2), 2).setUsage(THREE.DynamicDrawUsage);
+    const pos = [], nor = [], col = [], idx = [], ball = new THREE.SphereGeometry(1, 6, 5), P = ball.attributes.position;   // 目は4つの球を1つの形に
+    for (const e of eyes) { const o = pos.length / 3, c = e.material.color;
+      for (let i = 0; i < P.count; i++) { pos.push(P.getX(i) * e.scale.x + e.position.x, P.getY(i) * e.scale.y + e.position.y, P.getZ(i) * e.scale.z + e.position.z); nor.push(P.getX(i), P.getY(i), P.getZ(i)); col.push(c.r, c.g, c.b); }
+      idx.push(...Array.from(ball.index.array, k => k + o)); }
+    const eyeAll = new THREE.BufferGeometry(); eyeAll.setIndex(idx);
+    for (const [name, list] of [['position', pos], ['normal', nor], ['color', col]]) eyeAll.setAttribute(name, new THREE.Float32BufferAttribute(list, 3));
+    const eyeMat = phong(0xffffff, 120); eyeMat.vertexColors = true;
+    const parts = [[body.geometry, wavy(body.material)], [fins.geometry, wavy(fins.material)], [eyeAll, eyeMat]].map(([geo, mat], i) => {
+      const mesh = new THREE.InstancedMesh(geo, mat, MAX); geo.setAttribute('wag', wag);
+      mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = i === 0; mesh.receiveShadow = true; mesh.userData.shadowSet = true; mesh.customDepthMaterial = shade; mesh.matrixAutoUpdate = false;
+      if (i) mesh.instanceMatrix = scene.userData.shoalMatrix; else { mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.userData.shoalMatrix = mesh.instanceMatrix; }   // 位置は3つで共有
+      scene.add(mesh); return mesh;
+    });
+    delete scene.userData.shoalMatrix;
+    return { parts, wag, at: parts[0].instanceMatrix, n: 0 };
+  };
+  return () => {                                                           // 毎コマ、全部の魚の位置と尾の振りを渡す
+    for (const sp in kinds) kinds[sp].n = 0;
+    for (const f of fish) {
+      if (f.solid) continue;
+      const K = kinds[f.sp] || (kinds[f.sp] = make(f.sp)); if (K.n >= MAX) continue;
+      m.compose(f.m.position, f.m.quaternion, size.setScalar(f.len)).toArray(K.at.array, K.n * 16);
+      K.wag.array[K.n * 2] = f.ph % 6.2831853; K.wag.array[K.n * 2 + 1] = f.wag; K.n++;
+    }
+    for (const sp in kinds) { const K = kinds[sp];
+      for (const p of K.parts) { p.count = K.n; p.visible = K.n > 0; }
+      K.at.updateRange.count = K.n * 16; K.wag.updateRange.count = K.n * 2; K.at.needsUpdate = K.wag.needsUpdate = true; }
+  };
+})();
+function solidFish(f) {                                                    // 1匹ずつの形に替える
+  if (f.solid) return;
+  const m = fishModel(f.sp, f.len); m.position.copy(f.m.position); m.quaternion.copy(f.m.quaternion); f.m = m; f.solid = true; scene.add(m);
+}
+function freeFish(m) { scene.remove(m); if (!m.children.length) return; m.children[0].geometry.dispose(); m.children[1].geometry.dispose(); }
+function looseFish(f) {                                                    // 逃げた魚は群れの描画に戻す
+  const m = new THREE.Object3D(); m.position.copy(f.m.position); m.quaternion.copy(f.m.quaternion); freeFish(f.m); f.m = m; f.solid = false;
+}
 function wiggle(f, amp) {                                                  // 尾ほど大きく左右に振る
+  if (!f.solid) { f.wag = amp; return; }
   for (let n = 0; n < 2; n++) {
     const g = f.m.children[n].geometry, P = g.attributes.position, B = g.userData.base;
     for (let k = 0; k < P.count; k++) { const z = B[k * 3 + 2], q = Math.max(0, .35 - z / f.len); P.setX(k, B[k * 3] + Math.sin(f.ph - q * 4) * q * q * f.len * amp); }
@@ -592,12 +643,12 @@ function rollLen(sp) {                                                     // �
 }
 function newFish(school, len) {
   const sp = school.sp; len = len || rollLen(sp);
-  const f = { sp, len, school, m: fishModel(sp, len), x: school.x + rnd(-1.5, 1.5), z: clamp(school.z + rnd(-1.5, 1.5), AREA.z0, AREA.z1), y: school.y,
+  const f = { sp, len, school, m: new THREE.Object3D(), solid: false, wag: .12, x: school.x + rnd(-1.5, 1.5), z: clamp(school.z + rnd(-1.5, 1.5), AREA.z0, AREA.z1), y: school.y,
     h: school.h, v: .5, ph: rnd(0, 6), ox: rnd(-1.4, 1.4), oz: rnd(-1.8, 1.2), dy: rnd(-.25, .2), flee: 0, fx: 0, fz: 0, jump: 0 };
-  scene.add(f.m); fish.push(f); return f;
+  fish.push(f); return f;
 }
 const schoolDepth = sp => sp === 'bora' ? -rnd(.3, Math.random() < .75 ? 1.1 : 2.2) : sp === 'konoshiro' ? -rnd(1, 2.4) : -rnd(1.6, 3.3);
-function dropFish(f) { scene.remove(f.m); f.m.children[0].geometry.dispose(); f.m.children[1].geometry.dispose(); fish.splice(fish.indexOf(f), 1); }
+function dropFish(f) { freeFish(f.m); fish.splice(fish.indexOf(f), 1); }
 const fishName = (sp, len) => sp === 'konoshiro' ? 'コノシロ' : sp === 'seigo' ? 'セイゴ' : len < .3 ? 'イナ' : len < .8 ? 'ボラ' : 'トド';
 const cm = len => (len * 100).toFixed(1);
 
@@ -611,6 +662,7 @@ function updateFish(dt) {
   }
   for (const f of fish.slice()) {
     if (rig && rig.fish === f) continue;
+    if (f.solid) looseFish(f);
     if (f.school.over && f.flee <= 0) { splash(f.x, f.z, 4, 1); dropFish(f); continue; }   // フィーバーが終わると沖へ消える
     f.ph += dt * (5 + f.v * 7);
     if (f.jump > 0) {                                                     // ボラのジャンプ
@@ -688,7 +740,7 @@ function updateThief(dt) {
     }
     if (T.t > 2.8) {
       scene.remove(T.g);
-      if (T.mode === 'carry') { scene.remove(T.f.m); T.f.m.children[0].geometry.dispose(); T.f.m.children[1].geometry.dispose(); }
+      if (T.mode === 'carry') freeFish(T.f.m);
       thief = null;
     }
   }
@@ -987,7 +1039,7 @@ function findSnag() {                                                      // �
   return null;
 }
 function hookUp(hit) {                                                     // fsBite と同じ計算式
-  const f = hit.f, len = f.len;
+  const f = hit.f, len = f.len; solidFish(f);
   rig.mode = 'fight'; rig.fish = f; rig.part = hit.part; rig.t = 0; rig.u = 0; rig.dir = 1; rig.hits = 0;
   rig.need = (len < .55 ? 1 : len < .9 ? 2 : 3) + (hit.part === '尾' ? 1 : 0) + Math.floor(rig.dist / 12);   // 尾に掛かると手ごわく、遠投ほど回数が増える（12mごとに+1）
   rig.zw = clamp(.34 - len * .2, .09, .27); rig.speed = .6 + len * .65; rig.zc = .2 + Math.random() * .6;
@@ -1052,7 +1104,7 @@ const catchHook = (() => {                                                  // 3
 const catchLine = makeLine(16, 0xffffff, .95); catchLine.visible = false;
 function endTrophy() {
   if (!trophy) return;
-  const m = trophy.f.m; scene.remove(m); m.children[0].geometry.dispose(); m.children[1].geometry.dispose(); trophy = null;
+  freeFish(trophy.f.m); trophy = null;
 }
 function updateTrophy(dt) {
   catchHook.visible = catchLine.visible = !!trophy && !walking;
@@ -1164,14 +1216,15 @@ function updateRig(dt, t) {
 
 // ---------------- 層（タナ）の表示 ----------------
 const layerName = d => d < 1 ? '表層' : d < 2.5 ? '中層' : '底層';
+const shown = {};
+const put1 = (key, v, set) => { if (shown[key] !== v) { shown[key] = v; set(v); } };   // 画面の文字や位置は、変わった時だけ書き換える
 function drawLayers() {                                                    // 仕掛けの深さと、まわり2mの魚影
   const pct = y => clamp(-y / -BOTTOM, 0, 1) * 100;
   const on = rig && rig.mode === 'wait';
-  $('hookmark').style.display = on ? 'block' : 'none';
-  if (on) $('hookmark').style.top = pct(rig.y) + '%';
-  $('depth').textContent = on ? `${layerName(-rig.y)} ${(-rig.y).toFixed(1)}m${rig.y <= BOTTOM ? '（着底）' : ''}` : '—';
-  $('marks').innerHTML = !on ? '' : fish.filter(f => Math.hypot(f.x - rig.x, f.z - rig.z) < 2).map(f =>
-    `<i style="top:${pct(f.y)}%;left:${clamp(50 + (f.x - rig.x) * 22, 6, 94)}%"></i>`).join('');
+  put1('hook', on ? pct(rig.y).toFixed(1) + '%' : '', v => { $('hookmark').style.display = v ? 'block' : 'none'; if (v) $('hookmark').style.top = v; });
+  put1('depth', on ? `${layerName(-rig.y)} ${(-rig.y).toFixed(1)}m${rig.y <= BOTTOM ? '（着底）' : ''}` : '—', v => { $('depth').textContent = v; });
+  put1('marks', !on ? '' : fish.filter(f => Math.hypot(f.x - rig.x, f.z - rig.z) < 2).map(f =>
+    `<i style="top:${pct(f.y).toFixed(0)}%;left:${clamp(50 + (f.x - rig.x) * 22, 6, 94).toFixed(0)}%"></i>`).join(''), v => { $('marks').innerHTML = v; });
 }
 
 // 画面が低い時も、タナと下の説明が重ならないようにする(スマホは index.html の body.touch の配置)
@@ -1209,7 +1262,7 @@ function aim(cx, cy, power) {                                              // �
 }
 const power = () => charge ? clamp((T - charge.t) / CHARGE, 0, 1) : 0;
 function drawPower() {
-  $('power').style.display = charge ? 'block' : 'none';
+  put1('power', !!charge, v => { $('power').style.display = v ? 'block' : 'none'; });
   if (!charge) return;
   const p = power(); $('fill').style.width = (p * 100) + '%'; $('dist').textContent = `${Math.round(MIN_CAST + (REACH - MIN_CAST) * p)}m`;
 }
@@ -1281,7 +1334,7 @@ function step(dt) {
   }
   updatePets(dt); walkUI(); updateClock(dt); updateEvents(dt);
   moveRod(dt);
-  updateFish(dt); updateRig(dt, T); if (!rig) bendRod(dt); updateTrophy(dt); updateThief(dt); updateSplash(dt); drawPower(); drawLayers();
+  updateFish(dt); updateRig(dt, T); if (!rig) bendRod(dt); updateTrophy(dt); updateThief(dt); updateSplash(dt); shoal(); drawPower(); drawLayers();
   if (playing) updateFever(dt);
   if (playing && (waveT -= dt) <= 0) { waveT = rnd(2.5, 4.5); Snd.wave(); }
   if (playing && (gullT -= dt) <= 0) {                                     // 鳴いた向き（左右）は飛んでいるカモメに合わせる
@@ -1302,6 +1355,6 @@ function step(dt) {
 function loop(now) {
   const dt = clamp((now - last) / 1000, 0, .05); last = now;               // 最初のコマは時刻が前後することがある
   requestAnimationFrame(loop);                                             // 途中で失敗しても次のコマは続ける
-  step(dt); renderer.render(scene, camera);
+  step(dt); renderer.render(scene, camera); tuneQuality(now);
 }
 holdRod(); renderUI();                                                     // 毎コマの開始は、全部の部品を読み込んだ後（events.js の最後）

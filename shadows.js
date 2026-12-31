@@ -2,11 +2,11 @@
 'use strict';
 {
   const phone = matchMedia('(pointer: coarse)').matches, HALF = 42;          // 影を落とすのは、見ている先の約80m四方
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   sunLight.castShadow = true;
   const sh = sunLight.shadow;
-  sh.mapSize.set(phone ? 1024 : 2048, phone ? 1024 : 2048);
+  const SIZE = phone ? 1024 : 2048; sh.mapSize.set(SIZE, SIZE);
   Object.assign(sh.camera, { left: -HALF, right: HALF, top: HALF, bottom: -HALF, near: 1, far: 220 });
   sh.camera.updateProjectionMatrix();
   sh.bias = -.0004; sh.normalBias = .03;
@@ -26,12 +26,15 @@
     o.castShadow = !m.transparent && !(o.isInstancedMesh && m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile);   // 風にそよぐ草は落とさない
   });
 
-  const dir = V(0, 1, 0), ahead = V(0, 0, 0), mid = V(0, 0, 0);
+  const dir = V(0, 1, 0), ahead = V(0, 0, 0), mid = V(0, 0, 0), was = V(1e9, 0, 0);
   let n = 0;
   scene.onBeforeRender = () => {
-    if (n++ % 30 === 0) mark();
+    if (n++ % 30 === 0 || scene.userData.fresh) { mark(); scene.userData.fresh = false; }
     camera.getWorldDirection(ahead); ahead.y = 0; ahead.normalize();
     mid.set(Math.round(camera.position.x + ahead.x * 24), 0, Math.round(camera.position.z + ahead.z * 24));   // 1m 刻みで動かして、影のちらつきを抑える
+    if (n % quality.shadowEvery === 0 || !was.equals(mid)) renderer.shadowMap.needsUpdate = true;   // 影は毎コマ描き直さなくても滑らかに見える
+    was.copy(mid);
+    if (quality.shadowSize && sh.mapSize.x !== SIZE * quality.shadowSize) { sh.mapSize.setScalar(SIZE * quality.shadowSize); if (sh.map) { sh.map.dispose(); sh.map = null; } renderer.shadowMap.needsUpdate = true; }
     dir.copy(SUN); dir.y = Math.max(dir.y, .3); dir.normalize();             // 日が低すぎる時も、影は伸びすぎない
     sunLight.position.copy(mid).addScaledVector(dir, 100);
     sunLight.target.position.copy(mid);
