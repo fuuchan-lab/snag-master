@@ -152,7 +152,7 @@ addEventListener('error', e => {
 <script src="events.js"></script>
 <script src="shadows.js"></script>
 <div data-appver style="position:fixed;left:0;right:0;bottom:env(safe-area-inset-bottom,0px);z-index:40;color:#fff;text-shadow:0 0 3px #000"></div>
-<script src="appver.js" data-version="2026.12.31.22" data-mode="game" defer></script>
+<script src="appver.js" data-version="2026.12.31.23" data-mode="game" defer></script>
 <script>
 // 2回目からは端末に置いたファイルで始める(sw.js)。最初の読み込みのじゃまをしないように、始まってから登録する
 if (navigator.serviceWorker) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { /* 使えない環境では、ふつうに読み込む */ }));

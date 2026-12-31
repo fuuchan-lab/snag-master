@@ -259,12 +259,12 @@ Animals.cat = (() => {
     line([[0, -.0098], [0, -.0135], [0, -.018]]); for (const s of [-1, 1]) line([[0, -.018], [s * .004, -.0222], [s * .0095, -.0232], [s * .0145, -.0205]]);
     const wp = [], dots = [], bez = (a, b, c) => { let p = a; for (let i = 1; i <= 6; i++) { const u = i / 6, q = V3(0, 0, 0).addScaledVector(a, (1 - u) * (1 - u)).addScaledVector(b, 2 * u * (1 - u)).addScaledVector(c, u * u); wp.push(p, q); p = q; } };   // ひげは少し垂れる
     for (const s of [-1, 1]) {
-      for (let i = 0; i < 6; i++) { const x = s * (.0115 + (i % 3) * .003), y = -.013 - floor(i / 3) * .004 - (i % 3) * .0008, a = V3(x, HC[0] + y, onFace(x, y)), up = (i % 3 - 1) * .012 - floor(i / 3) * .014; bez(a, V3(s * .055, a.y + .008 + up * .6, a.z + .006), V3(s * (.088 + (i * 7 % 4) * .004), a.y - .004 + up, a.z - .018)); dots.push(a); }
-      for (let i = 0; i < 2; i++) { const a = V3(s * (.017 + i * .006), HC[0] + .027, onFace(s * (.017 + i * .006), .027)); bez(a, V3(a.x + s * .006, a.y + .02, a.z + .012), V3(a.x + s * .017, a.y + .036, a.z + .012)); }   // 目の上の毛
+      for (let i = 0; i < 6; i++) { const x = s * (.0115 + (i % 3) * .003), y = -.013 - floor(i / 3) * .004 - (i % 3) * .0008, a = V3(x, HC[0] + y, onFace(x, y)), up = (i % 3 - 1) * .012 - floor(i / 3) * .014; bez(a, V3(s * .042, a.y + .004 + up * .5, a.z - .002), V3(s * (.064 + (i * 7 % 4) * .003), a.y - .009 + up * .8, a.z - .022)); dots.push(a); }
+      for (let i = 0; i < 2; i++) { const a = V3(s * (.017 + i * .006), HC[0] + .027, onFace(s * (.017 + i * .006), .027)); bez(a, V3(a.x + s * .004, a.y + .011, a.z + .005), V3(a.x + s * .011, a.y + .018, a.z + .003)); }   // 目の上の毛
     }
     for (const d of dots) add(g, ball, dark, d.x, d.y, d.z).scale.setScalar(.0005);
-    g.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(wp), new THREE.LineBasicMaterial({ color: C.whisker, transparent: true, opacity: .6 })));
-    return { eyes, ears };
+    const hair = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(wp), new THREE.LineBasicMaterial({ color: C.whisker, transparent: true })); g.add(hair);
+    return { eyes, ears, hair };
   }
   // 肉球: 手のひらの大きい三つ葉と、指4本
   function makePads(foot, L, C, s) {
@@ -330,7 +330,7 @@ Animals.cat = (() => {
     const far = makeGeo(skin(2.1)); let near = null;                        // 離れている時は粗い形で軽く。細かい形は、近づいた時に初めて作る
     const geo = far;
     const mesh = new THREE.SkinnedMesh(geo, furMat); root.add(mesh); root.updateMatrixWorld(true); mesh.bind(new THREE.Skeleton(bones));
-    const { eyes, ears } = makeFace(head, C); head.scale.setScalar(1.1);
+    const { eyes, ears, hair } = makeFace(head, C); head.scale.setScalar(1.1);
 
     let last = null, lastMode = null, lastT = -1e9, off = null, offT = 1;
     function pose(mode, t, phase) {                                         // mode: walk / stand / sit / eat
@@ -340,6 +340,7 @@ Animals.cat = (() => {
       if (off) { offT += dt / .55; if (offT >= 1) off = null; else { const k = 1 - step(0, 1, offT); for (const q of KEYS) o[q] += off[q] * k; } }
       last = o; lastMode = now; lastT = t;
       const gap = hypot(camera.position.x - root.position.x, camera.position.z - root.position.z);
+      hair.material.opacity = min(.42, .3 / max(.4, gap)); hair.visible = gap < 3.5;   // 線は1ドットより細く描けないので、離れるほど薄くして細く見せる
       if (mesh.geometry === far ? gap < 4.5 : gap > 5.2) mesh.geometry = mesh.geometry === far ? near || (near = makeGeo(skin(1.2))) : far;
 
       const breathe = sin(t * 2.4 + phase) * .007;

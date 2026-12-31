@@ -360,7 +360,7 @@ function rowBoat(parent, x, z) {                                             // 
   const leg = cylg(.2, .5, 1.5, 8), up = V(0, 1, 0), dirs = [V(0, 1, 0), V(.943, -.333, 0), V(-.471, -.333, .816), V(-.471, -.333, -.816)];
   const tetSkinb8b5a9 = tetraMat(0xb8b5a9);
   const tetra = (x, y, z, k) => { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.set(rnd(0, 6), rnd(0, 6), 0); g.scale.setScalar(k); offshore.add(g); for (const d of dirs) { const m = add(leg, tetSkinb8b5a9, d.x * .65, d.y * .65, d.z * .65, g); m.quaternion.setFromUnitVectors(up, d); } };
-  for (const side of [-1, 1]) for (let i = 0; i < 90; i++) { const u = Math.random(); tetra(side * (12.5 + u * 8 + rnd(0, 1.5)), -.6 + u * rnd(1.5, 4), rnd(-30, -1), rnd(.9, 1.6)); }
+  for (const side of [-1, 1]) for (let i = 0; i < 90; i++) { const u = Math.random(); tetra(side * (12.5 + u * 8 + rnd(0, 1.5)), -.6 + u * rnd(1.5, 4), rnd(-30, -2.6), rnd(.9, 1.6)); }   // 海の中だけ。岸壁の上には出ない
   { // 大きな灯台の下の堤防: 海底から立つコンクリートの堤体を沖の右手へ延ばし、外海側に胸壁、両側と先端に消波ブロック
     concreteBox(152, 5.6, 5, 84, -1, -44, offshore);                             // 上面は y = 1.8(x: 8〜160)
     concreteBox(142, .7, .8, 89, 2.15, -46.1, offshore);                         // 胸壁
@@ -421,9 +421,16 @@ function rowBoat(parent, x, z) {                                             // 
   // 沖の消波ブロック: コンクリートの上面を囲むテトラ、手すり、灯標
   const leg = cylg(.2, .5, 1.5, 8), up = V(0, 1, 0), dirs = [V(0, 1, 0), V(.943, -.333, 0), V(-.471, -.333, .816), V(-.471, -.333, -.816)];
   const tetSkinc0bdb1 = tetraMat(0xc0bdb1);
-  const tetra = (x, y, z, k) => { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.set(rnd(0, 6), rnd(0, 6), 0); g.scale.setScalar(k); offshore.add(g); for (const d of dirs) { const m = add(leg, tetSkinc0bdb1, d.x * .65, d.y * .65, d.z * .65, g); m.quaternion.setFromUnitVectors(up, d); } };
-  for (const s of [-1, 1]) for (let i = 0; i < 60; i++) tetra(s * rnd(20.8, 28.5), DECK + rnd(.1, 1.3), rnd(1.5, 26), rnd(.8, 1.3));
-  for (let i = 0; i < 110; i++) tetra(rnd(-22, 22), DECK + rnd(.1, 1.6), rnd(15.8, 24), rnd(.8, 1.3));
+  // 陸のテトラは、海へ入れる前の置き場。3本足で床に立て、向きをそろえて並べ、2段目は下の段の足の間に載せる
+  // 間隔と高さは、同じ形どうしが触れるだけでめり込まない値(大きさ 1 の時)
+  const K = 1.15, ALONG = 2.56 * K, ACROSS = 1.9 * K, FOOT = .656 * K, UP = [.82 * 1.9 * K, .572 * K, .5 * 2.56 * K];
+  const yard = (x, z, turn, rows, n) => {                                     // rows: 奥行きの列数、n: 1列の数
+    const lot = new THREE.Group(); lot.position.set(x, DECK, z); lot.rotation.y = turn; offshore.add(lot);
+    const put = (px, py, pz) => { for (const d of dirs) { const m = add(leg, tetSkinc0bdb1, px + d.x * .65 * K, py + d.y * .65 * K, pz + d.z * .65 * K, lot); m.scale.setScalar(K); m.quaternion.setFromUnitVectors(up, d); } };
+    for (let i = 0; i < rows; i++) for (let j = 0; j < n; j++) { const u = (i - (rows - 1) / 2) * ACROSS, v = (j - (n - 1) / 2) * ALONG; put(u, FOOT, v); if (i < rows - 1 && j < n - 1) put(u + UP[0], FOOT + UP[1], v + UP[2]); }
+  };
+  for (const x of [-15.6, 0, 15.6]) yard(x, 19.6, Math.PI / 2, 3, 5);          // 奥
+  for (const s of [-1, 1]) yard(s * 23.6, 7.9, s > 0 ? 0 : Math.PI, 3, 5);     // 左右
   for (let x = -18; x <= 18; x += 3) { if (Math.abs(x) < 4) continue; add(cylg(.04, .04, .9, 8), phong(0xaab2b8, 80), x, DECK + .45, .55, offshore); }
   for (const s of [-1, 1]) add(box(14, .06, .06), phong(0xaab2b8, 80), s * 11, DECK + .9, .55, offshore);
   add(cylg(.7, .9, 4, 16), white, 11.3, DECK + 2, 10.3, offshore); add(cylg(.75, .75, .5, 16), red, 11.3, DECK + 2.6, 10.3, offshore); add(new THREE.ConeGeometry(.75, .8, 16), red, 11.3, DECK + 4.4, 10.3, offshore);
