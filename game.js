@@ -155,7 +155,8 @@ function buildHarbor() {
   harbor.target = null;
   // 遠くの山
   for (let i = 0; i < 26; i++) {
-    const h = rnd(22, 60), m = add(new THREE.ConeGeometry(h * rnd(1.8, 2.6), h, 9, 1), lam(0x587066), -420 + i * 34, h / 2 - 4, -330 - rnd(0, 60), harbor.hills);
+    const x = -420 + i * 34, h = x > -300 && x < 20 ? rnd(12, 17) : rnd(22, 60), m =   // 夕日が沈む方角は山を低くする
+      add(new THREE.ConeGeometry(h * rnd(1.8, 2.6), h, 9, 1), lam(0x587066), x, h / 2 - 4, -330 - rnd(0, 60), harbor.hills);
     m.rotation.y = rnd(0, 6);
   }
 }

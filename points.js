@@ -179,8 +179,10 @@ function updateLand() {
   for (const P of pets) {
     P.a.g.visible = !(look.beach && P.type === 'cat');
     for (let n = 0; blocked(P.x, P.z) && n < 40; n++) { P.x = rnd(-14, 14); P.z = rnd(1.4, 10); P.state = 'idle'; }
-    P.a.g.position.set(P.x, groundY(P.z), P.z);
+    P.kick = null;
   }
+  collidePets(false);
+  for (const P of pets) P.a.g.position.set(P.x, groundY(P.z), P.z);
   if (walking && blocked(spot.x, spot.z)) { spot.x = 0; spot.z = 1.6; }
 }
 const freeFish = m => { scene.remove(m); m.children[0].geometry.dispose(); m.children[1].geometry.dispose(); };
@@ -235,12 +237,82 @@ for (const m of [sky.material, waterMat]) {
   m.fragmentShader = 'uniform vec3 tint;\n' + m.fragmentShader.replace(/\}\s*$/, '  gl_FragColor.rgb *= tint;\n}');
   m.needsUpdate = true;
 }
+// 月が出ている時は、水面の月の道がきらきら光る(時間帯の色を掛けた後に足すので、暗くならない)
+const moonShine = { value: 0 };
+waterMat.uniforms.moonShine = moonShine;
+waterMat.fragmentShader = 'uniform float moonShine;\n' + waterMat.fragmentShader.replace(/\}\s*$/, `  if (moonShine > 0.0) {
+    float m = max(dot(r, sun), 0.0);
+    float tw = smoothstep(0.60, 0.86, noise(wp.xz*5.0 + vec2(time*1.6, -time*1.1))) * smoothstep(0.40, 0.75, noise(wp.xz*8.0 - vec2(time*1.3, time*1.9)));
+    float g = moonShine * (pow(m, 90.0)*0.45 + pow(m, 14.0)*tw*3.0);
+    gl_FragColor.rgb += vec3(0.82, 0.9, 1.0) * g; gl_FragColor.a = max(gl_FragColor.a, min(g, 1.0));
+  }
+}`);
 const lights = scene.children.filter(o => o.isLight).map(l => ({ l, base: l.intensity })), fogBase = scene.fog.color.clone();
-function applySky() {
+// ---------------- 太陽と月 ----------------
+// [時刻, 高さ(度)]。画面は少し下を向いているので、朝夕と月は水平線の近くを通る
+const SUN_PATH = [[0, -30], [4.5, -5], [5, 1], [6, 5], [8, 33], [14.5, 30], [16, 9], [17, 6.5], [18, 4], [19, -1], [19.6, -6], [24, -30]];
+const MOON_PATH = [[0, 9], [4, 7], [5.5, 1], [6.5, -6], [18, -6], [19, 4.5], [21, 7.5], [24, 9]];
+const along = (path, t) => { let i = 0; while (i < path.length - 2 && t > path[i + 1][0]) i++; const [a, x] = path[i], [b, y] = path[i + 1]; return x + (y - x) * clamp((t - a) / (b - a), 0, 1); };
+const dirOf = (elev, azim) => { const e = elev * Math.PI / 180, a = azim * Math.PI / 180; return V(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)); };
+function skyDisc(size, draw) {                                              // 山や海より奥に置く丸い絵
+  const c = document.createElement('canvas'); c.width = c.height = 256; draw(c.getContext('2d'));
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, fog: false }));
+  s.scale.setScalar(size); scene.add(s); return s;
+}
+const glow = (g, inner, stops) => { const r = g.createRadialGradient(128, 128, inner, 128, 128, 128); stops.forEach(([k, c]) => r.addColorStop(k, c)); g.fillStyle = r; g.fillRect(0, 0, 256, 256); };
+const disc = (g, x, y, r, color) => { g.fillStyle = color; g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fill(); };
+const sunDisc = skyDisc(70, g => { glow(g, 40, [[0, 'rgba(255,240,200,.75)'], [.35, 'rgba(255,200,120,.25)'], [1, 'rgba(255,180,100,0)']]); disc(g, 128, 128, 48, '#fffdf2'); });
+const moonDisc = skyDisc(56, g => {
+  glow(g, 50, [[0, 'rgba(200,220,255,.45)'], [1, 'rgba(200,220,255,0)']]); disc(g, 128, 128, 58, '#f4f2e4');
+  for (const [x, y, r] of [[108, 108, 15], [146, 132, 19], [118, 154, 10], [152, 100, 8], [96, 138, 7]]) disc(g, x, y, r, 'rgba(150,152,150,.35)');
+});
+// 星。低い空ほど多く、ひとつずつまたたく
+const stars3d = (() => {
+  const N = 900, pos = [], seed = [];
+  for (let i = 0; i < N; i++) { const d = dirOf(1.5 + 75 * Math.pow(Math.random(), 1.8), Math.random() * 360).multiplyScalar(530); pos.push(d.x, d.y, d.z); seed.push(Math.random()); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('seed', new THREE.Float32BufferAttribute(seed, 1));
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { night: { value: 0 }, time: sky.material.uniforms.time, px: { value: Math.min(2, window.devicePixelRatio || 1) } },
+    vertexShader: 'attribute float seed; uniform float night, time, px; varying float a; void main(){ a = night*(0.45+0.55*seed)*(0.72+0.28*sin(time*(1.2+seed*3.0)+seed*40.0)); gl_PointSize = px*(1.6+2.2*seed*seed*seed); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+    fragmentShader: 'varying float a; void main(){ float d = length(gl_PointCoord - 0.5); gl_FragColor = vec4(0.92, 0.95, 1.0, a*(1.0 - smoothstep(0.25, 0.5, d))); }' });
+  const s = new THREE.Points(g, m); s.frustumCulled = false; scene.add(s); return s;
+})();
+let skyT = null;                                                            // 画面の太陽と月が指している時刻
+function moveSunMoon(dt) {
+  if (skyT === null) skyT = clock.t;
+  let gap = clock.t - skyT; gap -= Math.round(gap / 24) * 24;               // 時間帯を選んで飛んだ時も、すーっと動かす
+  skyT = (skyT + gap * Math.min(1, dt * 1.2) + 24) % 24;
+  const t = skyT, se = along(SUN_PATH, t), me = along(MOON_PATH, t), night = clamp((.85 - sun.light) / .3, 0, 1);
+  const wide = clamp(camera.aspect / 1.6, .3, 1);                           // 縦長の画面では中央に寄せる
+  const sd = dirOf(se, wide * (t > 12 ? -33 + 19 * clamp((t - 15) / 2, 0, 1) : -14 - 19 * clamp((t - 6) / 2, 0, 1)));
+  const md = dirOf(me, wide * (24 - 22 * (((t - 18 + 24) % 24) / 12)));              // 月は夜のあいだに少しずつ横へ動く
+  sunDisc.position.copy(camera.position).addScaledVector(sd, 520); sunDisc.visible = se > -4;
+  moonDisc.position.copy(camera.position).addScaledVector(md, 520); moonDisc.visible = me > -3;
+  const low = clamp(1 - (se - 2) / 22, 0, 1);                               // 低いほど赤い
+  sunDisc.material.color.setRGB(1, 1 - .45 * low, 1 - .72 * low);
+  SUN.copy(se > -3 ? sd : md);                                              // 水面の照り返しと空の明るみは、出ている方に合わせる
+  moonShine.value = se > -3 ? 0 : night * clamp((me + 1) / 5, 0, 1);
+  stars3d.position.copy(camera.position); stars3d.rotation.y = skyT * .012; stars3d.visible = night > 0;
+  stars3d.material.uniforms.night.value = night;
+}
+
+// 空・水面・光の色。時間帯が変わる時は、ゆっくり移り変わる
+const DUSK_FADE = 45;                                                       // 秒(ゲーム内の約2時間)
+const sun = { tint: V(1, 1, 1), light: 1 }, fade = { from: V(1, 1, 1), light: 1, t: 0, sec: 0 };
+function paintSky() {
+  tint.value.copy(sun.tint);
+  for (const { l, base } of lights) l.intensity = base * sun.light;
+  scene.fog.color.copy(fogBase).multiply(new THREE.Color(sun.tint.x, sun.tint.y, sun.tint.z));
+}
+function updateSky(dt) {
   const p = cond.period;
-  tint.value.set(...p.tint);
-  for (const { l, base } of lights) l.intensity = base * p.light;
-  scene.fog.color.copy(fogBase).multiply(new THREE.Color(...p.tint));
+  fade.t = Math.min(fade.sec, fade.t + dt);
+  const k = fade.sec ? fade.t / fade.sec : 1;
+  sun.tint.copy(fade.from).lerp(V(...p.tint), k); sun.light = fade.light + (p.light - fade.light) * k;
+  paintSky(); moveSunMoon(dt);
+}
+function applySky(sec) {                                                    // sec 秒かけて今の時間帯の色へ(省略するとすぐ)
+  fade.from.copy(sun.tint); fade.light = sun.light; fade.t = 0; fade.sec = sec || 0;
+  updateSky(0);
 }
 function clockText() {
   const hour = Math.floor(clock.t);
@@ -248,7 +320,7 @@ function clockText() {
 }
 let stale = [], swapT = 0, shownHour = -1;
 function changeCond(announce) {                                            // 時間帯か日が変わった: 魚を少しずつ入れ替える
-  computeCond(); Object.assign(COUNT, cond.count); applySky();
+  computeCond(); Object.assign(COUNT, cond.count); applySky(DUSK_FADE);
   stale = fish.filter(f => !f.school.fever && !f.school.over);
   if (announce) toast(`${cond.period.name}になった（${cond.period.note}）`, '#ffd8a0');
 }
@@ -262,10 +334,12 @@ function advance(hours) {
 function setTime(i) {                                                      // 選んだ時間帯の始まりへ。魚もすぐ入れ替わる
   const p = PERIODS[i]; if (!p || p === cond.period) return;
   clock.t = p.from; shownHour = p.from; inv.clock = { day: clock.day, t: clock.t };
+  const before = { tint: sun.tint.clone(), light: sun.light };
   setPoint(inv.point, true); toast(`${p.name}にした（${p.note}）`, '#ffd8a0');
+  sun.tint.copy(before.tint); sun.light = before.light; applySky(2);          // 選んで変えた時は、短い時間で移る
 }
 function updateClock(dt) {
-  updateSmoke(dt);
+  updateSmoke(dt); updateSky(dt);
   if (!playing) return;
   advance(dt / HOUR_SEC);
   if (stale.length && (swapT -= dt) <= 0) {

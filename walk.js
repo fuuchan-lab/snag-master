@@ -84,12 +84,48 @@ function wants(P, dt) {                                                    // �
   if ((P.rollT -= dt) <= 0) { P.rollT = 8; P.want = Math.random() < 1 / (1 + P.fed * 2); }
   return P.want;
 }
+// 陸の生き物どうしは重ならない。体を前後に並べた円で当たりを調べ、ぶつかったら両方とも跳ね返る
+const BODY = { cat: { at: [-.2, .08, .34], r: .19 }, gull: { at: [-.12, .14], r: .17 }, cormorant: { at: [-.12, .18], r: .19 } };
+const KICK_TIME = .45;
+function overlap(A, B) {                                                    // 一番深くめり込んでいる所(深さと、A から B への向き)
+  let best = null;
+  const a = BODY[A.type], b = BODY[B.type];
+  for (const i of a.at) for (const j of b.at) {
+    const dx = B.x + Math.sin(B.h) * j - A.x - Math.sin(A.h) * i, dz = B.z + Math.cos(B.h) * j - A.z - Math.cos(A.h) * i, d = Math.hypot(dx, dz), deep = a.r + b.r - d;
+    if (deep > 0 && (!best || deep > best.deep)) best = { deep, x: d > 1e-4 ? dx / d : Math.cos(A.h), z: d > 1e-4 ? dz / d : -Math.sin(A.h) };
+  }
+  return best;
+}
+function shift(P, dx, dz) { if (blocked(P.x + dx, P.z + dz)) return false; P.x += dx; P.z += dz; return true; }
+function bounce(P, nx, nz) {                                                // nx, nz の方へ跳ねる
+  P.kick = { t: 0, x: nx, z: nz }; P.bumpWait = 1.1;
+  if (P.food) { P.state = 'walk'; P.food.arrived = false; }                  // 食べている途中なら、あとで魚の所へ戻る
+  else { P.state = 'walk'; P.t = 2.5; P.tx = clamp(P.x + nx * 1.6, area.x0 + .5, area.x1 - .5); P.tz = clamp(P.z + nz * 1.6, area.z0 + .5, area.z1 - .5); }
+}
+function collidePets(bumping) {
+  const list = pets.filter(P => P.a.g.visible);
+  for (let pass = 0; pass < 4; pass++) for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+    const A = list[i], B = list[j], o = overlap(A, B); if (!o) continue;
+    const d = o.deep / 2 + .002, a = shift(A, -o.x * d, -o.z * d), b = shift(B, o.x * d, o.z * d);
+    if (!a) shift(B, o.x * d, o.z * d);                                     // 壁ぎわの子は動けないので、相手がよける
+    if (!b) shift(A, -o.x * d, -o.z * d);
+    if (bumping && o.deep > .01 && !(A.bumpWait > 0) && !(B.bumpWait > 0)) {
+      bounce(A, -o.x, -o.z); bounce(B, o.x, o.z);
+      const cat = A.type === 'cat' ? A : B.type === 'cat' ? B : null;
+      if (cat && Math.hypot(camera.position.x - cat.x, camera.position.z - cat.z) < 10) Snd.meow(.07, 1);
+    }
+  }
+}
 function updatePets(dt) {
   const holding = walking && inv.bag.length;
   for (const P of pets) {
     const dist = Math.hypot(spot.x - P.x, spot.z - P.z), cat = P.type === 'cat';
-    P.t -= dt; let mode = cat ? 'sit' : 'stand';
-    if (P.food) {                                                            // もらった魚を食べる
+    P.t -= dt; P.bumpWait -= dt; let mode = cat ? 'sit' : 'stand';
+    if (P.kick) {                                                            // ぶつかって跳ね返っている間
+      const K = P.kick; K.t += dt; mode = 'walk';
+      const v = 2.2 * Math.max(0, 1 - K.t / KICK_TIME) * dt; shift(P, K.x * v, K.z * v);
+      if (K.t >= KICK_TIME) P.kick = null;
+    } else if (P.food) {                                                            // もらった魚を食べる
       const F = P.food; F.t += dt;
       const land = Math.min(1, F.t / .5);
       F.m.position.set(F.from.x + (F.x - F.from.x) * land, F.from.y + (groundY(F.z) + F.len * .1 - F.from.y) * land + Math.sin(land * Math.PI) * .4, F.from.z + (F.z - F.from.z) * land);
@@ -118,8 +154,12 @@ function updatePets(dt) {
       }
       if (P.state === 'walk') mode = goTo(P, P.tx, P.tz, cat ? .65 : .4, dt, .15) ? mode : 'walk';
     }
-    P.a.g.position.set(P.x, groundY(P.z), P.z); P.a.g.rotation.y = P.h;
-    P.a.pose(mode, T, mode === 'walk' || cat ? P.phase : P.phase);
+    P.a.pose(mode, T, P.phase);
+  }
+  collidePets(true);
+  for (const P of pets) {
+    const hop = P.kick ? Math.sin(Math.PI * Math.min(1, P.kick.t / KICK_TIME)) * .32 : 0;
+    P.a.g.position.set(P.x, groundY(P.z) + hop, P.z); P.a.g.rotation.y = P.h;
   }
 }
 function nearestPet() {
