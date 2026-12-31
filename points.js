@@ -418,7 +418,7 @@ function rowBoat(parent, x, z) {                                             // 
       oval(32, 100, 15, 19); oval(38, 74, 8, 16); oval(32, 46, 21, 17); [[14, 21, 8], [28, 14, 6], [39, 15, 5], [48, 20, 4.5], [55, 27, 4]].forEach(([x, y, r]) => oval(x, y, r, r * 1.15)); }, 1, 1);
     const m = new THREE.MeshLambertMaterial({ map: c, transparent: true, depthWrite: false });
     for (let i = 0; i < 34; i++) { const f = add(new THREE.PlaneGeometry(.17, .34), m, -2 + (i % 2) * .28 + Math.sin(i * .2) * 1.5, DECK + .012, 2.6 + i * .5, beach); f.position.y = coastH(f.position.x, f.position.z) + .012; f.rotation.set(-Math.PI / 2, 0, -Math.cos(i * .2) * .6); f.scale.x = i % 2 ? -1 : 1; } }
-  // 沖の消波ブロック: コンクリートの上面を囲むテトラ、手すり、灯標
+  // 沖の消波ブロック: コンクリートの上面を囲むテトラ、手すり
   const leg = cylg(.2, .5, 1.5, 8), up = V(0, 1, 0), dirs = [V(0, 1, 0), V(.943, -.333, 0), V(-.471, -.333, .816), V(-.471, -.333, -.816)];
   const tetSkinc0bdb1 = tetraMat(0xc0bdb1);
   // 陸のテトラは、海へ入れる前の置き場。3本足で床に立て、向きをそろえて並べ、2段目は下の段の足の間に載せる
@@ -433,7 +433,6 @@ function rowBoat(parent, x, z) {                                             // 
   for (const s of [-1, 1]) yard(s * 23.6, 7.9, s > 0 ? 0 : Math.PI, 3, 5);     // 左右
   for (let x = -18; x <= 18; x += 3) { if (Math.abs(x) < 4) continue; add(cylg(.04, .04, .9, 8), phong(0xaab2b8, 80), x, DECK + .45, .55, offshore); }
   for (const s of [-1, 1]) add(box(14, .06, .06), phong(0xaab2b8, 80), s * 11, DECK + .9, .55, offshore);
-  add(cylg(.7, .9, 4, 16), white, 11.3, DECK + 2, 10.3, offshore); add(cylg(.75, .75, .5, 16), red, 11.3, DECK + 2.6, 10.3, offshore); add(new THREE.ConeGeometry(.75, .8, 16), red, 11.3, DECK + 4.4, 10.3, offshore);
   for (let x = -18; x <= 18; x += 6) add(box(.08, .01, 13), lam(0x6f6e68), x, DECK + .006, 7.5, offshore);
   for (let i = 0; i < 9; i++) add(cylg(rnd(.2, .7), rnd(.2, .7), .008, 12), phong(0x2c4652, 120), rnd(-16, 16), DECK + .007, rnd(1.5, 12), offshore);
 }
