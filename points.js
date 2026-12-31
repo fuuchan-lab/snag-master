@@ -224,7 +224,8 @@ function rowBoat(parent, x, z) {                                             // 
   for (let x = -20; x <= 20; x += 8) { add(box(6.4, 3.2, .5), red, x, 1.3, -44, river); for (const y of [.6, 1.5, 2.4]) add(box(6.4, .12, .2), steel, x, y, -43.7, river); for (const s of [-2, 2]) add(cylg(.08, .08, 3, 8), steel, x + s, 4.3, -44, river); }
   add(box(50, .35, 2.6), stone, 0, 5.2, -44, river); for (let x = -25; x <= 25; x += 1.6) add(box(.08, 1, .08), steel, x, 5.85, -42.8, river); add(box(50, .08, .08), steel, 0, 6.35, -42.8, river);
   for (const side of [-1, 1]) {
-    const bank = add(cylg(5, 5, 280, 20), lam(0x58733a), side * 25, -2.4, 85, river); bank.rotation.x = Math.PI / 2;
+    for (const [z0, z1] of [[-55, -.6], [5.6, 225]]) { const bank = add(cylg(5, 5, z1 - z0, 20), lam(0x58733a), side * 25, -2.4, (z0 + z1) / 2, river); bank.rotation.x = Math.PI / 2; }   // 道路(z 0〜5)の所は切り通す
+    concreteBox(9, 3, 6.2, side * 26, DECK - 1.81, 2.5, river);               // 橋台(上面は道路のすぐ下)
     const bankY = x => -2.4 + Math.sqrt(Math.max(0, 25 - (Math.abs(x) - 25) ** 2)) - .15;
     const spot = (x, z, h) => ({ x, y: bankY(x), z, h });
     Foliage.scatter(river, 'rock', Array.from({ length: 40 }, () => ({ x: side * rnd(20.3, 21.6), y: rnd(-.1, .25), z: rnd(-50, -1), s: rnd(.25, .75) })));
@@ -328,6 +329,8 @@ function rowBoat(parent, x, z) {                                             // 
     const put = (w, h, d, m, x, y, z) => add(box(w, h, d), m, x, y, z, river);
     put(64, .3, 5, deck, 0, DECK - .15, 2.5);
     for (let x = -28; x <= 28; x += 7) put(.07, .012, 5, joint, x, DECK + .006, 2.5);
+    const road = lam(0xffffff, { map: canvasTex(256, 256, speckle('#8f8d85'), 71, 2) });   // 橋の両側は、陸の上をまっすぐ伸びる道路
+    for (const s of [-1, 1]) { put(227, .3, 5, road, s * 145.5, DECK - .145, 2.5); for (let x = 35; x <= 252; x += 7) put(.07, .012, 5, joint, s * x, DECK + .011, 2.5); }
     for (const z of [.55, 2.5, 4.45]) put(64, .55, .28, girder, 0, DECK - .57, z);
     for (const x of [-15, -5, 5, 15]) { concreteBox(1.3, 4.6, 3.6, x, DECK - 3.15, 2.5, river); put(1.7, .3, 4.4, pier, x, DECK - 1, 2.5); }
     for (const z of [.12, 4.88]) { const h = z < 1 ? .74 : .95;                  // 釣る側の欄干は低くして、水面をふさがない
@@ -342,13 +345,14 @@ function rowBoat(parent, x, z) {                                             // 
     for (const s of [-1, 1]) add(box(30, .03, 130), meadow, s * 44.5, DECK - .02, 69, river);
     upstreamRange(river);                                                       // 上流の山
     const many = (n, f) => Array.from({ length: n }, () => f(Math.random() < .5 ? -1 : 1));
+    const offRoad = (z, m) => z < -m || z > 5 + m;                              // 道路(z 0〜5)にかからない所
     Foliage.scatter(river, 'rock', many(90, s => ({ x: s * rnd(20.2, 21.8), y: rnd(-.1, .25), z: rnd(6, 130), s: rnd(.25, .8) })));
-    Foliage.plant(river, 'oak', many(80, s => ({ x: s * rnd(31, 52), y: DECK - .02, z: rnd(-2, 190), h: rnd(3.6, 6.5) })));
+    Foliage.plant(river, 'oak', many(80, s => ({ x: s * rnd(31, 52), y: DECK - .02, z: rnd(-2, 190), h: rnd(3.6, 6.5) })).filter(p => offRoad(p.z, 2.5)));
     for (const [gx, gz] of [[-33, 20], [34, 42], [-35, 66], [33, 92], [-34, 120]]) Foliage.plant(river, 'bamboo', Array.from({ length: 34 }, () => ({ x: gx + rnd(-3, 3), y: DECK - .02, z: gz + rnd(-6, 6), h: rnd(5, 8) })));
     for (const s of [-1, 1]) for (let i = 0; i < 520; i++) { const r = add(cylg(.006, .018, rnd(.7, 1.9), 4), lam(Math.random() < .5 ? 0x9a9248 : 0x6f8a3a), s * rnd(17, 21), rnd(.2, .6), rnd(6, 80), river); r.rotation.z = rnd(-.22, .22); }
-    const grass = many(1800, s => ({ x: s * rnd(31, 52), y: DECK, z: rnd(-4, 90), s: rnd(.3, .7) })).filter(p => Math.abs(p.x - 35) > 3 || Math.abs(p.z - 14) > 2.6);
+    const grass = many(1800, s => ({ x: s * rnd(31, 52), y: DECK, z: rnd(-4, 90), s: rnd(.3, .7) })).filter(p => offRoad(p.z, .3) && (Math.abs(p.x - 35) > 3 || Math.abs(p.z - 14) > 2.6));
     Foliage.grass(river, grass);
-    for (let i = 0; i < 60; i++) add(new THREE.SphereGeometry(.035, 6, 4), lam(Math.random() < .5 ? 0xf2d94a : 0xf4f4f0), (i % 2 ? 1 : -1) * rnd(31, 42), DECK + .09, rnd(0, 40), river);
+    for (let i = 0; i < 60; i++) add(new THREE.SphereGeometry(.035, 6, 4), lam(Math.random() < .5 ? 0xf2d94a : 0xf4f4f0), (i % 2 ? 1 : -1) * rnd(31, 42), DECK + .09, rnd(5.5, 40), river);
   }
   add(box(5, 2.4, 4), aged('#80684e', { planks: 9, rust: .5, rx: 2 }), 35, DECK + 1.2, 14, river); const roof = add(new THREE.ConeGeometry(4.1, 1.5, 4), aged('#5c6062', { ribs: 24, rust: 2.2, rx: 2 }), 35, DECK + 3.15, 14, river); roof.rotation.y = Math.PI / 4; add(box(1.1, 1.7, .08), aged('#4d3a2a', { planks: 5, rust: .6 }), 35, DECK + .85, 11.97, river);
   add(box(2.2, .1, .6), wood, -33, DECK + .5, 8, river); add(box(2.2, .5, .08), wood, -33, DECK + .85, 8.34, river); for (const s of [-1, 1]) add(box(.12, .5, .5), dark, -33 + s * .95, DECK + .25, 8, river);
