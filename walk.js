@@ -122,7 +122,7 @@ function dropFood(F) {
   if (F.bones) F.bones.forEach(g => g.children.forEach(c => c.geometry.dispose()));
 }
 const ramp = (t, a, b) => { const k = clamp((t - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
-const muzzle = len => .395 + Math.min(.035, len * .06);   // 食べる猫の、体の中心から口先まで(小さい魚は低いので少し近づく)
+const muzzle = len => .41 + Math.min(.035, len * .06);   // 食べる猫の、体の中心から口先まで(小さい魚は低いので少し近づく)
 // かじり残った身の、いちばん頭側の位置
 function fishFront(F) {
   const bites = F.fish.U.uBite.value.slice(0, F.fish.U.uN.value);
@@ -338,11 +338,11 @@ const pets = [];
 function addPet(type, kind, x, z) {
   const a = type === 'cat' ? Animals.cat(kind) : type === 'gull' ? Animals.gull() : Animals.cormorant();
   const P = { type, a, x, z, h: rnd(0, 6.3), y: DECK, alt: 0, fly: null, state: 'idle', t: rnd(0, 3), tx: x, tz: z, phase: rnd(0, 6), food: null, voice: rnd(2, 8), fed: 0, want: true, rollT: 0,
-    name: type === 'cat' ? `${a.name}の猫` : a.name };
+    name: type === 'cat' ? (kind === 'kuro' ? '黒猫' : `${a.name}の猫`) : a.name };
   if (type !== 'cat') a.pose('stand', 0, P.phase);
   a.g.position.set(x, DECK, z); a.g.scale.setScalar(type === 'cat' ? 1.15 : 1.1); scene.add(a.g); pets.push(P);
 }
-[['kiji', -3, 5], ['cha', 5, 4], ['hachi', -10, 8], ['mike', 11, 16]].forEach(c => addPet('cat', c[0], c[1], c[2]));
+[['kiji', -3, 5], ['cha', 5, 4], ['hachi', -10, 8], ['mike', 11, 16], ['ame', 3, 7], ['kuro', -4, 3]].forEach(c => addPet('cat', c[0], c[1], c[2]));
 [[2, 2.2], [-6, 1.6], [9, 2.6], [-15, 4], [17, 9]].forEach(c => addPet('gull', null, c[0], c[1]));
 [[-3.5, 1.3], [12, 1.4]].forEach(c => addPet('cormorant', null, c[0], c[1]));
 

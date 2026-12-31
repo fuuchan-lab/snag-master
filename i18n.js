@@ -110,7 +110,7 @@
     ['いつも通り', 'as usual'], ['小型が大量で掛かりやすい', 'lots of small fish, easy to snag'], ['大きいボラが多い', 'many big mullet'], ['コノシロの群れが濃い', 'dense shad schools'], ['セイゴが多く、ボラは掛けにくい', 'many sea bass, mullet hard to snag'],
     // 魚と生き物
     ['コノシロ', 'gizzard shad'], ['セイゴ', 'sea bass'], ['トド', 'giant mullet'], ['ボラ', 'mullet'], ['イナ', 'young mullet'],
-    ['キジトラの猫', 'the tabby cat'], ['茶トラの猫', 'the ginger cat'], ['ハチワレの猫', 'the tuxedo cat'], ['三毛の猫', 'the calico cat'],
+    ['キジトラの猫', 'the tabby cat'], ['茶トラの猫', 'the ginger cat'], ['ハチワレの猫', 'the tuxedo cat'], ['三毛の猫', 'the calico cat'], ['アメショーの猫', 'the American shorthair'], ['黒猫', 'the black cat'],
     ['カモメ', 'the gull'], [/ウ(?![ァ-ヿ])/, 'the cormorant'],
     ['頭', 'head'], ['胴', 'body'], ['尾', 'tail'],
     ['／', ' / '], ['（', ' ('], ['）', ')'], ['：', ': '], ['　', '  '], ['！', '!'], ['。', '. '], ['、', ', ']
