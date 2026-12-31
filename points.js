@@ -399,15 +399,86 @@ const puffTex = [0, 1, 2, 3].map(() => { const t = canvasTex(128, 128, c => {   
   for (let i = 0; i < 60; i++) { const a = rnd(0, 6.3), R = Math.pow(Math.random(), .7) * 38, x = 64 + Math.cos(a) * R, y = 64 + Math.sin(a) * R, r = rnd(9, 24), v = Math.round(clamp(236 - (y - 64) * .7 + rnd(-10, 10), 180, 255)), g = c.createRadialGradient(x, y, 0, x, y, r);
     g.addColorStop(0, `rgba(${v},${v},${v + 3},.46)`); g.addColorStop(1, `rgba(${v},${v},${v + 3},0)`); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }
 }); return t; });
+// 温排水: 水面の吐き口からわき出る水(落ちはしない)、口もとのしぶき、沖へ広がる流れ
+const outfalls = { time: { value: 0 }, light: { value: 1 }, sprays: [] };
+const flowMat = (speed, sx, sy, alpha) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  uniforms: { time: outfalls.time, light: outfalls.light, flow: { value: new THREE.Vector4(speed, sx, sy, alpha) } },
+  vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+  fragmentShader: `uniform float time, light; uniform vec4 flow; varying vec2 u;
+    float h(vec2 p){ vec3 q = fract(vec3(p.xyx)*0.1031); q += dot(q, q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+    float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
+    void main(){
+      vec2 p = vec2(u.x*flow.y, u.y*flow.z - time*flow.x);
+      float k = n(p)*0.6 + n(p*vec2(2.3,2.0) - vec2(0.0, time*flow.x*0.7))*0.4;
+      float edge = smoothstep(0.0, 0.16, u.x) * smoothstep(0.0, 0.16, 1.0 - u.x);
+      float a = flow.w * edge * smoothstep(0.3, 0.72, k) * (1.0 - smoothstep(0.55, 1.0, u.y)*0.92);
+      gl_FragColor = vec4(mix(vec3(0.62,0.8,0.84), vec3(1.0), smoothstep(0.45,0.75,k)) * light, a);
+    }` });
+function outfall(x, parent) {
+  const sheet = (W, fn, mat, order) => {                                     // fn(u, v) → [x, y, z]
+    const g = new THREE.PlaneGeometry(1, 1, 10, 18), P = g.attributes.position, U = g.attributes.uv;
+    for (let i = 0; i < P.count; i++) { const u = U.getX(i), v = 1 - U.getY(i); U.setY(i, v); P.setXYZ(i, ...fn(u, v)); }
+    const m = new THREE.Mesh(g, mat); m.renderOrder = order; parent.add(m); return m;
+  };
+  const gush = (lift, wide) => (u, v) => [x + (u - .5) * (wide + v * 1.3),                 // 口の中から水面を盛り上げて押し出す
+    .045 + lift * Math.sin(Math.PI * u) * Math.exp(-2.6 * v), -46.5 + 2.6 * v];
+  sheet(3, gush(.62, 3.1), flowMat(1.9, 9, 4, 1.0), 4);
+  sheet(3, gush(.85, 2.4), flowMat(2.8, 16, 6, .85), 5);
+  sheet(3, (u, v) => [x + (u - .5) * (3.6 + v * 5), .03, -44.4 + 11 * v], flowMat(1.8, 8, 7, 1.0), 3);   // 沖へ広がる流れ
+  const N = 320, pos = new Float32Array(N * 3), vel = [];
+  for (let i = 0; i < N; i++) vel.push({ t: rnd(0, .6) });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const dot = canvasTex(32, 32, c => { const r = c.createRadialGradient(16, 16, 0, 16, 16, 16); r.addColorStop(0, '#fff'); r.addColorStop(.55, 'rgba(235,248,255,.8)'); r.addColorStop(1, 'rgba(235,248,255,0)'); c.fillStyle = r; c.fillRect(0, 0, 32, 32); }, 1, 1);
+  const pts = new THREE.Points(g, new THREE.PointsMaterial({ map: dot, size: .14, transparent: true, depthWrite: false, opacity: .9 }));
+  pts.frustumCulled = false; pts.renderOrder = 6; parent.add(pts);
+  const mist = [];                                                           // 口もとの白い泡立ち
+  for (let i = 0; i < 6; i++) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex[i % 4], transparent: true, depthWrite: false })); m.position.set(x - 1.4 + i * .56, .2, -46.1 + rnd(-.1, .3)); m.renderOrder = 6; parent.add(m); mist.push(m); }
+  outfalls.sprays.push({ x, pts, vel, mist });
+}
+function updateOutfalls(dt) {
+  outfalls.time.value += dt; outfalls.light.value = .5 + .5 * clamp((sun.light - .55) / .45, 0, 1);
+  const T = outfalls.time.value, L = outfalls.light.value;
+  for (const s of outfalls.sprays) {
+    const P = s.pts.geometry.attributes.position;
+    s.vel.forEach((p, i) => {
+      p.t -= dt;
+      if (p.t <= 0) { p.t = rnd(.25, .65); p.x = s.x + rnd(-1.5, 1.5); p.y = rnd(.1, .45); p.z = -46.4 + rnd(0, 1.2); p.vx = rnd(-.4, .4); p.vy = rnd(.5, 2.2); p.vz = rnd(1, 3.4); }
+      if (p.x === undefined) { P.setXYZ(i, s.x, -5, -46); return; }
+      p.vy -= 7 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      P.setXYZ(i, p.x, Math.max(-.2, p.y), p.z);
+    });
+    P.needsUpdate = true; s.pts.material.color.setScalar(L);
+    s.mist.forEach((m, i) => { const w = Math.sin(T * 7 + i * 2.1); m.scale.set(1.35 + w * .25, .7 + w * .18, 1); m.material.opacity = .55 + w * .15; m.material.color.setScalar(L); });
+  }
+}
+// 面の向きと高さで明暗を焼き込む。左手前の上から光が当たった見え方(丸い物は左が明るく右が暗い)
+function bakeShade(group) {
+  const L = V(-.72, .5, .48).normalize(), n = V(0, 0, 0), nm = new THREE.Matrix3();
+  group.children.forEach(o => {
+    if (!o.isMesh || !(o.material.isMeshLambertMaterial || o.material.isMeshPhongMaterial)) return;
+    if (o.isInstancedMesh) o.geometry = o.geometry.clone();
+    o.updateMatrix(); nm.getNormalMatrix(o.matrix);
+    const N = o.geometry.attributes.normal, P = o.geometry.attributes.position, col = [];
+    o.geometry.computeBoundingBox(); const bb = o.geometry.boundingBox, H = Math.max(1e-3, bb.max.y - bb.min.y);
+    for (let i = 0; i < N.count; i++) {
+      n.fromBufferAttribute(N, i).applyMatrix3(nm).normalize();
+      const d = n.dot(L), up = (P.getY(i) - bb.min.y) / H;
+      const k = (d > 0 ? .84 + .66 * d : .84 + .4 * d) * (o.isInstancedMesh ? 1 : .9 + .17 * up);
+      col.push(k, k, k * (d > .3 ? .97 : 1.04));                              // 日なたは暖かく、陰は青み
+    }
+    o.geometry.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    o.material.vertexColors = true; o.material.needsUpdate = true;
+  });
+}
 // ---------------- 火力発電所 ----------------
 // 海沿いの発電所: ボイラー建屋と長いタービン建屋、鉄骨に支えられた煙突、燃料タンク、配管の架台、荷揚げの桟橋、送電鉄塔
 function thermalPlant(plant) {
   const Y = 1.7, white = aged('#dfe1dc', { rust: .25, ribs: 24, rx: 4 }), blue = aged('#4f86b0', { rust: .25, ribs: 16, rx: 2 }), grey = aged('#a9b0b2', { rust: .5, ribs: 12, rx: 3 }),
-    red = aged('#b4483a', { rust: .5 }), tank = aged('#e6e5de', { rust: .35, rx: 4 }), glass = phong(0x2c4356, 130), dark = lam(0x2e3438), steel = phong(0x9aa3a8, 60), pipe = phong(0xc8ccc8, 70), ochre = phong(0xc9a227, 40);
+    red = aged('#b4483a', { rust: .5 }), cream = aged('#d8cdb0', { rust: .2, ribs: 20, rx: 6 }), concrete = aged('#8f8e86', { rust: .15, rx: 8 }), tank = aged('#e6e5de', { rust: .35, rx: 4 }), glass = phong(0x2c4356, 130), dark = lam(0x2e3438), steel = phong(0x9aa3a8, 60), pipe = phong(0xc8ccc8, 70), ochre = phong(0xc9a227, 40);
   const put = (w, h, d, m, x, y, z) => add(box(w, h, d), m, x, y, z, plant);
   const steelRed = phong(0xb8463a, 40), steelWhite = phong(0xeceee9, 40);
   // 夜に照らす材料: [材料, 光の色, 絵をそのまま光らせるか]
-  for (const [m, col] of [[white, 0x4c5250], [blue, 0x3a4850], [grey, 0x3c4240], [red, 0x6a3a34], [tank, 0x42483f], [steelRed, 0x8a2a20], [steelWhite, 0x9a9c98], [steel, 0x30363a], [pipe, 0x3c4440], [ochre, 0x4a3c14]]) plantNight.mats.push({ m, col: new THREE.Color(col) });
+  for (const [m, col] of [[white, 0x4c5250], [blue, 0x3a4850], [grey, 0x3c4240], [red, 0x6a3a34], [tank, 0x42483f], [steelRed, 0x8a2a20], [steelWhite, 0x9a9c98], [steel, 0x30363a], [pipe, 0x3c4440], [ochre, 0x4a3c14], [cream, 0x4a4636], [concrete, 0x2a2c2a]]) plantNight.mats.push({ m, col: new THREE.Color(col) });
   plantNight.mats.push({ m: glass, col: new THREE.Color(0xd8e2c8) });       // 窓の明かり
   // 鉄骨はまとめて描く: [始点, 終点, 太さ]
   const struts = (list, mat) => { const mesh = new THREE.InstancedMesh(box(1, 1, 1), mat, list.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = V(0, 1, 0);
@@ -425,7 +496,7 @@ function thermalPlant(plant) {
     const frame = []; for (const fx of [x - 9, x + 9]) { for (let k = 0; k <= 5; k++) { frame.push([V(fx, Y + k * 3, -58), V(fx, Y + k * 3, -64), .14]); if (k < 5) frame.push([V(fx, Y + k * 3, -58), V(fx, Y + k * 3 + 3, -64), .1]); frame.push([V(fx, Y + k * 3, -58), V(x + Math.sign(fx - x) * 7.5, Y + k * 3, -58), .12]); } for (const fz of [-58, -64]) frame.push([V(fx, Y, fz), V(fx, Y + 15, fz), .24]); } struts(frame, steel);
     for (let i = 0; i < 4; i++) add(cylg(.5, .5, 1.3, 12), steel, x - 4 + i * 2.6, Y + 18, -61, plant);
   }
-  put(52, 6, 6, white, -7, Y + 3, -53); put(52.4, .5, 6.4, grey, -7, Y + 6.2, -53); put(52.1, .8, 6.1, blue, -7, Y + 4.7, -53);       // タービン建屋
+  put(52, 6, 6, cream, -7, Y + 3, -53); put(52.4, .5, 6.4, grey, -7, Y + 6.2, -53); put(52.1, .8, 6.1, blue, -7, Y + 4.7, -53);       // タービン建屋
   for (let x = -31; x <= 17; x += 2.4) { put(1.5, .9, .08, glass, x, Y + 2.9, -49.98); put(.3, 6, .12, grey, x + 1.2, Y + 3, -49.97); }
   for (let x = -29; x <= 17; x += 6.5) add(cylg(.55, .65, .8, 12), grey, x, Y + 6.8, -53, plant);
   for (const [x, h, from] of [[-35, 33, -20], [21, 37, 6]]) {                  // 煙突: 二本の筒を紅白の鉄塔が支える
@@ -438,6 +509,7 @@ function thermalPlant(plant) {
       smoke.push({ m, x, y: Y + h, k: (i + rnd(-.4, .4)) / 46, ph: rnd(0, 6.3), spin: rnd(-.25, .25), size: rnd(.7, 1.35), side: rnd(-1, 1) }); }
   }
   for (const [x, z, r, h] of [[34, -60, 4.6, 6.5], [45, -59, 4.6, 6.5], [56, -62, 3.6, 5], [-49, -60, 4.2, 6], [-58, -55, 2.4, 4]]) {   // 燃料タンク: 丸屋根、帯、らせん階段、屋上の手すり
+    add(cylg(r + .03, r + .03, .7, 36), blue, x, Y + h * .8, z, plant); add(cylg(r + .15, r + .2, .7, 36), concrete, x, Y + .35, z, plant);
     add(cylg(r, r, h, 36), tank, x, Y + h / 2, z, plant); add(new THREE.SphereGeometry(r, 36, 8, 0, Math.PI * 2, 0, Math.PI / 2), tank, x, Y + h, z, plant).scale.y = .32;
     for (const k of [.33, .66, 1]) add(new THREE.TorusGeometry(r + .03, .06, 5, 40), steel, x, Y + h * k, z, plant).rotation.x = Math.PI / 2;
     const stair = []; for (let i = 0; i < 18; i++) { const a = .5 + i / 18 * 2.2, b = .5 + (i + 1) / 18 * 2.2, P = (t, k) => V(x + Math.cos(t) * (r + .3), Y + h * k / 18, z + Math.sin(t) * (r + .3)); stair.push([P(a, i), P(b, i + 1), .22], [P(a, i).add(V(0, .8, 0)), P(b, i + 1).add(V(0, .8, 0)), .07], [P(a, i), P(a, i).add(V(0, .8, 0)), .06]); } struts(stair, dark);
@@ -450,6 +522,32 @@ function thermalPlant(plant) {
   put(26, .5, 3, grey, 40, Y - .2, -44);                                      // 荷揚げ桟橋と荷役アーム
   for (let x = 28; x <= 52; x += 4) for (const z of [-43, -45]) add(cylg(.22, .22, 3.4, 8), dark, x, .1, z, plant);
   for (const x of [34, 38, 42]) { add(cylg(.3, .4, 2.4, 10), ochre, x, Y + 1.2, -44.2, plant); struts([[V(x, Y + 2.4, -44.2), V(x, Y + 4.6, -43.2), .24], [V(x, Y + 4.6, -43.2), V(x, Y + 2.8, -40.6), .18]], ochre); }
+  // 凹凸: 軒、柱、ひさし、張り出した棟、ダクト。影は面に直接描いて、逆光でも立体に見えるようにする
+  const shade = a => new THREE.MeshBasicMaterial({ color: 0x0c141c, transparent: true, opacity: a, depthWrite: false });
+  const soft = shade(.22), deepShade = shade(.38);
+  const cast = (w, h, x, y, z, m) => add(new THREE.PlaneGeometry(w, h), m || soft, x, y, z, plant);
+  for (const x of [-20, 6]) {
+    put(15.7, .5, 9.7, concrete, x, Y + 15.1, -61); cast(15, .9, x, Y + 14.4, -56.38, deepShade);       // 屋上の軒
+    cast(15, .5, x, Y + 12.0, -56.44);
+    for (const dx of [-7.2, .9, 7.2]) { put(.55, 12.2, .55, white, x + dx, Y + 6.1, -56.3); cast(.55, 12.2, x + dx + .55, Y + 5.8, -56.46); }   // 柱
+    for (const y of [3.6, 6.3, 9]) { put(14.9, .16, .75, concrete, x, Y + y, -56.2); cast(14.9, .42, x + .3, Y + y - .32, -56.4); }              // 各階のひさしと歩廊
+    for (const y of [3.6, 6.3, 9]) for (let dx = -7; dx <= 7; dx += 1.4) put(.05, .7, .05, steel, x + dx, Y + y + .42, -55.85);
+    for (const y of [3.6, 6.3, 9]) put(14.9, .06, .06, steel, x, Y + y + .78, -55.85);
+    cast(1.4, 12, x + .2 - 2.5 + 3.4, Y + 6, -56.33);
+    add(cylg(.85, .85, 11, 20), grey, x - 4.6, Y + 6.5, -55.4, plant); cast(1.1, 10, x - 3.4, Y + 6, -56.32);   // 丸いダクト
+    add(new THREE.SphereGeometry(.85, 20, 10), grey, x - 4.6, Y + 12, -55.4, plant);
+    for (const y of [2, 5, 8, 11]) add(new THREE.TorusGeometry(.9, .09, 6, 24), steel, x - 4.6, Y + y, -55.4, plant).rotation.x = Math.PI / 2;
+  }
+  put(52.8, .35, 6.9, concrete, -7, Y + 6.1, -53); cast(52, .55, -7, Y + 5.55, -49.9, deepShade);           // タービン建屋の軒
+  cast(52, .35, -7, Y + 4.2, -49.9);
+  put(52.3, .9, 6.3, concrete, -7, Y + .45, -53);                                                           // 腰のコンクリート
+  for (let x = -31; x <= 17; x += 2.4) { put(1.7, .14, .34, white, x, Y + 2.37, -49.9); put(1.7, .14, .28, concrete, x, Y + 3.45, -49.92); cast(1.6, .3, x + .1, Y + 2.14, -49.88); cast(1.5, .22, x, Y + 3.24, -49.9, deepShade); cast(.3, 4.4, x + 1.5, Y + 3, -49.9); }
+  for (const [x, w, h] of [[-29, 4.4, 4.2], [-9.5, 6, 4.8], [12, 4.4, 3.8]]) {                              // 手前に張り出した棟
+    put(w, h, 1.7, white, x, Y + h / 2, -49.2); put(w + .35, .3, 2.05, concrete, x, Y + h + .12, -49.2);
+    cast(w, .4, x, Y + h - .2, -48.33, deepShade); cast(1, h, x + w / 2 + .5, Y + h / 2 - .2, -49.86, deepShade);
+    put(w * .3, h * .55, .1, dark, x - w * .18, Y + h * .275, -48.32); for (let k = 0; k < 6; k++) put(w * .28, .07, .14, steel, x + w * .24, Y + h * .35 + k * .24, -48.3);   // 扉と換気口
+  }
+
   // 構内の灯り: 白と緑がかった水銀灯、ところどころ橙
   const lampCol = () => { const r = Math.random(); return r < .62 ? '225,250,240' : r < .82 ? '150,255,190' : '255,196,110'; };
   const lamp = (x, y, z, size, rgb) => plantNight.lamps.push(nightGlow(plant, x, y, z, rgb || lampCol(), size || rnd(.9, 1.9)));
@@ -472,6 +570,7 @@ function thermalPlant(plant) {
     const a = V(pylons[i][0] + e * hw, Y + k - .75, pylons[i][1]), b = V(pylons[j][0] + e * hw, Y + k - .75, pylons[j][1]);
     add(new THREE.TubeGeometry(catenary(a, b, 3), 40, .07, 4), cable, 0, 0, 0, plant);
   }
+  bakeShade(plant);
 }
 // 右手は陸続き: 岸壁から発電所へ渡る道路。白線、ガードレール、街灯
 function plantRoad(plant) {
@@ -515,6 +614,7 @@ function plantRoad(plant) {
   thermalPlant(works);
   plantRoad(plant);
   for (const x of [4, 9, 27]) {                                              // 温排水の吐き口と白い泡
+    outfall(x, plant);
     add(box(3.4, 1.8, .6), dark, x, .8, -46.8, plant); add(box(4, .4, 1.4), concrete, x, 1.9, -46.6, plant);
     for (let i = 0; i < 16; i++) { const g = floaters(x + rnd(-1.6, 1.6), rnd(-46, -38), plant); add(new THREE.SphereGeometry(1, 8, 5), new THREE.MeshBasicMaterial({ color: 0xf4fbff, transparent: true, opacity: .55, depthWrite: false }), 0, .02, 0, g).scale.set(rnd(.3, .9), .02, rnd(.15, .5)); }
   }
@@ -992,7 +1092,7 @@ function setTime(i) {                                                      // �
   sun.tint.copy(before.tint); sun.light = before.light; applySky(2);          // 選んで変えた時は、短い時間で移る
 }
 function updateClock(dt) {
-  updateSmoke(dt); updateSky(dt); updateShips(dt); updateSurf(dt); updateBeacons(dt);
+  updateSmoke(dt); updateOutfalls(dt); updateSky(dt); updateShips(dt); updateSurf(dt); updateBeacons(dt);
   if (!playing) return;
   advance(dt / HOUR_SEC);
   if (stale.length && (swapT -= dt) <= 0) {
