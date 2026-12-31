@@ -278,6 +278,7 @@ function wiggle(f, amp) {                                                  // �
 }
 
 const AREA = { x: 15, z0: -21, z1: -2 };
+const JUMPS = 6;                                                             // 同時に跳ねる数の上限
 const BOTTOM = -3.8;                                                       // 仕掛けが着く海底
 const fish = [], schools = [];
 const COUNT = { bora: 72, konoshiro: 14, seigo: 3 };                        // 外道は少なめ
@@ -323,7 +324,7 @@ function updateFish(dt) {
       if (f.jump <= 0) { splash(f.x, f.z, f.boost ? 34 : 18, f.boost ? 3.6 : 2.2); f.boost = 0; Snd.splash(.5, Math.hypot(f.x - camera.position.x, f.z)); }
       wiggle(f, .2); continue;
     }
-    if (f.sp === 'bora' && f.y > -.7 && Math.random() < dt * (f.school.fever ? .03 : .006)) { f.jump = .9; splash(f.x, f.z, 12, 1.8); continue; }
+    if (f.sp === 'bora' && f.y > -1.2 && Math.random() < dt * (f.school.fever ? .09 : .028) && fish.filter(x => x.jump > 0).length < JUMPS) { f.jump = .9; splash(f.x, f.z, 12, 1.8); continue; }
     f.flee -= dt;
     const L = f.school, c = Math.cos(L.h), s = Math.sin(L.h);
     const gx = L.x + c * f.ox + s * f.oz, gz = L.z - s * f.ox + c * f.oz;

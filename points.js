@@ -2,11 +2,11 @@
 'use strict';
 // size: [30cm未満, 30〜45cm, 50〜65cm, 80cm以上] の割合
 const POINTS = [
-  { name: '漁港の岸壁', ease: 3, many: 'イナ（30cm未満）', note: 'くせのない基本の場所', count: { bora: 110, konoshiro: 14, seigo: 3 }, hit: 1, size: [.7, .265, .03, .005], water: [.045, .17, .17] },
-  { name: '河口の水門', ease: 5, many: '小型のイナ', note: '群れが濃くてよく掛かる。大物はほぼ出ない', count: { bora: 144, konoshiro: 10, seigo: 2 }, hit: 1.45, size: [.92, .077, .003, 0], water: [.2, .2, .08] },
-  { name: '砂浜', ease: 2, many: '35cm以上', note: '沖まで遠投が必要。35cmより小さい魚はいない', count: { bora: 66, konoshiro: 0, seigo: 0 }, hit: 1, size: [0, .6, .35, .05], water: [.06, .24, .23], min: .35, zone: [-35, -23] },
-  { name: '沖の消波ブロック', ease: 2, many: '50cm以上', note: '大型ねらい。魚は少なく掛けにくい。セイゴも多い', count: { bora: 46, konoshiro: 6, seigo: 8 }, hit: .5, size: [.12, .38, .45, .05], water: [.01, .14, .34] },
-  { name: '火力発電所', ease: 5, many: '25cmまでのイナ', note: '温排水で群れが非常に濃い。ふだんは25cmまで。大型の群れは回ってくる', count: { bora: 200, konoshiro: 10, seigo: 0 }, hit: 1.3, size: [1, 0, 0, 0], water: [.08, .2, .19], max: .25, zone: [-15, -2] }
+  { name: '漁港の岸壁', ease: 3, many: 'イナ（30cm未満）', note: 'くせのない基本の場所', count: { bora: 143, konoshiro: 14, seigo: 3 }, hit: 1, size: [.7, .265, .03, .005], water: [.045, .17, .17] },
+  { name: '河口の水門', ease: 5, many: '小型のイナ', note: '群れが濃くてよく掛かる。大物はほぼ出ない', count: { bora: 187, konoshiro: 10, seigo: 2 }, hit: 1.45, size: [.92, .077, .003, 0], water: [.2, .2, .08] },
+  { name: '砂浜', ease: 2, many: '35cm以上', note: '沖まで遠投が必要。35cmより小さい魚はいない', count: { bora: 86, konoshiro: 0, seigo: 0 }, hit: 1, size: [0, .6, .35, .05], water: [.06, .24, .23], min: .35, zone: [-35, -23] },
+  { name: '沖の消波ブロック', ease: 2, many: '50cm以上', note: '大型ねらい。魚は少なく掛けにくい。セイゴも多い', count: { bora: 60, konoshiro: 6, seigo: 8 }, hit: .5, size: [.12, .38, .45, .05], water: [.01, .14, .34] },
+  { name: '火力発電所', ease: 5, many: '25cmまでのイナ', note: '温排水で群れが非常に濃い。ふだんは25cmまで。大型の群れは回ってくる', count: { bora: 260, konoshiro: 10, seigo: 0 }, hit: 1.3, size: [1, 0, 0, 0], water: [.08, .2, .19], max: .25, zone: [-15, -2] }
 ];
 let point = POINTS[0];
 
@@ -192,7 +192,7 @@ function populate() {
     for (let n = Math.floor((total + i) / spots.length); n > 0; n--) newFish(s);
   });
   [AREA.z0, AREA.z1] = point.zone || [-21, -2];
-  spread('bora', COUNT.bora, [[0, -5], [-8, -10], [7, -13], [-11, -4], [11, -6], [2, -17], [-4, -6], [5, -3], [-12, -15], [12, -17]]);
+  spread('bora', COUNT.bora, [[0, -5], [-8, -10], [7, -13], [-11, -4], [11, -6], [2, -17], [-4, -6], [5, -3], [-12, -15], [12, -17], [-3, -11], [9, -8], [-13, -8], [6, -19]]);
   spread('konoshiro', COUNT.konoshiro, [[3, -7], [-6, -13]]);
   spread('seigo', COUNT.seigo, [[-4, -5], [6, -8], [-9, -14]]);
 }
