@@ -552,8 +552,10 @@ function jerkRod() { jerkT = 0; jerkFrom = rodA; swing = 0; }
 const fishKg = len => 12 * len * len * len;                                 // 体長(m)からのおおよその重さ
 const heavy = len => fishKg(len) / (fishKg(len) + 1.5);                     // 重いほど 1 に近づく
 function moveRod(dt) {
-  jerkT += dt; swing = Math.max(0, swing - dt);
-  const fight = rig && rig.mode === 'fight', rest = fight ? .2 + Math.sin(T * 14) * .03 : 0;
+  const fight = rig && rig.mode === 'fight';
+  jerkT += dt / (fight ? 1 + 1.6 * heavy(rig.fish.len) : 1);                // 重い魚ほど、竿はゆっくりしか上がらない
+  swing = Math.max(0, swing - dt);
+  const rest = fight ? .2 + Math.sin(T * 14) * .03 : 0;
   if (jerkT < JERK_RISE) rodA = jerkFrom + (JERK_ANGLE - jerkFrom) * ease(jerkT / JERK_RISE);
   else if (jerkT < JERK_RISE + JERK_HOLD) rodA = JERK_ANGLE;
   else rodA = JERK_ANGLE + (rest - JERK_ANGLE) * ease((jerkT - JERK_RISE - JERK_HOLD) / JERK_BACK);
@@ -568,9 +570,9 @@ function moveRod(dt) {
 function bendRod(dt) {
   let want = 0;
   if (rig && rig.mode === 'fight') {
-    const w = heavy(rig.fish.len), pull = Math.max(0, 1 - jerkT / .7);
-    want = .4 + 1.1 * w + pull * (.15 + .3 * w) + Math.sin(T * 11) * Math.sin(T * 4.3) * (.04 + .12 * w);
-  } else if (rig && rig.mode === 'wait' && jerkT < JERK_MOVE) want = .25 + .65 * Math.sin(Math.PI * jerkT / JERK_MOVE);
+    const w = heavy(rig.fish.len), lift = clamp(rodA / JERK_ANGLE, 0, 1);  // 立てるほど深く曲がる
+    want = .45 + 1.15 * w + lift * (.4 + .5 * w) + Math.sin(T * 11) * Math.sin(T * 4.3) * (.04 + .12 * w);
+  } else if (rig && rig.mode === 'wait' && jerkT < JERK_MOVE) want = .3 + .85 * Math.sin(Math.PI * jerkT / JERK_MOVE);
   for (let left = dt; left > 0; left -= 1 / 120) {
     const h = Math.min(left, 1 / 120);
     bendV += ((want - bend) * 260 - bendV * 20) * h; bend += bendV * h;
@@ -585,7 +587,7 @@ function shapeRod() {
     rod.updateWorldMatrix(true, false);
     const to = rod.worldToLocal(rig.hooks.position.clone()).sub(U.tip0);
     const side = V(to.x, 0, to.z);
-    if (side.lengthSq() > 1e-6) { dir.copy(side).normalize(); a = clamp(bend, -.2, Math.min(1.7, Y.angleTo(to) * .9)); }
+    if (side.lengthSq() > 1e-6) { dir.copy(side).normalize(); a = clamp(bend, -.2, Math.min(2.4, Y.angleTo(to) * .95)); }
   }
   const axis = Y.clone().cross(dir).normalize(); if (!axis.lengthSq()) axis.set(1, 0, 0);
   const ds = (ROD_Y1 - ROD_Y0) / BEND_N, C = [V(0, ROD_Y0, 0)], angle = t => a * Math.pow(t, 1.5);
