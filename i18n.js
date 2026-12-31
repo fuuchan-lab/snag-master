@@ -17,9 +17,11 @@
   window.gameLang = lang;
   if (lang === 'ja') return;
   document.documentElement.lang = 'en';
+  document.title = 'SNAG MASTER';
 
   // 上から順に置き換える。文を先に、単語は後に
   const T = [
+    ['スナッグ・マスター', 'SNAG MASTER'],
     // タイトルと説明
     ['港に集まるボラの群れへ仕掛けを投げ込み、', 'Cast into the schools of mullet in the harbor.'],
     ['針の上を通った瞬間にシャクってひっかけよう。', 'then jerk the line to snag one as it passes over your hook.'],

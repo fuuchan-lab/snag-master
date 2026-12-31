@@ -1,4 +1,4 @@
-// The・Hook — 釣りの仕組みは「レイメイ紡険譚」の fishing.js を引き継ぎ
+// スナッグ・マスター — 釣りの仕組みは「レイメイ紡険譚」の fishing.js を引き継ぎ
 'use strict';
 const WATER = 0, DECK = 1.5, EYE = DECK + 1.6;
 const rnd = (a, b) => a + Math.random() * (b - a);
