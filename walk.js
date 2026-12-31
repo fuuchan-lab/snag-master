@@ -123,7 +123,7 @@ function dropFood(F) {
   if (F.bones) F.bones.forEach(g => g.children.forEach(c => c.geometry.dispose()));
 }
 const ramp = (t, a, b) => { const k = clamp((t - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
-const muzzle = len => .41 + Math.min(.035, len * .06);   // 食べる猫の、体の中心から口先まで(小さい魚は低いので少し近づく)
+const muzzle = len => .39 + Math.min(.035, len * .06);   // 食べる猫の、体の中心から口先まで(小さい魚は低いので少し近づく)
 // かじり残った身の、いちばん頭側の位置
 function fishFront(F) {
   const bites = F.fish.U.uBite.value.slice(0, F.fish.U.uN.value);
@@ -382,7 +382,7 @@ function goTo(P, x, z, speed, dt, stop) {                                   // �
     if (side === undefined || (P.stuck = (P.stuck || 0) + dt) > 4) { P.state = 'idle'; P.t = 0; P.stuck = 0; P.side = 0; return false; }
     mx = P.x + Math.sin(side) * step; mz = P.z + Math.cos(side) * step; P.h = side;
   } else { P.stuck = 0; P.side = 0; }
-  P.x = mx; P.z = mz; P.phase += step * (P.type === 'cat' ? 22 : 30);
+  P.x = mx; P.z = mz; P.phase += step * (P.type === 'cat' ? 20 : 30);
   return false;
 }
 function wants(P, dt) {                                                    // 一度もらった子は、ついて来る頻度が下がる
