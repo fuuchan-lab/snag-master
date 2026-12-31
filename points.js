@@ -276,7 +276,20 @@ function rowBoat(parent, x, z) {                                             // 
     add(box(70, 4, 90), earth, 0, DECK - 2.05, 265, river);                      // ずっと上流は山すその陸
     for (const s of [-1, 1]) add(box(230, 4, 371), earth, s * 144, DECK - 2.05, 124.5, river);   // 土手の外側の陸
     for (const s of [-1, 1]) add(box(30, .03, 130), meadow, s * 44.5, DECK - .02, 69, river);
-    for (const [x, z, r] of [[-95, 330, 75], [30, 370, 95], [150, 320, 65], [-210, 300, 60]]) { const m = add(new THREE.SphereGeometry(r, 24, 12), lam(0x3f5c3c), x, -r * .3, z, river); m.scale.y = .62; }   // 上流の山
+    for (const [x, z, R, H, seed] of [[-150, 400, 210, 74, 1.3], [35, 440, 240, 100, 4.1], [200, 390, 200, 68, 2.2], [-330, 350, 190, 58, 5.4]]) {   // 上流の山: 高い峰と、長く引くなだらかな裾
+      const N = 36, M = 128, pos = [], color = [], idx = [], c = new THREE.Color(), haze = new THREE.Color(0xa3bcc8);
+      for (let i = 0; i <= N; i++) for (let j = 0; j <= M; j++) {
+        const u = i / N, a = j / M * Math.PI * 2, ridge = Math.sin(a * 5 + seed * 3 + u * 4) * .6 + Math.sin(a * 11 + seed + u * 9) * .3 + Math.sin(a * 23 - u * 17) * .1;   // 尾根と沢
+        const rough = Math.sin(a * 17 + u * 29 + seed) * Math.sin(a * 29 - u * 41);                          // 岩と木立のでこぼこ
+        const y = H * Math.pow(1 - u, 2.1) * (1 + (ridge * .2 + rough * .07) * Math.min(1, u * 3));
+        pos.push(Math.cos(a) * u * R, y, Math.sin(a) * u * R);
+        c.set(0x314a32).multiplyScalar(1 + ridge * .55 + rough * .22 + Math.sin(a * 61 + u * 70) * .1).lerp(haze, clamp(.2 + .75 * Math.pow(u, 2.2) + (z - 390) / 500, 0, .95)); color.push   /* 霞みは色に入れる。ふもとほど淡い */(c.r, c.g, c.b);
+      }
+      for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) { const p = i * (M + 1) + j, q = p + M + 1; idx.push(p, p + 1, q, p + 1, q + 1, q); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+      g.setIndex(idx); g.computeVertexNormals();
+      (harbor.upstream || (harbor.upstream = [])).push(add(g, lam(0xffffff, { vertexColors: true, side: THREE.DoubleSide, fog: false }), x, DECK - .5, z, river));
+    }
     const many = (n, f) => Array.from({ length: n }, () => f(Math.random() < .5 ? -1 : 1));
     Foliage.scatter(river, 'rock', many(90, s => ({ x: s * rnd(20.2, 21.8), y: rnd(-.1, .25), z: rnd(6, 130), s: rnd(.25, .8) })));
     Foliage.plant(river, 'oak', many(80, s => ({ x: s * rnd(31, 52), y: DECK - .02, z: rnd(-2, 190), h: rnd(3.6, 6.5) })));
@@ -782,7 +795,7 @@ addShip('fishing', -190, -140, 1, 1.4, 1, 'trawler');               // 網を曳
 let cloudT = 0;
 function updateShips(dt) {
   cloudT += dt;
-  { const o = clamp((sun.light - .55) / .3, 0, 1); harbor.fuji.visible = o > .01; harbor.fuji.material.opacity = o; }   // 富士山は昼と夕方だけ見える
+  { const o = clamp((along(SUN_PATH, skyT ?? clock.t) + 8) / 4, 0, 1); harbor.fuji.visible = o > .01; harbor.fuji.material.opacity = o; }   // 富士山は昼と夕方だけ見える。太陽が出ている間は透けないよう不透明(日没後と日の出前に消える・現れる)
   hullDim.value = 1 - .48 * clamp((.85 - sun.light) / .3, 0, 1);
   for (const c of harbor.clouds) {                                          // 山頂の雲: ゆっくり流れ、出たり消えたり
     const w = cloudT / c.period * 6.2832 + c.phase;
@@ -855,6 +868,7 @@ function paintSky() {
   tint.value.copy(sun.tint);
   for (const { l, base } of lights) l.intensity = base * sun.light;
   for (const m of harbor.hills.children) m.material.color.setRGB(sun.tint.x, sun.tint.y, sun.tint.z);   // 霧を使わない山も時間帯の色に
+  for (const m of harbor.upstream || []) m.material.color.setRGB(sun.tint.x, sun.tint.y, sun.tint.z);
   scene.fog.color.copy(fogBase).multiply(new THREE.Color(sun.tint.x, sun.tint.y, sun.tint.z));
 }
 function updateSky(dt) {
