@@ -193,7 +193,7 @@ function setWalking(on) {
   hand.visible = !on; $('move').style.display = on ? 'none' : ''; showPoints(false); $('layers').style.display = on ? 'none' : ''; $('pad').style.display = on ? 'grid' : 'none';
   $('stop').textContent = on ? '釣りに戻る' : '中止（エリア散策）';
   $('help').innerHTML = on
-    ? 'W A S D / 矢印ボタン：歩く　↺ ↻ / ドラッグ：向きを変える<br>近くの生き物に、魚籠の魚をあげられる（F：新しい1匹）<br>Q / 右上のボタン：釣りに戻る'
+    ? 'W A S D / 矢印ボタン：歩く（Shift：走る）　Q E / ドラッグ：向きを変える<br>近くの生き物に、魚籠の魚をあげられる（F：新しい1匹）<br>R / 右下のボタン：釣りに戻る'
     : fishingHelp;
   shownNear = null; renderUI();
 }
@@ -206,15 +206,15 @@ for (const b of document.querySelectorAll('#pad button')) {
 }
 $('stop').onclick = () => { $('stop').blur(); setWalking(!walking); };
 addEventListener('keydown', e => {
-  if (e.code === 'KeyQ') setWalking(!walking);
+  if (e.code === 'KeyR' && !e.repeat && !e.ctrlKey && !e.metaKey) setWalking(!walking);
   if (e.code === 'KeyF' && walking) feed(inv.bag.length - 1);
 });
 function walkStep(dt) {
   const go = (...c) => c.some(k => keys[k] || pad[k]) ? 1 : 0;
-  yaw += (go('TurnLeft') - go('TurnRight')) * 1.8 * dt;                       // 旋回ボタン: 1秒で約100度
+  yaw += (go('KeyQ', 'TurnLeft') - go('KeyE', 'TurnRight')) * 1.8 * dt;       // 旋回(Q / E): 1秒で約100度。キーはレイメイと同じ配列
   const f = go('KeyW', 'ArrowUp') - go('KeyS', 'ArrowDown'), s = go('KeyD', 'ArrowRight') - go('KeyA', 'ArrowLeft');
   if (f || s) {
-    const k = 3 * dt / Math.hypot(f, s), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+    const k = (go('ShiftLeft', 'ShiftRight') ? 5.5 : 3) * dt / Math.hypot(f, s), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
     const nx = spot.x + (fx * f - fz * s) * k, nz = spot.z + (fz * f + fx * s) * k;
     if (!blocked(nx, spot.z)) spot.x = nx;
     if (!blocked(spot.x, nz)) spot.z = nz;

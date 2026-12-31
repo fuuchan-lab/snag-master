@@ -36,7 +36,9 @@
   @keyframes pulse{to{background:#f0a020}}
   #stop{position:fixed;right:12px;bottom:12px;font-size:16px;padding:10px 16px;background:#8a4b2a}
   #pad{position:fixed;right:12px;bottom:68px;display:none;grid-template-columns:repeat(3,52px);gap:6px}
-  #pad button{height:52px;font-size:20px;touch-action:none;background:rgba(31,111,139,.85)}
+  #pad button{height:52px;font-size:20px;touch-action:none;background:rgba(31,111,139,.85);position:relative}
+  body:not(.touch) #pad button::after{content:attr(data-key);position:absolute;right:4px;bottom:2px;font-size:10px;line-height:1;opacity:.85}   /* 同じ動きのキー */
+  body:not(.touch) #stop::after{content:"R";margin-left:8px;font-size:10px;opacity:.85;border:1px solid currentColor;border-radius:3px;padding:0 3px;vertical-align:middle}
   .row{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:3px;font-size:13px}
   #move{position:fixed;right:12px;bottom:66px;font-size:16px;padding:10px 16px}
   #points{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(5,14,22,.6);z-index:2}
@@ -99,7 +101,7 @@
 <button id="stop">中止（エリア散策）</button>
 <button id="move">ポイント・時間</button>
 <div id="points"></div>
-<div id="pad"><button data-k="TurnLeft">↺</button><button data-k="ArrowUp">▲</button><button data-k="TurnRight">↻</button><button data-k="ArrowLeft">◀</button><button data-k="ArrowDown">▼</button><button data-k="ArrowRight">▶</button></div>
+<div id="pad"><button data-k="TurnLeft" data-key="Q">↺</button><button data-k="ArrowUp" data-key="W">▲</button><button data-k="TurnRight" data-key="E">↻</button><button data-k="ArrowLeft" data-key="A">◀</button><button data-k="ArrowDown" data-key="S">▼</button><button data-k="ArrowRight" data-key="D">▶</button></div>
 <div id="side" class="panel"></div>
 <div id="help" class="panel">
   長押しして離す：仕掛けを投げる（長いほど遠く）<br>
