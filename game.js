@@ -207,6 +207,9 @@ function lighthouse(parent, x, base, z, lamp, r, color) {
   const put = (geo, m, px, py, pz) => add(geo, m, x + px, py, z + pz, parent);
   const rail = (rad, y, n) => { for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; put(cylg(.035, .035, r * .7, 6), metal, Math.cos(a) * rad, y + r * .35, Math.sin(a) * rad); }
     for (const h of [.38, .7]) put(new THREE.TorusGeometry(rad, .035, 6, 40), metal, 0, y + r * h, 0).rotation.x = Math.PI / 2; };
+  // 土台: 海底(y = -4)から立つ丸いコンクリート。階段の先まで載る広さで、裾は広がり、上のふちに段が付く
+  const R = r * 2.55, up_ = base + .06;
+  put(new THREE.LatheGeometry([V2(R * 1.3, -4.1), V2(R * 1.24, -3), V2(R * 1.05, -.9), V2(R * 1.02, up_ - .42), V2(R * 1.06, up_ - .38), V2(R * 1.06, up_ - .05), V2(R * 1.03, up_), V2(0, up_)], 40), aged('#b9b7ae', { rust: .2, rx: 6 }), 0, 0, 0);
   put(cylg(r * 1.75, r * 1.85, r * .45, 8), stone, 0, base + r * .22, 0); put(cylg(r * 1.4, r * 1.45, r * .45, 8), stone, 0, base + r * .67, 0);
   rail(r * 1.68, base + r * .45, 14);
   for (let i = 0; i < 4; i++) put(box(r * .7, r * .22, r * .3), stone, 0, base + r * (.11 + i * .22), r * (2.2 - i * .28));   // 正面の階段
@@ -318,16 +321,14 @@ function buildHarbor() {
   moorShips();
 
   // 防波堤・テトラ・灯台
-  concreteBox(120, 2.4, 3, 0, .4, -62, harbor.wall);
+  concreteBox(120, 5.7, 3, 0, -1.25, -62, harbor.wall);                      // 海底から立つ(上面 y = 1.6)
   const tet = tetraMat(0x9d9b93), leg = cylg(.22, .55, 1.6, 8), up = V(0, 1, 0);
   const dirs = [V(0, 1, 0), V(.943, -.333, 0), V(-.471, -.333, .816), V(-.471, -.333, -.816)];
   for (let i = 0; i < 150; i++) {
     const g = new THREE.Group(); g.position.set(rnd(-58, 58), rnd(-.2, .5), rnd(-59.8, -58.2)); g.rotation.set(rnd(0, 6), rnd(0, 6), 0); harbor.wall.add(g);
     for (const d of dirs) { const m = add(leg, tet, d.x * .7, d.y * .7, d.z * .7, g); m.quaternion.setFromUnitVectors(up, d); }
   }
-  add(cylg(2.7, 3, 3.2, 32), aged('#b9b7ae', { rust: .2, rx: 5 }), -58, 0, -62, harbor.wall);
   lighthouse(harbor.wall, -58, 1.55, -62, 9.65, 1.26, '#bb3d33');           // 赤い灯台は 1.2 倍
-  add(cylg(3.4, 3.7, 3.2, 32), aged('#b9b7ae', { rust: .2, rx: 6 }), 58, 0, -62, harbor.wall);   // 堤防の端の丸い台(上面 y = 1.6)
   lighthouse(harbor.wall, 58, 1.55, -62, 11.68, 1.575, '#e9e8e0');          // 白い灯台は 1.5 倍で、堤防の端に
   // 倉庫
   harbor.target = harbor.decor;
@@ -696,13 +697,25 @@ function scare(x, z, r) { for (const f of fish) if (Math.hypot(f.x - x, f.z - z)
 // ---------------- 鳥の横取り（カモメ・ウ・トビ） ----------------
 const gullRisk = len => clamp(.55 - len * 1.1, .03, .4);                   // 小さいほど狙われる（18cmで35%、45cm以上はまれ）
 const DIVE = 2.2;                                                         // 掛かった瞬間から取り込みまでの猶予
+// 水の中で薄くする。k: 1 はそのまま、0 で見えない。材料は他の動物と共用なので、初めて薄くする時に写しに替える
+function fadeOut(m, k) {
+  const own = m.userData.fades || (m.userData.fades = new Map());
+  m.traverse(o => {
+    if (!o.isMesh) return;
+    if (!o.userData.fades) { const s = o.material; o.userData.fades = true; if (!own.has(s)) { const c = s.clone(); c.onBeforeCompile = s.onBeforeCompile; c.customProgramCacheKey = s.customProgramCacheKey; own.set(s, c); } o.material = own.get(s); }
+    o.renderOrder = k < 1 ? -1 : 0;                                         // 水面より先に描いて、水ごしに見せる
+  });
+  own.forEach(c => { if (c.transparent !== k < 1) { c.transparent = k < 1; c.needsUpdate = true; } c.opacity = k; });
+  m.visible = k > 0;
+}
+const dropFades = m => { if (m.userData.fades) m.userData.fades.forEach(c => c.dispose()); };
 let thief = null;
 const KITE_HAND = .12;                                                    // 釣り上げた魚を、トビがさらう確率（カモメ・ウとは別）
 const thiefCry = vol => thief.name === 'トビ' ? Snd.kite(vol * .9) : Snd.gull(0, vol);
 function startThief(f, mode, delay, type) {                                 // mode: fight=寄せている魚 / hand=釣り上げた直後
   const r = Math.random(), bird = type === 'kite' || r < .25 ? Animals.kite() : r < .55 ? Animals.cormorant() : Animals.gull(), { g, name } = bird, wings = bird.wings || [];
-  scene.add(g); g.scale.setScalar(name === 'トビ' ? 1.45 : 1.3); g.visible = false;
-  thief = { g, wings, name, f, mode, t: -delay, from: V(camera.position.x + (Math.random() < .5 ? -1 : 1) * rnd(3, 5), rnd(3.4, 3.9), rnd(-10, -8)) };
+  scene.add(g); bird.legs && name === 'ウ' && bird.pose('fly', 0, 0); g.scale.setScalar(name === 'トビ' ? 1.45 : 1.3); g.visible = false;
+  thief = { g, bird, wings, name, f, mode, t: -delay, from: V(camera.position.x + (Math.random() < .5 ? -1 : 1) * rnd(3, 5), rnd(3.4, 3.9), rnd(-10, -8)) };
 }
 function shooThief() {
   if (thief.name === 'ウ') { toast('ウには追い払いが効かない！', '#ff9d8a'); return; }
@@ -714,7 +727,9 @@ function eaten() {
   else {                                                                  // 魚籠に入れた分を取り消す
     const c = trophy.catch; inv.bag.splice(inv.bag.indexOf(c.entry), 1); inv.total--; inv.gold = Math.max(0, inv.gold - c.gold); inv.best = c.best; trophy = null; save(); renderUI();
   }
-  T.mode = 'carry'; T.t = 0; if (T.name !== 'トビ') thiefCry(.2); toast(T.name === 'トビ' ? 'トビにとられた！' : `${T.name}に${fishName(f.sp, f.len)}を食われた…`, '#ff9d8a');
+  const dive = T.name === 'ウ' && T.mode === 'fight';                        // 水面の魚を捕ったウは、飛び去らずにそのまま潜る
+  T.mode = dive ? 'dive' : 'carry'; T.t = 0; if (dive) { splash(f.m.position.x, f.m.position.z, 30, 2.4); Snd.splash(.5, 4); }
+  if (T.name !== 'トビ') thiefCry(.2); toast(T.name === 'トビ' ? 'トビにとられた！' : `${T.name}に${fishName(f.sp, f.len)}を食われた…`, '#ff9d8a');
 }
 function updateThief(dt) {
   const T = thief; if (!T) return;
@@ -730,6 +745,14 @@ function updateThief(dt) {
     T.g.position.lerpVectors(T.from, to, k * k); T.g.position.y += Math.sin(k * Math.PI) * .3;
     T.g.rotation.set(k * .5, Math.atan2(to.x - T.from.x, to.z - T.from.z), 0, 'YXZ');
     if (k >= 1) eaten();
+  } else if (T.mode === 'dive') {                                           // くわえたまま前の斜め下へ泳ぎ続け、だんだん薄れて消える
+    const g = T.g, k = Math.min(1, T.t / 1.1), h = g.rotation.y, v = 1.4 - .5 * k, a = Math.max(0, 1 - Math.max(0, T.t - .8) / 2);
+    T.bird.pose('hold', T.t, 0, { up: 0, bulge: 0, at: 0, gape: .18, tip: 0, shake: 0, reach: 1 });
+    g.position.x += Math.sin(h) * v * dt; g.position.z += Math.cos(h) * v * dt; g.position.y -= v * .68 * dt;
+    g.rotation.set(.95 - .2 * k, h, Math.sin(T.t * 3) * .06, 'YXZ'); g.updateMatrixWorld(true);
+    T.f.m.position.copy(T.bird.head.localToWorld(V(0, -.012, .1))); T.f.m.rotation.set(0, h + Math.PI / 2, 0, 'YXZ');
+    fadeOut(g, a); fadeOut(T.f.m, a);
+    if (!a) { scene.remove(g); dropFades(g); dropFades(T.f.m); freeFish(T.f.m); thief = null; }
   } else {
     T.g.position.x += (T.from.x < camera.position.x ? -2 : 2) * dt; T.g.position.y += 2.4 * dt; T.g.position.z -= 4.5 * dt;
     T.g.rotation.set(-.35, Math.PI, 0, 'YXZ');

@@ -5,7 +5,7 @@
 // 同じ見え方の材料を使う、動かない物を一つの形につなぐ。色だけ違う材料は、色を頂点に移して一緒にする。
 // 動く物・点滅する物・透ける物・まとめ描き済みの物は、そのまま残す
 {
-  const live = new Set([harbor.slab, ...harbor.hills.children, ...surf.map(s => s.mesh), ...plantNight.waves, ...plantNight.pools]);
+  const live = new Set([harbor.slab, ...harbor.hills.children, ...harbor.isles, ...surf.map(s => s.mesh), ...plantNight.waves, ...plantNight.pools]);
   for (const b of bobbing) live.add(b.g);
   for (const m of moorings) { live.add(m.boat); m.parts.forEach(p => live.add(p)); }
   for (const g of gulls) { live.add(g.g); g.wings.forEach(w => live.add(w)); }

@@ -160,6 +160,47 @@ function upstreamRange(parent) {
   }
 }
 
+// 沖の島: 高さの違う峰が連なり、波に削られた崖が海に落ちる。岩肌と松林がまだらに混じり、入り江には砂浜、まわりに離れ岩
+function island(parent, x0, z0, A, B, peaks, stacks, beaches, seed) {
+  const hash = (x, y) => { const q = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return q - Math.floor(q); };
+  const vn = (x, y) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v);
+    return (hash(i, j) * (1 - a) + hash(i + 1, j) * a) * (1 - b) + (hash(i, j + 1) * (1 - a) + hash(i + 1, j + 1) * a) * b; };
+  const fbm = (x, y) => vn(x, y) * .53 + vn(x * 2.1, y * 2.1) * .27 + vn(x * 4.3, y * 4.3) * .13 + vn(x * 8.7, y * 8.7) * .07;
+  const ease = k => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
+  const pos = [], color = [], idx = [], c = new THREE.Color(), wood = new THREE.Color(0x2f5230), rock = new THREE.Color(0xa89c88), beach = new THREE.Color(0xf0e2bd), foam = new THREE.Color(0xffffff), haze = new THREE.Color(0xa9bfcd);
+  // 地形の格子。at(x, z) は [高さ, 木の生えた割合, 砂の割合]
+  const field = (cx, cz, a, b, X, Z, at) => {
+    const o = pos.length / 3, H = [], L = V(-.5, .7, .5).normalize(), n = V(0, 0, 0), dx = 2 * a / X, dz = 2 * b / Z, grid = [];
+    for (let j = 0; j <= Z; j++) for (let i = 0; i <= X; i++) { const q = at(-a + dx * i, -b + dz * j); grid.push(q); H.push(q[0]); }
+    for (let j = 0; j <= Z; j++) for (let i = 0; i <= X; i++) {
+      const k = j * (X + 1) + i, x = -a + dx * i, z = -b + dz * j, [y, tree, sand] = grid[k];
+      pos.push(cx + x, y, cz + z);
+      n.set((H[i ? k - 1 : k] - H[i < X ? k + 1 : k]) / (2 * dx), 1, (H[j ? k - X - 1 : k] - H[j < Z ? k + X + 1 : k]) / (2 * dz)).normalize();
+      const layer = .78 + .4 * vn(x * .25 + seed, y * 1.9), grain = .82 + .36 * fbm(x * .3 + seed, z * .3 + y * .2);   // 崖の地層と、森の濃淡
+      c.copy(rock).multiplyScalar(layer).lerp(wood, tree).multiplyScalar(grain).lerp(beach, sand).multiplyScalar(.62 + .5 * Math.max(0, n.dot(L)));   // 光の当たり方も色に入れる
+      if (y < .35) c.lerp(foam, .55);                                         // 波打ち際の白い波
+      c.lerp(haze, .5 + .2 * Math.pow(1 - clamp(y / 9, 0, 1), 2) * (1 - sand)); color.push(c.r, c.g, c.b);
+    }
+    for (let j = 0; j < Z; j++) for (let i = 0; i < X; i++) { const p = o + j * (X + 1) + i, q = p + X + 1; if (Math.max(H[p - o], H[p - o + 1], H[q - o], H[q - o + 1]) > -1) idx.push(p, q, p + 1, p + 1, q, q + 1); }
+  };
+  field(x0, z0, A * 1.1, B * 1.2, 150, 34, (x, z) => {
+    const u = x / A, bay = .8 + .36 * fbm(u * 3.2 + seed, z * .12 + seed), m = 1 - Math.hypot(u, z / B) / bay;   // 入り江と岬のある海岸線
+    if (m <= 0) return [-3, 0, 0];
+    let top = 2.2; for (const [pu, h, w] of peaks) { const d = Math.abs(u - pu + (fbm(z * .16, seed + pu) - .5) * .25) / w; top = Math.max(top, h * (d < 1 ? 1 - .75 * Math.pow(d, 1.25) : .25 * Math.max(0, 2 - d))); }   // とがり気味の峰
+    const rib = 1 - Math.abs(vn(x * .22 + seed * 2, z * .1) * 2 - 1), cliff = 1.6 + 2.6 * fbm(u * 5 + seed, 4.2);
+    let sand = 0; if (z > 0) for (const [bu, bw] of beaches) sand = Math.max(sand, ease((1 - Math.abs(u - bu) / bw) * 2.5));   // 手前の入り江は、崖のかわりになだらかな砂浜
+    const low = Math.min(2.4, m * 7) + Math.max(0, m - .3) * 14;
+    const land = cliff * ease(m / .07) + Math.max(0, top - cliff) * Math.pow(ease(m / .62), .8) * (.72 + .34 * rib) + (fbm(x * .5, z * .5 + seed) - .5) * 1.6, y = land + (Math.min(land, low) - land) * sand;
+    sand *= 1 - ease((m - .24) / .1);
+    const tree = ease((y - cliff * .8) / 1.4) * ease((fbm(x * .15 + seed, z * .15 + y * .06) - .38) * 7) * (1 - sand);
+    return [y + tree * (hash(Math.round(x * 9), Math.round(z * 9)) * 1.1 - .1), tree, sand];
+  });
+  for (const [u, h, w] of stacks) field(x0 + u * A, z0 + 3, w * 1.5, w * 1.5, 14, 14, (x, z) => {   // 離れ岩
+    const r = Math.hypot(x, z) / w * (.8 + .5 * vn(x * 1.3 + seed, z * 1.3)); return [r > 1.15 ? -3 : h * (1 - Math.pow(r, 2.6)) + (vn(x * 2.3 + seed, z * 2.3) - .5) * h * .45, r < .4 && h > 4 ? .7 : 0, 0];
+  });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3)); g.setIndex(idx);
+  return add(g, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide }), 0, 0, 0, parent);   // 霞みは色に入れてある。時間帯の色は paintSky で掛ける
+}
 const scenery = POINTS.map(() => { const g = new THREE.Group(); g.visible = false; scene.add(g); return g; });
 const floaters = (x, z, parent) => { const g = new THREE.Group(); g.position.set(x, 0, z); parent.add(g); bobbing.push({ g, ph: rnd(0, 6) }); return g; };
 // ---------------- 砂浜の道具 ----------------
@@ -321,15 +362,18 @@ function rowBoat(parent, x, z) {                                             // 
   const tetra = (x, y, z, k) => { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.set(rnd(0, 6), rnd(0, 6), 0); g.scale.setScalar(k); offshore.add(g); for (const d of dirs) { const m = add(leg, tetSkinb8b5a9, d.x * .65, d.y * .65, d.z * .65, g); m.quaternion.setFromUnitVectors(up, d); } };
   for (const side of [-1, 1]) for (let i = 0; i < 90; i++) { const u = Math.random(); tetra(side * (12.5 + u * 8 + rnd(0, 1.5)), -.6 + u * rnd(1.5, 4), rnd(-30, -1), rnd(.9, 1.6)); }
   { // 大きな灯台の下の堤防: 海底から立つコンクリートの堤体を沖の右手へ延ばし、外海側に胸壁、両側と先端に消波ブロック
-    const cap = lam(0xaaa89e);
     concreteBox(152, 5.6, 5, 84, -1, -44, offshore);                             // 上面は y = 1.8(x: 8〜160)
     concreteBox(142, .7, .8, 89, 2.15, -46.1, offshore);                         // 胸壁
-    add(cylg(2.6, 2.9, .4, 24), cap, 15, 1.9, -44, offshore);                   // 灯台の土台(上面 y = 2.1)
-    for (let x = 8; x < 66; x += 1.6) for (const s of [-1, 1]) tetra(x + rnd(-.5, .5), rnd(-.3, .7), -44 + s * rnd(3, 4), rnd(1, 1.35));
+    for (let x = 8; x < 66; x += 1.6) for (const s of [-1, 1]) tetra(x + rnd(-.5, .5), rnd(-.3, .7), -44 + s * (rnd(3, 4) + 2.4 * Math.sqrt(Math.max(0, 1 - ((x - 15) / 5.5) ** 2))), rnd(1, 1.35));   // 灯台の丸い土台はよけて積む
     for (let i = 0; i < 14; i++) tetra(rnd(5.5, 8), rnd(-.3, .8), rnd(-47, -41), rnd(1, 1.35));
   }
   lighthouse(offshore, 15, 2.05, -44, 15.2, 1.75, '#ecebe4');
-  for (const [x, z, r] of [[-130, -300, 34], [-92, -320, 20], [190, -360, 46]]) { const m = add(new THREE.SphereGeometry(r, 20, 10), lam(0x42604a), x, -r * .45, z, offshore); m.scale.y = .8; }
+  // [x, z, 横の半分, 奥行きの半分, 峰[横の位置, 高さ, 幅], 離れ岩[横の位置, 高さ, 幅], 浜辺[横の位置, 幅], 模様の種]
+  harbor.isles = [
+    [-132, -300, 31, 13, [[-.42, 7.5, .3], [.12, 14.5, .26], [.5, 8.5, .2]], [[1.1, 3.6, 1.5], [1.2, 1.7, 1.1]], [[-.14, .2]], 3.1],
+    [-84, -322, 17, 9, [[-.3, 9.5, .22], [.28, 5.5, .3]], [[-1.18, 4.6, 1.3], [-1.33, 2.2, .9], [1.15, 1.6, 1.2]], [[.04, .24]], 7.7],
+    [190, -360, 46, 17, [[-.6, 8, .22], [-.18, 18, .24], [.24, 12.5, .2], [.66, 6.5, .24]], [[-1.07, 5.5, 2], [-1.17, 2.6, 1.4], [1.1, 3.2, 1.8]], [[-.42, .12], [.46, .17]], 12.4]
+  ].map(o => island(offshore, ...o));
 }
 // 散策できる陸地（河口・砂浜・消波ブロック）
 { const [, river, beach, offshore] = scenery, wood = lam(0x6a4d33), dark = lam(0x4a3524), white = phong(0xeceff1, 40), red = phong(0xb03a2a, 30), stone = lam(0x8d8a80);
@@ -742,7 +786,12 @@ const lights = scene.children.filter(o => o.isLight).map(l => ({ l, base: l.inte
 // ---------------- 太陽と月 ----------------
 // [時刻, 高さ(度)]。画面は少し下を向いているので、朝夕と月は水平線の近くを通る
 const SUN_PATH = [[0, -30], [4.5, -5], [5, 1], [6, 5], [8, 33], [14.5, 30], [16, 9], [17, 6.5], [18, 4], [19, -1], [19.6, -6], [24, -30]];
-const MOON_PATH = [[0, 9], [3, 7], [3.8, 2], [4.4, -6], [19.4, -6], [20, 1], [21, 7.5], [24, 9]];   // 太陽が沈みきってから出て、昇る前に沈む
+// 夜の天球: 月は星と一緒に、右(東)から昇って左(西)へ沈む。回る軸は正面の地平線の下(tilt 度)にあり、月は軸から tilt + 8 度の所に乗っている
+const MOON_MID = 23.85, MOON_HALF = 4.15;                                   // 月がいちばん高い時刻と、そこから沈むまでの時間。太陽が沈みきってから出て、昇る前に沈む
+function nightSphere(t, wide) {                                             // wide: 縦長の画面では月の道を中央に寄せる
+  const D = Math.PI / 180, tilt = (10 + (wide - .5) * 40) * D, far = tilt + 8 * D, half = Math.acos(Math.tan(tilt) / Math.tan(far));
+  return { tilt, far, turn: half / MOON_HALF * ((t - MOON_MID + 36) % 24 - 12) };   // turn: いちばん高い時からの回転(ラジアン)
+}
 const along = (path, t) => { let i = 0; while (i < path.length - 2 && t > path[i + 1][0]) i++; const [a, x] = path[i], [b, y] = path[i + 1]; return x + (y - x) * clamp((t - a) / (b - a), 0, 1); };
 const dirOf = (elev, azim) => { const e = elev * Math.PI / 180, a = azim * Math.PI / 180; return V(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)); };
 function skyDisc(size, draw, px) {                                          // 山や海より奥に置く丸い絵。px: 絵の細かさ(座標は 256 のまま描く)
@@ -793,10 +842,10 @@ const moonDisc = skyDisc(56, g => {
   g.restore();
 }, 512);
 
-// 星空は天球。実在の星を、北の空の北極星を中心に、1時間に15度ずつ回す(正面が北、北緯35度)
+// 星空は天球。実在の星の並びを、月と同じ軸・同じ速さで回す(nightSphere)
 const stars3d = (() => {
-  const R = 530, LAT = 35 * Math.PI / 180, D = Math.PI / 180, S = window.SKY_DATA;
-  const POLE = V(0, Math.sin(LAT), -Math.cos(LAT)), MER = V(0, Math.cos(LAT), Math.sin(LAT)), EAST = V(1, 0, 0);
+  const R = 530, D = Math.PI / 180, S = window.SKY_DATA;
+  const POLE = V(0, 0, -1), MER = V(0, 1, 0), RIGHT = V(1, 0, 0), spin = new THREE.Quaternion(), EAST = V(1, 0, 0);
   const at = (ra, dec) => POLE.clone().multiplyScalar(Math.sin(dec * D)).addScaledVector(MER, Math.cos(dec * D) * Math.cos(ra * D)).addScaledVector(EAST, Math.cos(dec * D) * Math.sin(ra * D)).multiplyScalar(R);
   const night = { value: 0 }, px = { value: Math.min(2, window.devicePixelRatio || 1) };
   const fade = 'smoothstep(0.004, 0.045, (mat3(modelMatrix)*position).y/530.0)';   // 地平線より下は消す
@@ -814,13 +863,13 @@ const stars3d = (() => {
       vertexShader: `attribute vec2 look; attribute vec3 tint; uniform float night, px; varying float a; varying vec3 c; void main(){ a = night*look.y*${fade}; c = tint; gl_PointSize = px*look.x; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
       fragmentShader: 'varying float a; varying vec3 c; void main(){ float d = length(gl_PointCoord - 0.5); gl_FragColor = vec4(c, a*(0.75*(1.0 - smoothstep(0.14, 0.34, d)) + 0.35*(1.0 - smoothstep(0.1, 0.5, d)))); }' })));
   }
-  const turn = (t, n) => {
-    const now = new Date(), doy = Math.floor((now - new Date(now.getFullYear(), 0, 1)) / 864e5);
-    const lst = (6.68 + .06571 * doy + t) % 24;                             // 地方恒星時: 今日の日付の星空になる
-    group.quaternion.setFromAxisAngle(POLE, -lst * 15 * D);
+  const now = new Date(), start = (6.68 + .06571 * Math.floor((now - new Date(now.getFullYear(), 0, 1)) / 864e5)) * 15 * D;   // 今日の日付で、真夜中に高く来る星が変わる
+  const turn = (sphere, n) => {
+    group.quaternion.setFromAxisAngle(RIGHT, -sphere.tilt).multiply(spin.setFromAxisAngle(POLE, -(start + sphere.turn)));
     night.value = n;
   };
-  return { group, turn };
+  const moon = s => V(-Math.sin(s.far) * Math.sin(s.turn), Math.sin(s.far) * Math.cos(s.turn), -Math.cos(s.far)).applyAxisAngle(RIGHT, -s.tilt);   // 天球に乗った月の向き
+  return { group, turn, moon };
 })();
 // 流れ星: 夜、ときどき尾を引いて流れる
 const meteor = (() => {
@@ -852,11 +901,11 @@ function moveSunMoon(dt) {
   if (skyT === null) skyT = clock.t;
   let gap = clock.t - skyT; gap -= Math.round(gap / 24) * 24;               // 時間帯を選んで飛んだ時も、すーっと動かす
   skyT = (skyT + gap * Math.min(1, dt * 1.2) + 24) % 24;
-  const t = skyT, se = along(SUN_PATH, t), me = along(MOON_PATH, t), night = clamp((.85 - sun.light) / .3, 0, 1);
+  const t = skyT, se = along(SUN_PATH, t), night = clamp((.85 - sun.light) / .3, 0, 1);
   const wide = clamp(camera.aspect / 1.6, .5, 1);                           // 縦長の画面では中央に寄せる
   // 正面が北なので、太陽も月も右(東)から昇って左(西)へ沈む。出る側と沈む側は必ず反対
   const sd = dirOf(se, wide * (28 - 56 * clamp((t - 4.8) / 14.6, 0, 1)));              // 5時ごろ右から、19時ごろ左へ
-  const md = dirOf(me, wide * (28 - 56 * clamp(((t - 19.4 + 24) % 24) / 9, 0, 1)));    // 19時半ごろ右から、4時半ごろ左へ
+  const sphere = nightSphere(t, wide), md = stars3d.moon(sphere), me = Math.asin(md.y) * 180 / Math.PI;   // 月は星と一緒に動く
   sunDisc.position.copy(camera.position).addScaledVector(sd, 520); sunDisc.visible = se > -4;
   moonDisc.position.copy(camera.position).addScaledVector(md, 520); moonDisc.visible = me > -3 && !sunDisc.visible;
   const low = clamp(1 - (se - 2) / 22, 0, 1);                               // 低いほど赤い
@@ -864,7 +913,7 @@ function moveSunMoon(dt) {
   SUN.copy(se > -3 ? sd : md);                                              // 水面の照り返しと空の明るみは、出ている方に合わせる
   moonShine.value = se > -3 ? 0 : night * clamp((me + 1) / 5, 0, 1);
   stars3d.group.position.copy(camera.position); stars3d.group.visible = night > 0;
-  if (night > 0) stars3d.turn(t, night);
+  if (night > 0) stars3d.turn(sphere, night);
   updateMeteor(dt, night);
 }
 
@@ -1054,6 +1103,7 @@ function paintSky() {
   tint.value.copy(sun.tint);
   for (const { l, base } of lights) l.intensity = base * sun.light;
   for (const m of harbor.hills.children) m.material.color.setRGB(sun.tint.x * dim, sun.tint.y * dim, sun.tint.z * dim);   // 霧を使わない山も時間帯の色に
+  for (const m of harbor.isles) m.material.color.setRGB(sun.tint.x, sun.tint.y, sun.tint.z).multiplyScalar(dim * sun.light);
   for (const m of harbor.upstream || []) m.material.color.setRGB(sun.tint.x, sun.tint.y, sun.tint.z);
   scene.fog.color.copy(fogBase).multiply(new THREE.Color(sun.tint.x * dim, sun.tint.y * dim, sun.tint.z * dim));
 }

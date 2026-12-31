@@ -352,12 +352,13 @@ const Animals = (() => {
     loft(body, [[-.23, .17, .008, .008], [-.17, .18, .045, .042], [-.08, .2, .072, .074], [.02, .22, .074, .082], [.09, .245, .052, .062], [.12, .28, .03, .036]], coat);
     const neck = new THREE.CatmullRomCurve3([V3(0, .235, .07), V3(0, .31, .128), V3(0, .375, .118), V3(0, .43, .143)]);   // S字の長い首
     const throat = add(body, new THREE.TubeGeometry(neck, 24, .026, 12), solid(0x14171b, 14));
-    // 首の形を作り直す。up: 首を真上へ伸ばす度合い、bulge: のどの膨らみ、at: 膨らみの位置(0:胴 1:頭)
+    // 首の形を作り直す。up: 首を真上へ伸ばす度合い、bulge: のどの膨らみ、at: 膨らみの位置(0:胴 1:頭)、reach: 泳ぐ時に前へまっすぐ伸ばす度合い
     let neckState = '';
-    function shapeNeck(up, bulge, at) {
-      const key = up.toFixed(3) + bulge.toFixed(3) + at.toFixed(3); if (key === neckState) return; neckState = key;
+    function shapeNeck(up, bulge, at, reach) {
+      const key = up.toFixed(3) + bulge.toFixed(3) + at.toFixed(3) + reach.toFixed(3); if (key === neckState) return; neckState = key;
       const mix = (a, b) => a + (b - a) * up;
       const c = new THREE.CatmullRomCurve3([V3(0, .235, .07), V3(0, mix(.31, .322), mix(.128, .09)), V3(0, mix(.375, .412), mix(.118, .104)), V3(0, mix(.43, .502), mix(.143, .11))]);
+      if (reach) [[.235, .07], [.258, .15], [.268, .23], [.272, .3]].forEach(([y, z], i) => c.points[i].lerp(V3(0, y, z), reach));
       const q = new THREE.TubeGeometry(c, 24, .026, 16), P = q.attributes.position, O = V3(0, 0, 0), v = V3(0, 0, 0);
       for (let i = 0; i <= 24; i++) {
         c.getPointAt(i / 24, O); const swell = bulge * Math.exp(-Math.pow((i / 24 - at) / .2, 2));
@@ -471,12 +472,17 @@ const Animals = (() => {
       head.position.z = .145 + (walk ? Math.sin(phase * 2) * .02 : preen ? -.04 : 0);
       body.rotation.z = walk ? Math.sin(phase) * .11 : 0;                                // よちよち歩く
       if (walk) stride(phase);
-      const up = act ? act.up : 0, bulge = act ? act.bulge : 0;
+      const up = act ? act.up : 0, bulge = act ? act.bulge : 0, reach = act && act.reach || 0;
       if (dry) { body.rotation.x = -.55; body.position.z = .06; head.rotation.set(.45, 1.15 + glance(t, phase, 2.3) * .35, 0, 'YXZ'); }   // 体を起こして横を向く
       head.position.y = .43 + .072 * up; head.position.z += -.035 * up;
       if (act) { body.rotation.x = -.3 - .18 * up; head.rotation.set(-(.75 + .4 * act.tip) * up, act.shake, 0); }
+      if (reach) {                                                          // 水の中: 首と体をまっすぐにして、後ろへ伸ばした両足で一緒に水をける
+        const kick = Math.pow(Math.max(0, Math.sin(t * 7)), 2) * .55;
+        body.rotation.x *= 1 - reach; head.rotation.x *= 1 - reach; head.position.y += (.272 - head.position.y) * reach; head.position.z += (.302 - head.position.z) * reach;
+        legs.forEach(l => { l.rotation.x = (1.75 - kick) * reach; l.userData.foot.rotation.x = (.9 - kick) * reach; });
+      }
       gapeTo(act ? act.gape : 0);
-      shapeNeck(up, bulge, act ? act.at : 0);
+      shapeNeck(up, bulge, act ? act.at : 0, reach);
     }
     pose('fly', 0, 0);
     return { g: root, head, wings, legs, pose, name: 'ウ' };

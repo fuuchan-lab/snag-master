@@ -275,7 +275,7 @@ function updateKite(dt) {
 }
 
 // ---------------- 水面で狩りをするウ ----------------
-// ときどき現れて泳ぎ、潜って、魚をくわえて浮かび上がり、水面で丸のみにする。まわりの魚は避ける
+// ときどき現れて泳ぎ、潜って水の中を泳ぎながら薄れて消え、魚をくわえて浮かび上がり、水面で丸のみにする。まわりの魚は避ける
 const HUNT_SCALE = 1.8, SHY = 2.3;                                          // SHY: 魚がウを避ける距離
 const hunter = { a: null, F: null, mode: null, wait: rnd(12, 25), t: 0, x: 0, z: 0, h: 0, at: null };
 function endHunt() {
@@ -285,7 +285,7 @@ function endHunt() {
 }
 function startHunt() {
   const H = hunter;
-  if (!H.a) { H.a = Animals.cormorant(); H.a.g.scale.setScalar(HUNT_SCALE); H.a.g.rotation.order = 'YXZ'; H.a.legs.forEach(l => { l.visible = false; }); scene.add(H.a.g); }
+  if (!H.a) { H.a = Animals.cormorant(); H.a.g.scale.setScalar(HUNT_SCALE); H.a.g.rotation.order = 'YXZ'; scene.add(H.a.g); }
   const side = Math.random() < .5 ? -1 : 1;
   H.x = camera.position.x + side * rnd(2.4, 4); H.z = rnd(-7.5, -5); H.t = 0; H.at = point; H.mode = 'swim';
   H.h = Math.atan2(camera.position.x - H.x, camera.position.z - H.z) - side * rnd(1.2, 1.5);   // 横顔が見える向き(手前へは少しだけ)
@@ -306,18 +306,17 @@ function updateHunter(dt) {
   H.t += dt;
   const next = mode => { H.mode = mode; H.t = 0; };
   const ahead = d => [H.x + Math.sin(H.h) * d, H.z + Math.cos(H.h) * d];
-  const still = () => H.a.pose('hold', T, 1, { up: 0, bulge: 0, at: 0, gape: 0, tip: 0, shake: 0 });
-  let sink = 0, lean = 0, speed = .12;
+  const still = reach => H.a.pose('hold', T, 1, { up: 0, bulge: 0, at: 0, gape: 0, tip: 0, shake: 0, reach });
+  let sink = 0, lean = 0, speed = .12, seen = 1;
   if (H.mode === 'swim' || H.mode === 'leave') {                            // 泳いでから、頭から潜る
-    still();
-    const go = H.mode === 'swim' ? 2.2 : 1.4;
+    const go = H.mode === 'swim' ? 2.2 : 1.4; still(ramp(H.t, go, go + .7));
     sink = Math.max(H.mode === 'swim' ? 1 - ramp(H.t, 0, .7) : 0, ramp(H.t, go + .15, go + .9)); lean = .95 * ramp(H.t, go, go + .5);
     if (passed(go + .4)) { splash(...ahead(.25), 16, 1.8); Snd.splash(.3, 4); }
-    if (H.t > go + .95) { if (H.mode === 'leave') { endHunt(); return; } next('under'); sink = 1; }
-  } else if (H.mode === 'under') {                                          // 水の中: 波紋だけが進んでいく
-    sink = 1; speed = .45;
+    if (H.t > go + .95) { next(H.mode === 'leave' ? 'gone' : 'under'); sink = 1; }
+  } else if (H.mode === 'under' || H.mode === 'gone') {                     // 水の中: 足でけって前の斜め下へ泳ぎ続け、だんだん薄れて消える。波紋は進んでいく
+    still(1); sink = 1 + .78 * H.t; lean = .95 - .42 * ramp(H.t, 0, .6); speed = .12 + .73 * ramp(H.t, 0, .4); seen = 1 - ramp(H.t, .5, 2.5);
     if (Math.floor(before / .5) !== Math.floor(H.t / .5)) splash(H.x, H.z, 2, .5);
-    if (H.t > 2.6) { next('eat'); catchFish(H); }
+    if (H.t > 2.6) { if (H.mode === 'gone') { endHunt(); return; } next('eat'); catchFish(H); sink = 1; seen = 0; }
   } else {                                                                  // 浮かび上がって、水面で丸のみ
     sink = 1 - ramp(H.t, 0, .35);
     const F = H.F; F.ht = Math.max(0, H.t - .5);
@@ -329,7 +328,8 @@ function updateHunter(dt) {
   H.x += Math.sin(H.h) * speed * dt; H.z += Math.cos(H.h) * speed * dt;
   if (H.mode !== 'under' && Math.floor(before / 1.4) !== Math.floor(H.t / 1.4)) splash(H.x, H.z, 0, 0);   // 泳ぐ波紋
   scare(H.x, H.z, SHY);
-  g.visible = sink < 1;
+  if (H.mode === 'swim' && H.t < .7) seen = Math.min(1, 1.2 * (1 - sink));    // 浮かんでくる時も、すっと現れる
+  fadeOut(g, seen);
   g.position.set(H.x, WATER - .2 * HUNT_SCALE - sink * .75 + Math.sin(T * 2.1) * .012, H.z);
   g.rotation.set(.22 + lean, H.h, 0);                                      // 足をたたみ、体を水平にして浮かぶ
 }
