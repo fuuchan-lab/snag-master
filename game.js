@@ -524,18 +524,89 @@ function rodObj() {
   const part = (geo, m, x, y, z) => add(geo, m, x, y, z, g);
   const cyl = (r0, r1, h, y, m, x, z) => part(cylg(r1, r0, h, 10), m, x || 0, y, z || 0);
   const blank = mat(0x1d2b45, 90), cork = mat(0xc8985c, 6), metal = mat(0xc9ccd2, 110), black = mat(0x202228, 50);
-  cyl(.018, .004, L, L / 2, blank);
+  add(new THREE.CylinderGeometry(.004, .018, L, 10, 40), blank, 0, L / 2, 0, g);   // しなるので縦に細かく分ける
   cyl(.03, .028, .2, .1, cork); cyl(.033, .033, .02, .01, black); cyl(.022, .022, .16, .28, black); cyl(.028, .027, .12, .42, cork); cyl(.026, .02, .03, .5, metal);
   cyl(.009, .009, .11, .28, metal, 0, -.055).rotation.x = Math.PI / 2;
   cyl(.045, .03, .09, .275, black, 0, -.125);
   cyl(.052, .052, .018, .33, metal, 0, -.125); cyl(.038, .038, .05, .36, mat(0xf2f2ec, 30), 0, -.125); cyl(.048, .048, .014, .392, metal, 0, -.125);
   for (let i = 0; i < 6; i++) { const y = [.72, .98, 1.2, 1.39, 1.55, 1.69][i], r = .028 - i * .0035; part(new THREE.TorusGeometry(r, .0035, 6, 16), metal, 0, y, -r - .012).rotation.x = Math.PI / 2; }
   const tip = new THREE.Object3D(); tip.position.set(0, L, -.02); g.add(tip); g.userData.tip = tip;
+  // 部品の位置を頂点に焼き込んで、まとめて曲げられるようにする
+  g.userData.parts = g.children.filter(m => m.isMesh).map(m => {
+    m.updateMatrix(); m.geometry.applyMatrix4(m.matrix); m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); m.frustumCulled = false;
+    const P = m.geometry.attributes.position, N = m.geometry.attributes.normal;
+    return { P, N, p: P.array.slice(), n: N.array.slice() };
+  });
+  g.userData.tip0 = tip.position.clone();
   g.scale.setScalar(ROD_SCALE);
   return g;
 }
 const hand = new THREE.Group(); hand.position.set(.34, -.42, -.55); camera.add(hand);
-let rod = null, swing = 0, swingUp = false;
+let rod = null, swing = 0;                                                  // swing: 投げる動きの残り時間
+// ---- シャクりの角度と、竿のしなり ----
+const JERK_ANGLE = Math.PI / 3, JERK_RISE = .2, JERK_HOLD = .09, JERK_BACK = .38;   // 60度。速く立てて、止めて、ゆっくり戻す
+const JERK_MOVE = .34, JERK_DIST = 1.7, JERK_LIFT = .31;                    // 1回で針が手前へ進む距離と、浮き上がる高さ
+const ease = k => { k = clamp(k, 0, 1); return k * k * k * (k * (k * 6 - 15) + 10); };   // 出だしと終わりがゆるやか
+let jerkT = 9, jerkFrom = 0, rodA = 0, bend = 0, bendV = 0;
+function jerkRod() { jerkT = 0; jerkFrom = rodA; swing = 0; }
+const fishKg = len => 12 * len * len * len;                                 // 体長(m)からのおおよその重さ
+const heavy = len => fishKg(len) / (fishKg(len) + 1.5);                     // 重いほど 1 に近づく
+function moveRod(dt) {
+  jerkT += dt; swing = Math.max(0, swing - dt);
+  const fight = rig && rig.mode === 'fight', rest = fight ? .2 + Math.sin(T * 14) * .03 : 0;
+  if (jerkT < JERK_RISE) rodA = jerkFrom + (JERK_ANGLE - jerkFrom) * ease(jerkT / JERK_RISE);
+  else if (jerkT < JERK_RISE + JERK_HOLD) rodA = JERK_ANGLE;
+  else rodA = JERK_ANGLE + (rest - JERK_ANGLE) * ease((jerkT - JERK_RISE - JERK_HOLD) / JERK_BACK);
+  if (jerkT >= JERK_RISE + JERK_HOLD + JERK_BACK) rodA += (rest - rodA) * Math.min(1, dt * 8);
+  const up = clamp(rodA / JERK_ANGLE, 0, 1);
+  hand.rotation.x = rodA - Math.sin(swing / .42 * Math.PI) * .5;
+  hand.rotation.z = -.4 * up;                                               // 少し右へ寝かせて、しなりが横から見えるようにする
+  hand.position.set(.34, -.42 - .68 * up, -.55 - .9 * up);                  // 立てた時も穂先が画面に入るように、手元を下げて前へ出す
+  hand.updateMatrixWorld(true);
+}
+// 糸が張るほど穂先が糸の方へ曲がる。少し行き過ぎてから落ち着く
+function bendRod(dt) {
+  let want = 0;
+  if (rig && rig.mode === 'fight') {
+    const w = heavy(rig.fish.len), pull = Math.max(0, 1 - jerkT / .7);
+    want = .4 + 1.1 * w + pull * (.15 + .3 * w) + Math.sin(T * 11) * Math.sin(T * 4.3) * (.04 + .12 * w);
+  } else if (rig && rig.mode === 'wait' && jerkT < JERK_MOVE) want = .25 + .65 * Math.sin(Math.PI * jerkT / JERK_MOVE);
+  for (let left = dt; left > 0; left -= 1 / 120) {
+    const h = Math.min(left, 1 / 120);
+    bendV += ((want - bend) * 260 - bendV * 20) * h; bend += bendV * h;
+  }
+  shapeRod();
+}
+const ROD_Y0 = .45, ROD_Y1 = 1.7, BEND_N = 32;                              // 握りより先がしなる
+function shapeRod() {
+  const U = rod.userData, Y = V(0, 1, 0), dir = V(0, -1, 0);
+  let a = 0;
+  if (rig && rig.mode !== 'fly') {
+    rod.updateWorldMatrix(true, false);
+    const to = rod.worldToLocal(rig.hooks.position.clone()).sub(U.tip0);
+    const side = V(to.x, 0, to.z);
+    if (side.lengthSq() > 1e-6) { dir.copy(side).normalize(); a = clamp(bend, -.2, Math.min(1.7, Y.angleTo(to) * .9)); }
+  }
+  const axis = Y.clone().cross(dir).normalize(); if (!axis.lengthSq()) axis.set(1, 0, 0);
+  const ds = (ROD_Y1 - ROD_Y0) / BEND_N, C = [V(0, ROD_Y0, 0)], angle = t => a * Math.pow(t, 1.5);
+  for (let i = 0; i < BEND_N; i++) { const q = angle((i + .5) / BEND_N); C.push(C[i].clone().addScaledVector(Y, Math.cos(q) * ds).addScaledVector(dir, Math.sin(q) * ds)); }
+  const Q = new THREE.Quaternion(), p = V(0, 0, 0), c = V(0, 0, 0);
+  const at = (x, y, z) => {                                                 // 真っすぐな竿の点を、曲がった竿の点へ
+    const t = clamp((y - ROD_Y0) / (ROD_Y1 - ROD_Y0), 0, 1), k = t * BEND_N, i = Math.min(BEND_N - 1, Math.floor(k));
+    c.lerpVectors(C[i], C[i + 1], k - i); Q.setFromAxisAngle(axis, angle(t));
+    return p.set(x, y > ROD_Y1 ? y - ROD_Y1 : 0, z).applyQuaternion(Q).add(c);
+  };
+  for (const part of U.parts) {
+    const P = part.P.array, N = part.N.array, b = part.p, n = part.n;
+    for (let i = 0; i < b.length; i += 3) {
+      if (b[i + 1] <= ROD_Y0) { P[i] = b[i]; P[i + 1] = b[i + 1]; P[i + 2] = b[i + 2]; N[i] = n[i]; N[i + 1] = n[i + 1]; N[i + 2] = n[i + 2]; continue; }
+      at(b[i], b[i + 1], b[i + 2]); P[i] = p.x; P[i + 1] = p.y; P[i + 2] = p.z;
+      p.set(n[i], n[i + 1], n[i + 2]).applyQuaternion(Q); N[i] = p.x; N[i + 1] = p.y; N[i + 2] = p.z;
+    }
+    part.P.needsUpdate = part.N.needsUpdate = true;
+  }
+  U.tip.position.copy(at(U.tip0.x, U.tip0.y, U.tip0.z));
+}
 function holdRod() {
   rod = rodObj();
   const d = V(-.14, .55, -1).normalize();
@@ -568,7 +639,7 @@ function clearRig() {
 function cast(x, z) {
   const hooks = hookModel(); hooks.scale.setScalar(1.3); hooks.position.copy(camera.position); scene.add(hooks);
   rig = { mode: 'fly', t: 0, x, z, dist: Math.hypot(x - camera.position.x, z - .6), from: camera.position.clone(), hooks, line: makeLine(14, 0xf4f4f4, .75), end: camera.position.clone(), fish: null, jerk: 0, cool: 0, ripple: 0, y: -.1 };
-  Snd.swing(); swing = .42; swingUp = false;
+  Snd.swing(); swing = .42; jerkT = 9;
 }
 function pullDir() { const dx = camera.position.x - rig.x, dz = .6 - rig.z, d = Math.hypot(dx, dz) || 1; return { x: dx / d, z: dz / d, d }; }
 function hookPoints() {                                                    // 針は浮きの下、沖へ向かって並ぶ
@@ -642,8 +713,9 @@ function updateRig(dt, t) {
     if (k >= 1) { s.mode = 'wait'; s.t = 0; Snd.splash(.6); splash(s.x, s.z, 8, 1.4); scare(s.x, s.z, .35); }
   } else if (s.mode === 'wait') {
     if (s.jerk > 0) {                                                     // シャクり: 針を手前へすばやく引く
-      s.jerk -= dt; const u = pullDir(); s.x += u.x * 5 * dt; s.z += u.z * 5 * dt;       // 1回で約1.7m手前へ
-      s.y = Math.min(-.1, s.y + .9 * dt);                                // シャクると浮き上がる
+      const k0 = ease(1 - s.jerk / JERK_MOVE); s.jerk -= dt; const step = ease(1 - s.jerk / JERK_MOVE) - k0;   // 加速してから減速する
+      const u = pullDir(); s.x += u.x * JERK_DIST * step; s.z += u.z * JERK_DIST * step;
+      s.y = Math.min(-.1, s.y + JERK_LIFT * step);                        // シャクると浮き上がる
       const hit = findSnag();
       if (hit) { s.jerk = 0; hookUp(hit); return; }
       if (s.jerk <= 0) scare(s.x, s.z, .35);
@@ -676,7 +748,8 @@ function updateRig(dt, t) {
   }
   // 糸: 竿の先 → 水面 → 針
   // 竿先から針まで、ひと続きの曲線で結ぶ(水面で折らない)
-  const a = rod.userData.tip.getWorldPosition(V(0, 0, 0)), bow = s.mode === 'fight' ? 0 : s.jerk > 0 ? .08 : .3;
+  bendRod(dt);                                                             // 針の位置が決まってから曲げる
+  const a = rod.userData.tip.getWorldPosition(V(0, 0, 0)), bow = s.mode === 'fight' ? 0 : .3 * (1 - clamp(bend / .25, 0, 1));
   const P = s.line.geometry.attributes.position, h = s.hooks.position;
   s.entry = null;
   for (let i = 0; i < 14; i++) {                                            // ほぼまっすぐで、少しだけ右下へふくらむ(針の下で折り返さない)
@@ -731,9 +804,9 @@ function click() {
     if (rig.t < .5) return;                                                 // 掛かった直後の押しすぎはアウトにしない
     if (rig.flash > 0) { fail(); return; }                                  // 赤く光っている間に押すとアウト
     if (Math.abs(rig.u - rig.zc) > rig.zw / 2 + .008) { fail(); return; }
-    rig.hits++; swing = .34; swingUp = true;
+    rig.hits++; jerkRod();
     if (rig.hits >= rig.need) land(); else { Snd.splash(.6); rig.zc = .15 + Math.random() * .7; drawMeter(); }
-  } else if (rig.mode === 'wait' && rig.cool <= 0) { rig.jerk = .34; rig.cool = .55; swing = .34; swingUp = true; Snd.swing(); }
+  } else if (rig.mode === 'wait' && rig.cool <= 0) { rig.jerk = JERK_MOVE; rig.cool = .6; jerkRod(); Snd.swing(); }
 }
 function retrieve() { if (rig && rig.mode === 'wait') clearRig(); }
 const el = renderer.domElement;
@@ -775,10 +848,8 @@ function step(dt) {
     camera.position.set(px, EYE, .9); camera.rotation.set(pitch, yaw, 0); camera.updateMatrixWorld();
   }
   updatePets(dt); walkUI(); updateClock(dt); updateEvents(dt);
-  swing = Math.max(0, swing - dt);
-  hand.rotation.x = Math.sin(swing / .42 * Math.PI) * (swingUp ? .6 : -.5) + (rig && rig.mode === 'fight' ? -.12 + Math.sin(T * 14) * .04 : 0);
-  hand.updateMatrixWorld(true);
-  updateFish(dt); updateRig(dt, T); updateTrophy(dt); updateThief(dt); updateSplash(dt); drawPower(); drawLayers();
+  moveRod(dt);
+  updateFish(dt); updateRig(dt, T); if (!rig) bendRod(dt); updateTrophy(dt); updateThief(dt); updateSplash(dt); drawPower(); drawLayers();
   if (playing) updateFever(dt);
   if (playing && (waveT -= dt) <= 0) { waveT = rnd(2.5, 4.5); Snd.wave(); }
   if (playing && (gullT -= dt) <= 0) {                                     // 鳴いた向き（左右）は飛んでいるカモメに合わせる
