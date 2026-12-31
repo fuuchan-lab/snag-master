@@ -69,13 +69,46 @@ const floaters = (x, z, parent) => { const g = new THREE.Group(); g.position.set
       const foam = add(new THREE.SphereGeometry(1, 10, 6), new THREE.MeshBasicMaterial({ color: 0xf4fbff, transparent: true, opacity: .7 - i * .3, depthWrite: false }), rnd(-.4, .4), .02, rnd(-.25, .25), g);
       foam.scale.set(rnd(.9, 1.5), .025, rnd(.08, .2));
     }
+    // 両脇の浜: 波打ち際から陸へ向かって、濡れた砂 → 乾いた砂 → 砂丘の草 → 松林 と高くなる
+    const shoreX = z => 30 + 6 * clamp(-z / 70, 0, 1) + Math.sin(z * .11) * 2.6 + Math.sin(z * .29) * 1.1;   // 波打ち際の線(沖へ行くほど少し開く)
+    const landY = (d, z) => (d < 0 ? d * .3 : d < 13 ? d * .075 : .975 + ((d - 13) * .15 + Math.sin(d * .35 + z * .13) * .5 + Math.sin(z * .21) * .4) * clamp(-z / 16, 0, 1)) * clamp((z + 96) / 26, 0, 1)
+      + DECK * clamp((z + 9) / 8, 0, 1) * clamp((d - 6) / 8, 0, 1) - .05;           // 手前の浜へはなだらかにつなぐ
+    const col = { wet: new THREE.Color(0x9a845c), dry: new THREE.Color(0xdcc897), grass: new THREE.Color(0x8c9a58), deep: new THREE.Color(0x4c6a3a) };
     for (const side of [-1, 1]) {
-      const cape = add(new THREE.SphereGeometry(10, 24, 12), lam(0xc9b58a), side * 34, -3, -24, beach); cape.scale.set(1, .45, 2.4);
-      for (let i = 0; i < 26; i++) {
-        const x = side * rnd(28, 37), z = rnd(-40, -8), h = rnd(1.6, 3.2), y = .4;
-        add(cylg(.09, .18, h, 6), wood, x, y + h / 2, z, beach);
-        for (let k = 0; k < 3; k++) add(new THREE.ConeGeometry(1.25 - k * .3, .8, 9), lam(0x2f5233), x, y + h + k * .45, z, beach);
+      const X = 60, Z = 70, pos = [], color = [], idx = [], c = new THREE.Color();
+      for (let i = 0; i <= X; i++) for (let j = 0; j <= Z; j++) {
+        const d = -3 + i / X * 55, z = -96 + j / Z * 95, n = Math.sin(d * 1.7 + z * .9) * Math.sin(d * .6 - z * 1.3);
+        pos.push(side * (shoreX(z) + d), landY(d, z), z);
+        if (d < 2.2) c.copy(col.wet).lerp(col.dry, clamp((d - .8) / 1.4, 0, 1));
+        else c.copy(col.dry).lerp(col.grass, clamp((d - 11 + n * 3) / 4, 0, 1)).lerp(col.deep, clamp((d - 19 + n * 4) / 6, 0, 1));
+        c.multiplyScalar(1 + n * .06); color.push(c.r, c.g, c.b);
       }
+      for (let i = 0; i < X; i++) for (let j = 0; j < Z; j++) { const a = i * (Z + 1) + j, b = a + Z + 1; if (side > 0) idx.push(a, a + 1, b, a + 1, b + 1, b); else idx.push(a, b, a + 1, a + 1, b, b + 1); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+      g.setIndex(idx); g.computeVertexNormals(); add(g, new THREE.MeshLambertMaterial({ vertexColors: true }), 0, 0, 0, beach);
+      for (let i = 0; i < 70; i++) {                                        // 松は波打ち際から 16m 以上、陸の奥に
+        const d = rnd(16, 46), z = rnd(-72, -3), x = side * (shoreX(z) + d), y = landY(d, z) - .1, h = rnd(1.4, 3);
+        add(cylg(.09, .18, h, 6), wood, x, y + h / 2, z, beach);
+        for (let k = 0; k < 3; k++) add(new THREE.ConeGeometry(1.25 - k * .3, .8, 9), lam(k % 2 ? 0x2f5233 : 0x38603c), x, y + h + k * .45, z, beach);
+      }
+      for (let i = 0; i < 240; i++) {                                       // 砂丘の草
+        const d = rnd(9, 20), z = rnd(-70, -2), b = add(new THREE.ConeGeometry(.06, rnd(.3, .65), 4), lam(Math.random() < .5 ? 0x9aa45c : 0x7f9048), side * (shoreX(z) + d), landY(d, z) + .15, z, beach);
+        b.rotation.z = rnd(-.35, .35);
+      }
+      for (let i = 0; i < 9; i++) { const d = rnd(2, 8), z = rnd(-55, -3), l = add(cylg(.07, .13, rnd(.8, 2), 6), wood, side * (shoreX(z) + d), landY(d, z) + .08, z, beach); l.rotation.set(Math.PI / 2, 0, rnd(0, 3)); }   // 打ち上げられた流木
+      for (let z = -68; z < -1; z += 2.4) {                                 // 波打ち際の白波
+        const foam = add(new THREE.SphereGeometry(1, 8, 5), new THREE.MeshBasicMaterial({ color: 0xf4fbff, transparent: true, opacity: .55, depthWrite: false }), side * (shoreX(z) - .1 + rnd(-.3, .3)), .02, z, beach);
+        foam.scale.set(rnd(.12, .3), .02, rnd(1, 1.8));
+      }
+    }
+    const backY = z => DECK + Math.max(0, z - 34) * .16;                    // 浜の奥は陸が続き、少しずつ高くなる
+    { const g = new THREE.PlaneGeometry(220, 90, 44, 30); g.rotateX(-Math.PI / 2); g.translate(0, 0, 74.5); const P = g.attributes.position;
+      for (let i = 0; i < P.count; i++) P.setY(i, backY(P.getZ(i)) - (P.getZ(i) < 30 ? .05 : -.01));
+      g.computeVertexNormals(); add(g, lam(0x7f9255), 0, 0, 0, beach); }
+    for (let i = 0; i < 220; i++) {                                         // 浜の奥(陸側)の松林
+      const x = rnd(-60, 60), z = rnd(33, 66), h = rnd(1.6, 3.2), y = backY(z);
+      add(cylg(.09, .18, h, 6), wood, x, y + h / 2 - .1, z, beach);
+      for (let k = 0; k < 3; k++) add(new THREE.ConeGeometry(1.25 - k * .3, .8, 9), lam(k % 2 ? 0x2f5233 : 0x38603c), x, y + h + k * .45, z, beach);
     }
     for (let i = 0; i < 6; i++) { const l = add(cylg(.07, .11, rnd(.8, 1.8), 7), wood, (i % 2 ? 1 : -1) * rnd(2.5, 11), DECK + .08, rnd(.6, 2), beach); l.rotation.set(Math.PI / 2, 0, rnd(0, 3)); }
     for (let i = 0; i < 80; i++) add(new THREE.SphereGeometry(rnd(.02, .055), 8, 4, 0, 6.3, 0, 1.4), phong(Math.random() < .5 ? 0xf3e9da : 0xd9a98c, 60), rnd(-9, 9), DECK + .005, rnd(-.2, 2.1), beach);
