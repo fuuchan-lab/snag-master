@@ -321,7 +321,7 @@ function updateFish(dt) {
       f.jump -= dt; const k = 1 - f.jump / .9;
       f.x += Math.sin(f.h) * 1.6 * dt; f.z = clamp(f.z + Math.cos(f.h) * 1.6 * dt, AREA.z0, AREA.z1);
       f.m.position.set(f.x, f.y + Math.sin(k * Math.PI) * (.6 + f.len) * (f.boost || 1), f.z); f.m.rotation.set(-Math.cos(k * Math.PI) * .9, f.h, Math.sin(k * 7) * .5, 'YXZ');
-      if (f.jump <= 0) { splash(f.x, f.z, f.boost ? 34 : 18, f.boost ? 3.6 : 2.2); f.boost = 0; Snd.splash(.5, Math.hypot(f.x - camera.position.x, f.z)); }
+      if (f.jump <= 0) { splash(f.x, f.z, f.boost ? 34 : 18, f.boost ? 3.6 : 2.2); f.boost = 0; }   // 跳ねる音は鳴らさない(数が多く、パンパンとうるさい)
       wiggle(f, .2); continue;
     }
     if (f.sp === 'bora' && f.y > -1.2 && Math.random() < dt * (f.school.fever ? .09 : .028) && fish.filter(x => x.jump > 0).length < JUMPS) { f.jump = .9; splash(f.x, f.z, 12, 1.8); continue; }
@@ -511,6 +511,7 @@ function renderUI() {
     <button id="release" ${inv.bag.length ? '' : 'disabled'}>1匹 放流する</button>`;
   $('release').onclick = () => {
     const e = inv.bag.pop(); if (!e) return;
+    if (trophy && trophy.catch.entry === e) endTrophy();                   // 吊るしている魚を放流した
     if (!(point.min && e.len < point.min)) { const f = newFish(schools.find(s => s.sp === e.sp && !s.fever), e.len); f.x = camera.position.x; f.z = -2; f.y = -.3; }
     splash(camera.position.x, -2.5, 18, 2.4); Snd.splash(1);
     save(); renderUI();
@@ -736,6 +737,7 @@ function endTrophy() {
 }
 function updateTrophy(dt) {
   catchHook.visible = catchLine.visible = !!trophy && !walking;
+  if (trophy) trophy.f.m.visible = !walking;                               // 散策中は竿ごとしまう
   if (!trophy) return;
   const R = trophy, f = R.f, h = HANG[R.part] || HANG['胴']; R.t += dt;
   const k = ease(R.t / .7), d = Math.max(.72, f.len * 2.3), size = clamp(f.len * .28, .065, .14);
@@ -763,7 +765,6 @@ function updateTrophy(dt) {
     P.setXYZ(i, p.x, p.y, p.z);
   }
   P.needsUpdate = true;
-  if (R.t > 3.2) endTrophy();
 }
 
 function updateRig(dt, t) {

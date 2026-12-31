@@ -120,7 +120,7 @@ function updateEvents(dt) {
     S.leap = rnd(.15, .5);
     const s = S.list[Math.floor(Math.random() * S.list.length)];
     const near = fish.filter(f => f.sp === 'bora' && f.jump <= 0 && !(rig && rig.fish === f) && !(thief && thief.f === f) && Math.hypot(f.x - s.x, f.z - s.z) < 9);
-    if (near.length) { const f = near[Math.floor(Math.random() * near.length)]; f.y = -.2; f.jump = .9; f.boost = rnd(1.8, 3); splash(f.x, f.z, 16, 2.4); Snd.splash(.6, Math.hypot(f.x - camera.position.x, f.z)); }
+    if (near.length) { const f = near[Math.floor(Math.random() * near.length)]; f.y = -.2; f.jump = .9; f.boost = rnd(1.8, 3); splash(f.x, f.z, 16, 2.4); }
   }
 }
 

@@ -131,6 +131,7 @@ function feed(index) {
   const P = nearestPet(); if (!P || !walking) return;
   const e = inv.bag[index]; if (!e) return;
   inv.bag.splice(index, 1);
+  if (trophy && trophy.catch.entry === e) endTrophy();                     // 吊るしている魚をあげた
   const m = fishModel(e.sp, e.len); scene.add(m);
   const dx = spot.x - P.x, dz = spot.z - P.z, d = Math.hypot(dx, dz) || 1, k = Math.min(.55, d * .5);
   const x = P.x + dx / d * k, z = P.z + dz / d * k;
