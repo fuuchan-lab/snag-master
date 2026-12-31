@@ -272,56 +272,79 @@ const Animals = (() => {
       add(g, new THREE.TubeGeometry(lead, 16, .009, 8), solid(0x191d21, 14));   // 翼の骨
       return g;
     });
-    const skin = solid(0x1c1c1c, 40);
+    const plumage = solid(0x14171b, 14), skin = solid(0x35312f, 55), webMat = new THREE.MeshPhongMaterial({ color: 0x2a2726, shininess: 40, side: THREE.DoubleSide });   // 水かきは裏からも見える
     const legs = [-1, 1].map(s => {
       const g = new THREE.Group(); g.position.set(s * .034, .13, -.005); root.add(g);
       const shank = new THREE.Group(); shank.position.y = -.06; g.add(shank);
-      add(g, new THREE.CylinderGeometry(.022, .015, .085, 8), skin, 0, .085 / 2, 0); orb(g, skin, 0, 0, 0, .015);   // 腿は胴の中まで
-      add(g, new THREE.CylinderGeometry(.015, .0085, .06, 8), skin, 0, -.06 / 2, 0);
+      add(g, new THREE.CylinderGeometry(.022, .015, .085, 12), plumage, 0, .085 / 2, 0); orb(g, plumage, 0, 0, 0, .015); orb(g, plumage, 0, .085, 0, .022);   // 腿は胴の中まで
+      add(g, new THREE.CylinderGeometry(.015, .0085, .06, 12), plumage, 0, -.06 / 2, 0);
       orb(shank, skin, 0, 0, 0, .0085 * 1.25);
       add(shank, new THREE.CylinderGeometry(.0085, .0085 * .85, .13 - .06, 8), skin, 0, -(.13 - .06) / 2, 0);
       const foot = new THREE.Group(); foot.position.y = -(.13 - .06) + .003; shank.add(foot);
-      const f = new THREE.BufferGeometry(); f.setFromPoints([V3(0, 0, -.006), V3(-.072 * .62, 0, .072 * .9), V3(0, 0, .072 * .72), V3(0, 0, -.006), V3(0, 0, .072 * .72), V3(.072 * .62, 0, .072 * .9)]); f.computeVertexNormals();
-      add(foot, f, skin, 0, 0, 0);
-      for (const k of [-1, 0, 1]) { const c = add(foot, new THREE.CylinderGeometry(.0024, .0038, .072, 6), skin, k * .072 * .3, .002, .072 * .48); c.rotation.set(Math.PI / 2, 0, -k * .6); }
-      add(foot, new THREE.CylinderGeometry(.0018, .003, .072 * .4, 6), skin, 0, .004, -.072 * .22).rotation.x = Math.PI / 2;
+      // 足: 前の3本と、内側へ向く後ろの1本。ウは4本とも水かきでつながり、外の指がいちばん長い
+      const toes = [[-2.2, .036], [-.42, .054], [.06, .072], [.52, .08]].map(([a, l]) => V3(Math.sin(a) * l * s, .004, Math.cos(a) * l));
+      const web = [], O = V3(0, .008, 0);
+      for (let i = 0; i < 3; i++) { const p = toes[i], q = toes[i + 1], m = p.clone().add(q).multiplyScalar(i ? .44 : .36); web.push(O, p, m, O, m, q); }   // ふちは指の間で少しへこむ
+      const f = new THREE.BufferGeometry().setFromPoints(web); f.computeVertexNormals(); add(foot, f, webMat, 0, 0, 0);
+      for (const p of toes) {
+        const len = p.length(), c = add(foot, new THREE.CylinderGeometry(.0036, .006, len, 8), skin, p.x / 2, .006, p.z / 2); c.quaternion.setFromUnitVectors(V3(0, 1, 0), p.clone().setY(-.002).normalize());
+        orb(foot, skin, p.x * .55, .006, p.z * .55, .0058); orb(foot, skin, p.x, .0045, p.z, .004);          // 指の節と先
+        const u = p.clone().setY(0).normalize(), claw = add(foot, new THREE.ConeGeometry(.0026, .012, 6), solid(0x0e0d0c, 70), p.x + u.x * .006, .004, p.z + u.z * .006); claw.quaternion.setFromUnitVectors(V3(0, 1, 0), u.setY(-.25).normalize());
+      }
+      orb(foot, skin, 0, .006, 0, .0095);
       g.userData.shank = shank; g.userData.foot = foot; return g;
     });
     const stride = phase => legs.forEach((l, i) => {
       const u = phase + i * Math.PI, lift = Math.max(0, -Math.cos(u));
       l.rotation.x = Math.sin(u) * .45; l.userData.shank.rotation.x = lift * .9; l.userData.foot.rotation.x = -l.rotation.x - l.userData.shank.rotation.x + lift * .5;
     });
+    let open = 0, lastT = -1e9; let reachBack = 0; const headQ = new THREE.Quaternion();   // reachBack: 羽づくろいで首を引く量
     function pose(mode, t, phase, act) {                                    // mode: stand / walk / eat / fly / hold。act: 丸のみ中の首の動き
       const fly = mode === 'fly', eat = mode === 'eat', walk = mode === 'walk';
-      const dry = mode === 'stand' && Math.sin(t * .25 + phase) > .55;        // 羽を広げて乾かす
+      const want = mode === 'stand' && Math.sin(t * .25 + phase) > .55 ? 1 : 0, dt = t - lastT; lastT = t;   // 羽を広げて乾かす
+      if (fly || dt < 0 || dt > .5) open = want; else open += clamp(want - open, -dt / (mode === 'stand' ? 1.5 : .6), dt / 1.7);   // 1.7秒かけて開き、閉じる時も少しずつ
+      const e = open * open * (3 - 2 * open), dry = e > .06;                  // e: 開き具合(0〜1)。閉じた形が重なる所で、たたんだ翼と入れ替える
       wings.forEach((w, i) => {
         const s = i ? 1 : -1; w.visible = fly;
         w.rotation.set(0, 0, fly ? s * Math.sin(t * 9 + phase) * .55 : 0);
       });
-      dryWings.forEach((w, i) => { const s = i ? 1 : -1; w.visible = dry; w.rotation.z = s * Math.sin(t * 1.7 + phase) * .05; w.rotation.y = s * Math.sin(t * 1.7 + phase + 1) * .05; });
-      folded.visible = !fly && !dry; legs.forEach(l => { l.rotation.x = fly ? 1.35 : 0; l.userData.shank.rotation.x = l.userData.foot.rotation.x = 0; });
+      dryWings.forEach((w, i) => { const s = i ? 1 : -1; w.visible = dry;
+        const lift = clamp(e * 1.5, 0, 1), out = clamp(e * 1.35 - .35, 0, 1);     // 先に持ち上げ、続いて後ろから横へ広げる
+        w.rotation.set(0, s * ((1 - lift) * 1.42 + (1 - out) * .12 + Math.sin(t * 1.7 + phase + 1) * .05 * e), s * ((1 - lift) * -.2 + Math.sin(lift * Math.PI) * .22 + Math.sin(t * 1.7 + phase) * .05 * e));
+        w.scale.set(.62 + .38 * out, .42 + .58 * lift, 1);
+      });
+      folded.visible = !fly && !dry;
+      legs.forEach(l => { l.position.y = .13; l.position.z = -.005; l.rotation.x = fly ? 1.35 : 0; l.userData.shank.rotation.x = 0; l.userData.foot.rotation.x = fly ? 1.4 : 0; l.userData.foot.scale.x = fly ? .45 : 1; });   // 飛ぶ時は、指をすぼめて後ろへ流す
       body.rotation.x = eat ? .3 : fly ? 0 : -.3; body.position.y = fly ? 0 : eat ? -.02 : -.004; body.position.z = 0;
-      const stand = mode === 'stand', preen = stand && !dry && during(t + phase * 2, 10, 0, 2.6), side = hash(Math.floor((t + phase * 2) / 10), 4, 2) < .5 ? -1 : 1;
-      head.rotation.order = 'XYZ';
+      const stand = mode === 'stand', preen = stand && !e && during(t + phase * 2, 10, 0, 2.6), side = hash(Math.floor((t + phase * 2) / 10), 4, 2) < .5 ? -1 : 1;
+      head.rotation.order = preen ? 'XYZ' : 'YXZ';
       if (preen) head.rotation.set(.8 + Math.sin(t * 13) * .18, side * 1.9, side * .25);
       else head.rotation.set(eat ? -.5 + Math.max(0, Math.sin(t * 8)) * .4 : fly ? 0 : .3 + glance(t, phase + 2, 2.9) * .16, stand ? glance(t, phase, 2.3) * .75 : 0, 0);
-      head.position.z = .145 + (walk ? Math.sin(phase * 2) * .02 : preen ? -.04 : 0);
+      head.position.z = .145 + (walk ? Math.sin(phase * 2) * .02 : 0) - (reachBack += ((preen ? .04 : 0) - reachBack) * (1 - Math.exp(-clamp(dt, 0, 1) * 7)));
       body.rotation.z = walk ? Math.sin(phase) * .11 : 0;                                // よちよち歩く
       if (walk) stride(phase);
       const up = act ? act.up : 0, bulge = act ? act.bulge : 0, reach = act && act.reach || 0;
-      if (dry) { body.rotation.x = -.55; body.position.z = .06; head.rotation.set(.45, 1.15 + glance(t, phase, 2.3) * .35, 0, 'YXZ'); }   // 体を起こして横を向く
+      if (e) { const to = (a, b) => a + (b - a) * e; body.rotation.x = to(body.rotation.x, -.55); body.position.z = .06 * e; head.rotation.set(to(head.rotation.x, .45), to(head.rotation.y, 1.15 + glance(t, phase, 2.3) * .35), 0); }   // 体を起こして横を向く
       head.position.y = .43 + .072 * up; head.position.z += -.035 * up;
+      if (stand && dt >= 0 && dt < .5) head.quaternion.copy(headQ.slerp(head.quaternion.clone(), 1 - Math.exp(-dt * 7)));   // 羽づくろいなどで首の向きが変わる時も、急に飛ばない
+      headQ.copy(head.quaternion);
       if (act) { body.rotation.x = -.3 - .18 * up; head.rotation.set(-(.75 + .4 * act.tip) * up, act.shake, 0); }
       if (reach) {                                                          // 水の中: 首と体をまっすぐにして、後ろへ伸ばした両足で一緒に水をける
-        const kick = Math.pow(Math.max(0, Math.sin(t * 7)), 2) * .55;
         body.rotation.x *= 1 - reach; head.rotation.x *= 1 - reach; head.position.y += (.272 - head.position.y) * reach; head.position.z += (.302 - head.position.z) * reach;
-        legs.forEach(l => { l.rotation.x = (1.75 - kick) * reach; l.userData.foot.rotation.x = (.9 - kick) * reach; });
+              }
+      if (reach || me.float) {                                              // 水に浮く時は、足を腹の下へたたんで後ろへ向ける。潜る時は、後ろへ伸ばしてける
+        const kick = Math.pow(Math.max(0, Math.sin(t * 7)), 2) * .55, on = Math.max(reach, me.float), mix = (a, b) => (a + (b - a) * reach) * on;
+        legs.forEach(l => {
+          l.position.y = .13 + mix(.022, .035); l.position.z = -.005 + mix(-.1, -.085);
+          l.rotation.x = mix(1.25, 1.65 - kick); l.userData.foot.rotation.x = mix(1.6, 1 - kick); l.userData.foot.scale.x = 1 - mix(.6, 0);
+        });
       }
       gapeTo(act ? act.gape : 0);
       shapeNeck(up, bulge, act ? act.at : 0, reach);
     }
+    const me = { g: root, head, wings, legs, pose, name: 'ウ', float: 0 };     // float: 水に浮いている(1)
     pose('fly', 0, 0);
-    return { g: root, head, wings, legs, pose, name: 'ウ' };
+    return me;
   }
   // ---------------- トビ（とんび） ----------------
   // 原点は足でつかむ所。体はその上

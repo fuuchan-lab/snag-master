@@ -281,7 +281,7 @@ function endHunt() {
 }
 function startHunt() {
   const H = hunter;
-  if (!H.a) { H.a = Animals.cormorant(); H.a.g.scale.setScalar(HUNT_SCALE); H.a.g.rotation.order = 'YXZ'; scene.add(H.a.g); }
+  if (!H.a) { H.a = Animals.cormorant(); H.a.float = 1; H.a.g.scale.setScalar(HUNT_SCALE); H.a.g.rotation.order = 'YXZ'; scene.add(H.a.g); }
   const side = Math.random() < .5 ? -1 : 1;
   H.x = camera.position.x + side * rnd(2.4, 4); H.z = rnd(-7.5, -5); H.t = 0; H.at = point; H.mode = 'swim';
   H.h = Math.atan2(camera.position.x - H.x, camera.position.z - H.z) - side * rnd(1.2, 1.5);   // 横顔が見える向き(手前へは少しだけ)
