@@ -998,7 +998,18 @@ addEventListener('keydown', e => {
   if (e.code === 'Space') { e.preventDefault(); if (!e.repeat && rig && (rig.mode === 'wait' || rig.mode === 'fight')) click(); }   // シャクる・引き上げる
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
-$('start').onclick = () => { $('title').style.display = 'none'; playing = true; Snd.init(); };
+// 操作の説明(PC): 出してから少したつと下に隠れる。クリックで出し入れする
+const HELP_SHOW = 12000;
+let helpTimer = 0;
+function showHelp(open) {
+  const h = $('help'); clearTimeout(helpTimer);
+  h.dataset.tab = window.gameLang === 'en' ? '▲ Controls' : '▲ 操作の説明';
+  h.classList.toggle('folded', !open);
+  if (open) helpTimer = setTimeout(() => showHelp(false), HELP_SHOW);
+}
+$('help').addEventListener('click', () => showHelp($('help').classList.contains('folded')));
+new MutationObserver(() => { if (playing) showHelp(true); }).observe($('help'), { childList: true });   // 散策などで中身が変わったら、もう一度見せる
+$('start').onclick = () => { $('title').style.display = 'none'; playing = true; Snd.init(); showHelp(true); };
 
 // ---------------- 毎コマ ----------------
 let last = performance.now(), T = 0, waveT = 0, gullT = 2;

@@ -15,6 +15,11 @@
   #hud{left:12px;top:12px}
   #side{right:12px;top:12px;width:220px;max-height:calc(100% - 220px);overflow:auto}
   #help{left:12px;bottom:12px;font-size:12px;opacity:.85}
+  /* PC: 操作の説明は、しばらくすると下に隠れる。見出しをクリックすると出てくる */
+  body:not(.touch) #help{transition:transform .5s ease;cursor:pointer}
+  body:not(.touch) #help.folded{transform:translateY(calc(100% - 22px))}
+  body:not(.touch) #help::before{content:attr(data-tab);position:absolute;left:0;right:0;top:0;height:30px;line-height:30px;padding-left:12px;border-radius:inherit;background:#10222e;opacity:0;pointer-events:none;transition:opacity .3s}
+  body:not(.touch) #help.folded::before{opacity:1}
   button{font:inherit;font-size:13px;color:#fff;background:#1f6f8b;border:0;border-radius:6px;padding:4px 10px;cursor:pointer}
   button:disabled{background:#46545c;cursor:default;opacity:.7}
   #power{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);width:300px;display:none;pointer-events:none;text-align:center;font-weight:700;font-size:14px;text-shadow:0 1px 3px #000}
@@ -132,6 +137,7 @@ addEventListener('error', e => {
 <script src="game.js"></script>
 <script src="mobile.js"></script>
 <script src="walk.js"></script>
+<script src="foliage.js"></script>
 <script src="points.js"></script>
 <script src="events.js"></script>
 <div data-appver style="position:fixed;left:0;right:0;bottom:env(safe-area-inset-bottom,0px);z-index:40;color:#fff;text-shadow:0 0 3px #000"></div>
