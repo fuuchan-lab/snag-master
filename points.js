@@ -132,7 +132,14 @@ const floaters = (x, z, parent) => { const g = new THREE.Group(); g.position.set
   const leg = cylg(.2, .5, 1.5, 8), up = V(0, 1, 0), dirs = [V(0, 1, 0), V(.943, -.333, 0), V(-.471, -.333, .816), V(-.471, -.333, -.816)];
   const tetra = (x, y, z, k) => { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.set(rnd(0, 6), rnd(0, 6), 0); g.scale.setScalar(k); offshore.add(g); for (const d of dirs) { const m = add(leg, lam(0xa9a69b), d.x * .65, d.y * .65, d.z * .65, g); m.quaternion.setFromUnitVectors(up, d); } };
   for (const side of [-1, 1]) for (let i = 0; i < 90; i++) { const u = Math.random(); tetra(side * (12.5 + u * 8 + rnd(0, 1.5)), -.6 + u * rnd(1.5, 4), rnd(-30, -1), rnd(.9, 1.6)); }
-  for (let i = 0; i < 30; i++) tetra(rnd(9, 22), rnd(-.4, 1.2), rnd(-47, -40), rnd(1, 1.5));
+  { // 大きな灯台の下の堤防: 海底から立つコンクリートの堤体を沖の右手へ延ばし、外海側に胸壁、両側と先端に消波ブロック
+    const concrete = lam(0x97958c), cap = lam(0xaaa89e);
+    add(box(152, 5.6, 5), concrete, 84, -1, -44, offshore);                     // 上面は y = 1.8(x: 8〜160)
+    add(box(142, .7, .8), cap, 89, 2.15, -46.1, offshore);                      // 胸壁
+    add(cylg(2.6, 2.9, .4, 24), cap, 15, 1.9, -44, offshore);                   // 灯台の土台(上面 y = 2.1)
+    for (let x = 8; x < 66; x += 1.6) for (const s of [-1, 1]) tetra(x + rnd(-.5, .5), rnd(-.3, .7), -44 + s * rnd(3, 4), rnd(1, 1.35));
+    for (let i = 0; i < 14; i++) tetra(rnd(5.5, 8), rnd(-.3, .8), rnd(-47, -41), rnd(1, 1.35));
+  }
   add(cylg(1.3, 2, 12, 20), phong(0xf1f1ec, 30), 15, 8, -44, offshore); add(cylg(1.7, 1.7, .4, 20), phong(0x333333), 15, 14.2, -44, offshore);
   add(cylg(.9, .9, 1.6, 12), phong(0x9fd8e8, 140), 15, 15.2, -44, offshore); add(new THREE.ConeGeometry(1.3, 1.3, 16), red, 15, 16.6, -44, offshore); add(cylg(1.66, 1.72, 2, 20), red, 15, 7, -44, offshore);
   for (const [x, z, r] of [[-130, -300, 34], [-92, -320, 20], [190, -360, 46]]) { const m = add(new THREE.SphereGeometry(r, 20, 10), lam(0x42604a), x, -r * .45, z, offshore); m.scale.y = .8; }
