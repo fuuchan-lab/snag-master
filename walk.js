@@ -11,7 +11,33 @@ const AREAS = [
 let area = AREAS[0];
 const groundY = z => area === AREAS[2] && z < 2.2 ? -.6 + (z + 3.5) / 5.7 * 2.1 : DECK;   // 砂浜は波打ち際へ下る
 const spot = { x: 0, z: 4 };
-const blocked = (x, z) => x < area.x0 || x > area.x1 || z < area.z0 || z > area.z1 || area.solid.some(b => x > b[0] - .3 && x < b[1] + .3 && z > b[2] - .3 && z < b[3] + .3);
+const blocked = (x, z, r = .3) => x < area.x0 || x > area.x1 || z < area.z0 || z > area.z1 ||
+  area.solid.some(b => x > b[0] - .3 && x < b[1] + .3 && z > b[2] - .3 && z < b[3] + .3) ||
+  area.things.some(b => x > b[0] - r && x < b[1] + r && z > b[2] - r && z < b[3] + r);
+const PET_R = .42;                                                          // 生き物の体の大きさ(頭や尾が物に入らないように)
+// 置いてある物を形から拾う: 足もとから胸の高さにかかる物は、通り抜けられない。建物などの大きな物は solid に書いてある
+for (const a of AREAS) a.things = [];
+function findThings(a, roots) {
+  const list = [], box3 = new THREE.Box3(), one = new THREE.Box3(), m = new THREE.Matrix4();
+  const take = (b, o) => {
+    const w = b.max.x - b.min.x, d = b.max.z - b.min.z, x = (b.min.x + b.max.x) / 2, z = (b.min.z + b.max.z) / 2, y = groundY(z);
+    if (b.max.x < a.x0 || b.min.x > a.x1 || b.max.z < a.z0 || b.min.z > a.z1) return;
+    if (b.max.y < y + .16 || b.min.y > y + .8) return;                        // 低いものはまたげる。高いものは下をくぐれる
+    if (Math.max(w, d) < .07 || Math.min(w, d) > 3) return;                   // 草の茎は通れる。地面や建物は対象外
+    list.push([b.min.x, b.max.x, b.min.z, b.max.z]);
+  };
+  const visit = o => {
+    if (!o.visible || o.userData.soft) return;
+    if (o.isMesh) {
+      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      if (o.isInstancedMesh) for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m); take(one.copy(o.geometry.boundingBox).applyMatrix4(m.premultiply(o.matrixWorld)), o); }
+      else take(box3.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld), o);
+    }
+    o.children.forEach(visit);
+  };
+  for (const r of roots) { r.updateMatrixWorld(true); visit(r); }
+  a.things = list;
+}
 
 function buildProps() {
   const roof = aged('#66767a', { ribs: 16, rust: 2, rx: 3 }), post = aged('#7a7e7c', { rust: 1.6, ry: 2 });
@@ -82,8 +108,13 @@ function goTo(P, x, z, speed, dt, stop) {                                   // �
   let turn = Math.atan2(dx, dz) - P.h; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); P.h += clamp(turn, -dt * 5, dt * 5);
   if (d <= stop + .02) return Math.abs(turn) < .5;
   const step = Math.min(speed * dt, d - stop), nx = P.x + dx / d * step, nz = P.z + dz / d * step;
-  if (blocked(nx, nz)) { P.state = 'idle'; P.t = 0; return false; }
-  P.x = nx; P.z = nz; P.phase += step * (P.type === 'cat' ? 22 : 30);
+  let mx = nx, mz = nz;
+  if (blocked(mx, mz, PET_R)) {                                             // 物があれば、横へよけて回り込む
+    const ang = Math.atan2(dx, dz), side = [.8, -.8, 1.5, -1.5].map(k => ang + k * (P.side || (P.side = Math.random() < .5 ? -1 : 1))).find(t => !blocked(P.x + Math.sin(t) * step, P.z + Math.cos(t) * step, PET_R));
+    if (side === undefined || (P.stuck = (P.stuck || 0) + dt) > 4) { P.state = 'idle'; P.t = 0; P.stuck = 0; P.side = 0; return false; }
+    mx = P.x + Math.sin(side) * step; mz = P.z + Math.cos(side) * step; P.h = side;
+  } else { P.stuck = 0; P.side = 0; }
+  P.x = mx; P.z = mz; P.phase += step * (P.type === 'cat' ? 22 : 30);
   return false;
 }
 function wants(P, dt) {                                                    // 一度もらった子は、ついて来る頻度が下がる
@@ -103,7 +134,7 @@ function overlap(A, B) {                                                    // �
   }
   return best;
 }
-function shift(P, dx, dz) { if (blocked(P.x + dx, P.z + dz)) return false; P.x += dx; P.z += dz; return true; }
+function shift(P, dx, dz) { if (blocked(P.x + dx, P.z + dz, PET_R)) return false; P.x += dx; P.z += dz; return true; }
 function bounce(P, nx, nz) {                                                // nx, nz の方へ跳ねる
   P.kick = { t: 0, x: nx, z: nz }; P.bumpWait = 1.1;
   if (P.food) { P.state = 'walk'; P.food.arrived = false; }                  // 食べている途中なら、あとで魚の所へ戻る
@@ -195,7 +226,8 @@ function setWalking(on) {
   if (!playing || walking === on) return;
   walking = on; charge = null; drawPower(); clearRig(); updateLand();
   if (thief && thief.mode === 'hand') { thief.mode = 'leave'; thief.t = 0; }
-  if (on) { spot.x = px; spot.z = 1.6; yaw = Math.PI; pitch = -.3; }
+  if (on) { spot.x = px; spot.z = 1.6; yaw = Math.PI; pitch = -.3;
+    for (let k = 1; blocked(spot.x, spot.z) && k < 60; k++) spot.x = px + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * .25; }   // 物の上に立たない
   else { px = clamp(spot.x, -12, 12); yaw = 0; pitch = -.38; }
   hand.visible = !on; $('move').style.display = on ? 'none' : ''; showPoints(false); $('layers').style.display = on ? 'none' : ''; $('pad').style.display = on ? 'grid' : 'none';
   $('stop').textContent = on ? '釣りに戻る' : '中止（エリア散策）';

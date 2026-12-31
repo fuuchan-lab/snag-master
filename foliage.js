@@ -347,7 +347,7 @@ function makeDuneGrass(){ const gb = _GB(), n = 9;                              
       mesh.setMatrixAt(i, m.compose(V(t.x, t.y - .03, t.z), q, V(t.s, t.s * R(.8, 1.4), t.s)));
       mesh.setColorAt(i, c.setHSL(R(.22, .3), R(.35, .6), R(.82, 1)));
     });
-    mesh.frustumCulled = false; parent.add(mesh);
+    mesh.frustumCulled = false; mesh.userData.soft = true; parent.add(mesh);   // 草は踏んで通れる
   }
   return { plant, scatter, grass };
 })();

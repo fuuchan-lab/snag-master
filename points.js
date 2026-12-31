@@ -489,9 +489,10 @@ function updateLand() {
   scenery.forEach((g, i) => { g.visible = i === inv.point; });
   harbor.quay.visible = !look.beach; harbor.decor.visible = inv.point === 0; harbor.slab.visible = inv.point !== 1;
   harbor.boats.visible = look.boats; harbor.wall.visible = look.wall;
+  findThings(area, [scenery[inv.point], harbor.quay, harbor.decor]);
   for (const P of pets) {
     P.a.g.visible = !(look.beach && P.type === 'cat');
-    for (let n = 0; blocked(P.x, P.z) && n < 40; n++) { P.x = rnd(-14, 14); P.z = rnd(1.4, 10); P.state = 'idle'; }
+    for (let n = 0; blocked(P.x, P.z, PET_R) && n < 80; n++) { P.x = rnd(-14, 14); P.z = rnd(1.4, 10); P.state = 'idle'; }
     P.kick = null;
   }
   collidePets(false);
@@ -615,13 +616,13 @@ const moonDisc = skyDisc(56, g => {
   g.restore();
 }, 512);
 
-// 星。低い空ほど多く、ひとつずつまたたく
+// 星。低い空ほど多い。明るさは一定(点滅しない)
 const stars3d = (() => {
   const N = 900, pos = [], seed = [];
   for (let i = 0; i < N; i++) { const d = dirOf(1.5 + 75 * Math.pow(Math.random(), 1.8), Math.random() * 360).multiplyScalar(530); pos.push(d.x, d.y, d.z); seed.push(Math.random()); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('seed', new THREE.Float32BufferAttribute(seed, 1));
-  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { night: { value: 0 }, time: sky.material.uniforms.time, px: { value: Math.min(2, window.devicePixelRatio || 1) } },
-    vertexShader: 'attribute float seed; uniform float night, time, px; varying float a; void main(){ a = night*(0.45+0.55*seed)*(0.72+0.28*sin(time*(1.2+seed*3.0)+seed*40.0)); gl_PointSize = px*(1.6+2.2*seed*seed*seed); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { night: { value: 0 }, px: { value: Math.min(2, window.devicePixelRatio || 1) } },
+    vertexShader: 'attribute float seed; uniform float night, px; varying float a; void main(){ a = night*(0.45+0.55*seed); gl_PointSize = px*(1.6+2.2*seed*seed*seed); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
     fragmentShader: 'varying float a; void main(){ float d = length(gl_PointCoord - 0.5); gl_FragColor = vec4(0.92, 0.95, 1.0, a*(1.0 - smoothstep(0.25, 0.5, d))); }' });
   const s = new THREE.Points(g, m); s.frustumCulled = false; scene.add(s); return s;
 })();
@@ -781,6 +782,7 @@ addShip('fishing', -190, -140, 1, 1.4, 1, 'trawler');               // 網を曳
 let cloudT = 0;
 function updateShips(dt) {
   cloudT += dt;
+  { const o = clamp((sun.light - .55) / .3, 0, 1); harbor.fuji.visible = o > .01; harbor.fuji.material.opacity = o; }   // 富士山は昼と夕方だけ見える
   hullDim.value = 1 - .48 * clamp((.85 - sun.light) / .3, 0, 1);
   for (const c of harbor.clouds) {                                          // 山頂の雲: ゆっくり流れ、出たり消えたり
     const w = cloudT / c.period * 6.2832 + c.phase;

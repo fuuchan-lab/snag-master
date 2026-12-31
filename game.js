@@ -370,6 +370,28 @@ function buildHarbor() {
       g.setIndex(idx); g.computeVertexNormals();
       add(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false })   /* 霞みは色に入れてある */, 0, 0, 0, harbor.hills);
     };
+    // 富士山: 山並みのずっと奥。裾を長く引く反った斜面と、平らで欠けのある頂、沢に沿って筋になる雪
+    { const CX = -34, Z = -420, H = 46, R = 112, TOP = 7, X = 300, Y = 60, pos = [], color = [], idx = [];
+      const rock = new THREE.Color(0x566b8c), snow = new THREE.Color(0xf3f6fb), far = new THREE.Color(0xb4ccdb), c = new THREE.Color();
+      for (let i = 0; i <= X; i++) {
+        const x = -R + 2 * R * i / X, r = Math.abs(x);
+        const top = r <= TOP ? H - 1.6 + (vn(x * .55, 2.3) - .5) * 3.2 + Math.pow(r / TOP, 4) * 1.6                      // 火口のふち
+          : H * Math.pow(1 - (r - TOP) / (R - TOP), 2.05) + (fbm(x * .09, 8.1) - .5) * 1.8;
+        for (let j = 0; j <= Y; j++) {
+          const y = -3 + (top + 3) * j / Y, h = clamp(y / H, 0, 1), a = x / (H - y + 14);                                  // a: 頂から放射する沢の向き
+          const streak = fbm(a * 11 + 3, h * 1.3), line = .66 - (streak - .5) * .62 + (vn(x * .5, y * .35) - .5) * .06;
+          c.copy(rock).multiplyScalar(.82 + .36 * fbm(a * 7, h * 3));
+          c.lerp(snow, clamp((h - line) * 14, 0, 1) * (.9 + .1 * streak));
+          c.multiplyScalar(x < 0 ? 1.04 : .94);
+          c.lerp(far, clamp(.56 + .44 * Math.pow(1 - h, 2.4), 0, .97));               // 遠影: 全体に霞み、ふもとは空に溶ける
+          pos.push(CX + x, y, Z); color.push(c.r, c.g, c.b);
+        }
+      }
+      for (let i = 0; i < X; i++) for (let j = 0; j < Y; j++) { const a = i * (Y + 1) + j, b = a + Y + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+      g.setIndex(idx); g.computeVertexNormals();
+      harbor.fuji = add(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false, transparent: true }), 0, 0, 0, harbor.hills);
+    }
     harbor.peaks = [];                                                       // 雲がかかる高い峰
     range(-372, 16, 16, 30, 4.7, 0x52707e, 0xb4ccdb, .42);                  // 奥の峰
     range(-335, 22, 8, 17, 1.3, 0x3d5a40, 0xa3bcc8, .2);                   // 手前の山並み
