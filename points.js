@@ -692,15 +692,34 @@ const moonDisc = skyDisc(56, g => {
   g.restore();
 }, 512);
 
-// 星。低い空ほど多い。明るさは一定(点滅しない)
+// 星空は天球。実在の星を、北の空の北極星を中心に、1時間に15度ずつ回す(正面が北、北緯35度)
 const stars3d = (() => {
-  const N = 900, pos = [], seed = [];
-  for (let i = 0; i < N; i++) { const d = dirOf(1.5 + 75 * Math.pow(Math.random(), 1.8), Math.random() * 360).multiplyScalar(530); pos.push(d.x, d.y, d.z); seed.push(Math.random()); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('seed', new THREE.Float32BufferAttribute(seed, 1));
-  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { night: { value: 0 }, px: { value: Math.min(2, window.devicePixelRatio || 1) } },
-    vertexShader: 'attribute float seed; uniform float night, px; varying float a; void main(){ a = night*(0.45+0.55*seed); gl_PointSize = px*(1.6+2.2*seed*seed*seed); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-    fragmentShader: 'varying float a; void main(){ float d = length(gl_PointCoord - 0.5); gl_FragColor = vec4(0.92, 0.95, 1.0, a*(1.0 - smoothstep(0.25, 0.5, d))); }' });
-  const s = new THREE.Points(g, m); s.frustumCulled = false; scene.add(s); return s;
+  const R = 530, LAT = 35 * Math.PI / 180, D = Math.PI / 180, S = window.SKY_DATA;
+  const POLE = V(0, Math.sin(LAT), -Math.cos(LAT)), MER = V(0, Math.cos(LAT), Math.sin(LAT)), EAST = V(1, 0, 0);
+  const at = (ra, dec) => POLE.clone().multiplyScalar(Math.sin(dec * D)).addScaledVector(MER, Math.cos(dec * D) * Math.cos(ra * D)).addScaledVector(EAST, Math.cos(dec * D) * Math.sin(ra * D)).multiplyScalar(R);
+  const night = { value: 0 }, px = { value: Math.min(2, window.devicePixelRatio || 1) };
+  const fade = 'smoothstep(0.004, 0.045, (mat3(modelMatrix)*position).y/530.0)';   // 地平線より下は消す
+  const group = new THREE.Group(); scene.add(group);
+  const add_ = o => { o.frustumCulled = false; group.add(o); return o; };
+  { const pos = [], size = [], col = [], c = new THREE.Color(), blue = new THREE.Color(0xbfd2ff), white = new THREE.Color(0xffffff), warm = new THREE.Color(0xffd2a0);
+    for (let i = 0; i < S.stars.length; i += 4) {
+      const [ra, dec, mag, bv] = S.stars.slice(i, i + 4), d = at(ra, dec), b = clamp((5.6 - mag) / 5.6, 0, 1.25);
+      pos.push(d.x, d.y, d.z); size.push(2.2 + 6.5 * Math.pow(b, 2), .5 + .5 * Math.min(1, b * 1.6));
+      if (bv < .5) c.copy(blue).lerp(white, clamp((bv + .1) / .6, 0, 1)); else c.copy(white).lerp(warm, clamp((bv - .5) / 1.1, 0, 1));
+      col.push(c.r, c.g, c.b);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('look', new THREE.Float32BufferAttribute(size, 2)); g.setAttribute('tint', new THREE.Float32BufferAttribute(col, 3));
+    add_(new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { night, px },
+      vertexShader: `attribute vec2 look; attribute vec3 tint; uniform float night, px; varying float a; varying vec3 c; void main(){ a = night*look.y*${fade}; c = tint; gl_PointSize = px*look.x; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+      fragmentShader: 'varying float a; varying vec3 c; void main(){ float d = length(gl_PointCoord - 0.5); gl_FragColor = vec4(c, a*(0.75*(1.0 - smoothstep(0.14, 0.34, d)) + 0.35*(1.0 - smoothstep(0.1, 0.5, d)))); }' })));
+  }
+  const turn = (t, n) => {
+    const now = new Date(), doy = Math.floor((now - new Date(now.getFullYear(), 0, 1)) / 864e5);
+    const lst = (6.68 + .06571 * doy + t) % 24;                             // 地方恒星時: 今日の日付の星空になる
+    group.quaternion.setFromAxisAngle(POLE, -lst * 15 * D);
+    night.value = n;
+  };
+  return { group, turn };
 })();
 // 流れ星: 夜、ときどき尾を引いて流れる
 const meteor = (() => {
@@ -733,17 +752,18 @@ function moveSunMoon(dt) {
   let gap = clock.t - skyT; gap -= Math.round(gap / 24) * 24;               // 時間帯を選んで飛んだ時も、すーっと動かす
   skyT = (skyT + gap * Math.min(1, dt * 1.2) + 24) % 24;
   const t = skyT, se = along(SUN_PATH, t), me = along(MOON_PATH, t), night = clamp((.85 - sun.light) / .3, 0, 1);
-  const wide = clamp(camera.aspect / 1.6, .3, 1);                           // 縦長の画面では中央に寄せる
-  const sd = dirOf(se, wide * (t > 12 ? -33 + 19 * clamp((t - 15) / 2, 0, 1) : -14 - 19 * clamp((t - 6) / 2, 0, 1)));
-  const md = dirOf(me, wide * (24 - 22 * (((t - 18 + 24) % 24) / 12)));              // 月は夜のあいだに少しずつ横へ動く
+  const wide = clamp(camera.aspect / 1.6, .5, 1);                           // 縦長の画面では中央に寄せる
+  // 正面が北なので、太陽も月も右(東)から昇って左(西)へ沈む。出る側と沈む側は必ず反対
+  const sd = dirOf(se, wide * (28 - 56 * clamp((t - 4.8) / 14.6, 0, 1)));              // 5時ごろ右から、19時ごろ左へ
+  const md = dirOf(me, wide * (28 - 56 * clamp(((t - 19.4 + 24) % 24) / 9, 0, 1)));    // 19時半ごろ右から、4時半ごろ左へ
   sunDisc.position.copy(camera.position).addScaledVector(sd, 520); sunDisc.visible = se > -4;
   moonDisc.position.copy(camera.position).addScaledVector(md, 520); moonDisc.visible = me > -3 && !sunDisc.visible;
   const low = clamp(1 - (se - 2) / 22, 0, 1);                               // 低いほど赤い
   sunDisc.material.color.setRGB(1, 1 - .45 * low, 1 - .72 * low);
   SUN.copy(se > -3 ? sd : md);                                              // 水面の照り返しと空の明るみは、出ている方に合わせる
   moonShine.value = se > -3 ? 0 : night * clamp((me + 1) / 5, 0, 1);
-  stars3d.position.copy(camera.position); stars3d.rotation.y = skyT * .012; stars3d.visible = night > 0;
-  stars3d.material.uniforms.night.value = night;
+  stars3d.group.position.copy(camera.position); stars3d.group.visible = night > 0;
+  if (night > 0) stars3d.turn(t, night);
   updateMeteor(dt, night);
 }
 
@@ -858,7 +878,7 @@ addShip('fishing', -190, -140, 1, 1.4, 1, 'trawler');               // 網を曳
 let cloudT = 0;
 function updateShips(dt) {
   cloudT += dt;
-  { const o = clamp((along(SUN_PATH, skyT ?? clock.t) + 8) / 10, 0, 1); harbor.fuji.material.color.setRGB(.07 + .93 * o, .09 + .91 * o, .15 + .85 * o); }   // 富士山は夜も暗い影で残り、星・流れ星・月はその後ろに隠れる
+  { const o = clamp((along(SUN_PATH, skyT ?? clock.t) + 8) / 10, 0, 1); const d = 1 - .5 * nightDeep.value; harbor.fuji.material.color.setRGB((.07 + .93 * o) * d, (.09 + .91 * o) * d, (.15 + .85 * o) * d); }   // 富士山は夜も暗い影で残り、星・流れ星・月はその後ろに隠れる
   hullDim.value = 1 - .48 * clamp((.85 - sun.light) / .3, 0, 1);
   for (const c of harbor.clouds) {                                          // 山頂の雲: ゆっくり流れ、出たり消えたり
     const w = cloudT / c.period * 6.2832 + c.phase;
@@ -928,11 +948,13 @@ function updateBeacons(dt) {
 const DUSK_FADE = 45;                                                       // 秒(ゲーム内の約2時間)
 const sun = { tint: V(1, 1, 1), light: 1 }, fade = { from: V(1, 1, 1), light: 1, t: 0, sec: 0 };
 function paintSky() {
+  { const h = ((skyT ?? clock.t) - 19 + 24) % 24; nightDeep.value = clamp(h / 4, 0, 1) * clamp((10 - h) / 2, 0, 1); }   // 19時から暗くなり、23時〜3時がいちばん暗い
+  const dim = 1 - .45 * nightDeep.value;
   tint.value.copy(sun.tint);
   for (const { l, base } of lights) l.intensity = base * sun.light;
-  for (const m of harbor.hills.children) m.material.color.setRGB(sun.tint.x, sun.tint.y, sun.tint.z);   // 霧を使わない山も時間帯の色に
+  for (const m of harbor.hills.children) m.material.color.setRGB(sun.tint.x * dim, sun.tint.y * dim, sun.tint.z * dim);   // 霧を使わない山も時間帯の色に
   for (const m of harbor.upstream || []) m.material.color.setRGB(sun.tint.x, sun.tint.y, sun.tint.z);
-  scene.fog.color.copy(fogBase).multiply(new THREE.Color(sun.tint.x, sun.tint.y, sun.tint.z));
+  scene.fog.color.copy(fogBase).multiply(new THREE.Color(sun.tint.x * dim, sun.tint.y * dim, sun.tint.z * dim));
 }
 function updateSky(dt) {
   const p = cond.period;

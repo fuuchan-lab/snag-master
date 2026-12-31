@@ -23,10 +23,13 @@ scene.add(new THREE.HemisphereLight(0xd6ebff, 0x4a4a40, .75));
 const sunLight = new THREE.DirectionalLight(0xfff1d8, .85); sunLight.position.copy(SUN); scene.add(sunLight);
 
 // ---------------- 空と海 ----------------
+const nightDeep = { value: 0 };                  // 夜の更け具合(0〜1)。深夜ほど空を暗く
 const SKY_GLSL = `
+uniform float nightDeep;
 vec3 skyColor(vec3 d, vec3 sun){
   float h = clamp(d.y, 0.0, 1.0);
   vec3 c = mix(vec3(0.76,0.84,0.88), vec3(0.22,0.46,0.76), pow(h, 0.55));
+  c *= mix(vec3(1.0), vec3(0.3,0.32,0.42), nightDeep);
   float s = max(dot(d, sun), 0.0);
   return c + vec3(1.0,0.86,0.62) * (pow(s, 900.0)*1.6 + pow(s, 12.0)*0.18);
 }
@@ -34,7 +37,7 @@ float hash(vec2 p){ vec3 q = fract(vec3(p.xyx)*0.1031); q += dot(q, q.yzx+33.33)
 float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
   return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }`;
 const sky = new THREE.Mesh(new THREE.SphereGeometry(600, 32, 20), new THREE.ShaderMaterial({
-  side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { sun: { value: SUN }, time: { value: 0 } },
+  side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { sun: { value: SUN }, time: { value: 0 }, nightDeep },
   vertexShader: 'varying vec3 vd; void main(){ vd = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
   fragmentShader: SKY_GLSL + `
   uniform vec3 sun; uniform float time; varying vec3 vd;
@@ -42,13 +45,13 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(600, 32, 20), new THREE.Shad
     vec3 d = normalize(vd); vec3 c = skyColor(d, sun);
     vec2 p = d.xz/(d.y+0.18)*2.2 + vec2(time*0.008, 0.0);
     float n = noise(p)*0.55 + noise(p*2.3)*0.3 + noise(p*5.1)*0.15;
-    c = mix(c, vec3(0.96,0.97,0.98), smoothstep(0.5,0.82,n)*smoothstep(0.02,0.2,d.y)*0.85);
+    c = mix(c, vec3(0.96,0.97,0.98)*mix(1.0, 0.32, nightDeep), smoothstep(0.5,0.82,n)*smoothstep(0.02,0.2,d.y)*0.85);
     gl_FragColor = vec4(c, 1.0);
   }` }));
 scene.add(sky);
 
 const waterMat = new THREE.ShaderMaterial({
-  transparent: true, depthWrite: false, uniforms: { sun: { value: SUN }, time: { value: 0 } },
+  transparent: true, depthWrite: false, uniforms: { sun: { value: SUN }, time: { value: 0 }, nightDeep },
   vertexShader: 'varying vec3 wp; void main(){ vec4 w = modelMatrix*vec4(position,1.0); wp = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }',
   fragmentShader: SKY_GLSL + `
   uniform vec3 sun; uniform float time; varying vec3 wp;
@@ -1240,7 +1243,7 @@ el.addEventListener('pointerdown', e => {
 el.addEventListener('pointermove', e => {
   if (!drag) return;
   if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > (e.pointerType === 'touch' ? 14 : 6)) drag.moved = true;   // 指は少し揺れる
-  if (drag.moved) { charge = null; drawPower(); yaw += (e.clientX - drag.x) * .004; if (!walking) yaw = clamp(yaw, -1.35, 1.35); pitch = clamp(pitch + (e.clientY - drag.y) * .004, walking ? -1.35 : -1.1, walking ? .6 : .25); }
+  if (drag.moved) { charge = null; drawPower(); yaw += (e.clientX - drag.x) * .004; if (!walking) yaw = clamp(yaw, -1.35, 1.35); pitch = clamp(pitch + (e.clientY - drag.y) * .004, walking ? -1.35 : -1.1, walking ? 1.35 : .7); }
   drag.x = e.clientX; drag.y = e.clientY;
 });
 el.addEventListener('pointerup', e => {
