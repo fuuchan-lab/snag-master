@@ -340,7 +340,7 @@ function rowBoat(parent, x, z) {                                             // 
       const list = [], sow = (count, x0, x1, z0, z1, s0, s1, mirror) => { for (let n = 0, tries = 0; n < count && tries < count * 8; tries++) {
         const x = rnd(x0, x1) * (mirror && Math.random() < .5 ? -1 : 1), z = rnd(z0, z1), d = Math.abs(x) - shoreX(z);
         const t = z > -12 ? inland(x, z) : clamp((d - 9) / 8, 0, 1);
-        if (Math.random() > t * t + (t > .05 ? .06 : 0)) continue;
+        if (Math.random() > t * t + (t > .05 ? .06 : 0) || (Math.abs(x - 36.5) < 2.7 && Math.abs(z - 19.6) < 1.3)) continue;   // セグウェイのポートの床には生やさない
         list.push({ x, y: groundH(x, z), z, s: rnd(s0, s1) * (.6 + .4 * t) }); n++;
       } };
       sow(1600, -45, 45, 19, 36, .35, .75); sow(1200, 27, 58, -12, 26, .4, .8, true);
@@ -403,7 +403,7 @@ function rowBoat(parent, x, z) {                                             // 
     Foliage.plant(river, 'oak', many(80, s => ({ x: s * rnd(31, 52), y: DECK - .02, z: rnd(-2, 190), h: rnd(3.6, 6.5) })).filter(p => offRoad(p.z, 2.5)));
     for (const [gx, gz] of [[-33, 20], [34, 42], [-35, 66], [33, 92], [-34, 120]]) Foliage.plant(river, 'bamboo', Array.from({ length: 34 }, () => ({ x: gx + rnd(-3, 3), y: DECK - .02, z: gz + rnd(-6, 6), h: rnd(5, 8) })));
     for (const s of [-1, 1]) for (let i = 0; i < 520; i++) { const r = add(cylg(.006, .018, rnd(.7, 1.9), 4), lam(Math.random() < .5 ? 0x9a9248 : 0x6f8a3a), s * rnd(17, 21), rnd(.2, .6), rnd(6, 80), river); r.rotation.z = rnd(-.22, .22); }
-    const grass = many(1800, s => ({ x: s * rnd(31, 52), y: DECK, z: rnd(-4, 90), s: rnd(.3, .7) })).filter(p => offRoad(p.z, .3) && (Math.abs(p.x - 35) > 3 || Math.abs(p.z - 14) > 2.6));
+    const grass = many(1800, s => ({ x: s * rnd(31, 52), y: DECK, z: rnd(-4, 90), s: rnd(.3, .7) })).filter(p => offRoad(p.z, .3) && (Math.abs(p.x - 35) > 3 || Math.abs(p.z - 14) > 2.6) && (Math.abs(Math.abs(p.x) - 36.8) > 2.7 || Math.abs(p.z - 5.6) > 1.3));
     Foliage.grass(river, grass);
     for (let i = 0; i < 60; i++) add(new THREE.SphereGeometry(.035, 6, 4), lam(Math.random() < .5 ? 0xf2d94a : 0xf4f4f0), (i % 2 ? 1 : -1) * rnd(31, 42), DECK + .09, rnd(5.5, 40), river);
   }

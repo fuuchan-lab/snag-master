@@ -8,7 +8,7 @@
   help.innerHTML = '長押しして離す：仕掛けを投げる（長いほど遠く）<br>投げたあとタップ：シャクる（針を引いてひっかける・浮き上がる）<br>シャクらないと沈む。左の「タナ」で深さと魚影を確認<br>掛かったら：白い針が緑の中にある時にタップ（画面が赤く光った瞬間は押さない）<br>カモメとウに注意（ウは追い払えない）<br>回収ボタン：仕掛けを回収　ドラッグ：見回す　◀▶：移動';
   // 散策に入ると説明がキーボード向けに差し替わるので、指向けに直す
   new MutationObserver(() => {
-    if (help.textContent.includes('W A S D')) help.innerHTML = '矢印ボタン：歩く　↺ ↻ / ドラッグ：向きを変える<br>近くの生き物に、魚籠の魚をあげられる<br>道の端まで歩くと、となりの場所へ行ける<br>右下のボタン：釣りに戻る';
+    if (help.textContent.includes('W A S D')) help.innerHTML = '矢印ボタン：歩く　↺ ↻ / ドラッグ：向きを変える<br>近くの生き物に、魚籠の魚をあげられる<br>道の端のポートから、セグウェイでとなりの場所へ行ける<br>右下のボタン：釣りに戻る';
   }).observe(help, { childList: true });
 
   const add = (id, text) => { const b = document.body.appendChild(document.createElement('button')); b.id = id; b.textContent = text; return b; };

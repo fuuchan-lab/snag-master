@@ -877,7 +877,7 @@ inv.bag = inv.bag.map(e => typeof e === 'number' ? { sp: 'bora', len: e } : e); 
 const save = () => { try { localStorage.setItem(SAVE, JSON.stringify(inv)); } catch (e) { /* 同上 */ } };
 const REACH = 36;                                                          // fsReach のリール竿の2倍
 function renderUI() {
-  $('hud').innerHTML = `<b class="head">📍${window.pointName || ''}<i></i></b><div class="rest"><div>${window.clockHtml || ''}<br>金貨 <b>${inv.gold}</b><br>リール竿（${REACH}m）<br>釣った数 ${inv.total}　最大ボラ ${inv.best ? cm(inv.best) + 'cm' : '—'}</div></div>`;
+  $('hud').innerHTML = `<b class="head">${window.pointName || ''}<i></i></b><div class="rest"><div>${window.clockHtml || ''}<br>金貨 <b>${inv.gold}</b><br>リール竿（${REACH}m）<br>釣った数 ${inv.total}　最大ボラ ${inv.best ? cm(inv.best) + 'cm' : '—'}</div></div>`;
   if (walking) {
     const P = nearestPet(), rows = inv.bag.map((e, n) => ({ e, n })).slice(-8).reverse();
     $('side').innerHTML = `<b>魚籠（${inv.bag.length}匹）</b><br>${P ? `目の前：<b>${P.name}</b>` : '生き物に近づこう'}<br>` +
@@ -1390,12 +1390,12 @@ function step(dt) {
     if (trophy && camera.aspect < 1) yaw += (clamp(yaw, -1.1, 1.1) - yaw) * Math.min(1, dt * 8);   // 縦長の画面では、吊るした魚が画面から出ない所まで
     camera.position.set(px, EYE, .9); camera.rotation.set(pitch, yaw, 0); camera.updateMatrixWorld();
   }
-  updatePets(dt); walkUI(); updateClock(dt); updateEvents(dt);
+  if (!trail) updatePets(dt); walkUI(); updateClock(dt); updateEvents(dt);                 // 道を走る間は、釣り場の鳥や猫は動かさない(林道で鳴き声もしない)
   moveRod(dt);
   updateFish(dt); updateRig(dt, T); if (!rig) bendRod(dt); updateTrophy(dt); updateThief(dt); updateSplash(dt); shoal(); drawPower(); drawLayers();
   if (playing) updateFever(dt);
-  if (playing && (waveT -= dt) <= 0) { waveT = rnd(2.5, 4.5); Snd.wave(); }
-  if (playing && (gullT -= dt) <= 0) {                                     // 鳴いた向き（左右）は飛んでいるカモメに合わせる
+  if (playing && !(trail && !(trail.road && trail.road.coast)) && (waveT -= dt) <= 0) { waveT = rnd(2.5, 4.5); Snd.wave(); }
+  if (playing && !(trail && !(trail.road && trail.road.coast)) && (gullT -= dt) <= 0) {                                     // 鳴いた向き（左右）は飛んでいるカモメに合わせる
     gullT = rnd(4, 10);
     const b = gulls[Math.floor(Math.random() * gulls.length)].g.position, dx = b.x - px, dz = b.z - .9, d = Math.hypot(dx, dz) || 1;
     Snd.gull(clamp((dx * Math.cos(yaw) - dz * Math.sin(yaw)) / d, -1, 1), clamp(2.5 / d, .05, .16));
@@ -1413,6 +1413,6 @@ function step(dt) {
 function loop(now) {
   const dt = clamp((now - last) / 1000, 0, .05); last = now;               // 最初のコマは時刻が前後することがある
   requestAnimationFrame(loop);                                             // 途中で失敗しても次のコマは続ける
-  step(dt); renderer.render(scene, camera); tuneQuality(now);
+  step(dt); renderer.render(trail && trail.road ? woodland : scene, camera); tuneQuality(now);
 }
 holdRod(); renderUI();                                                     // 毎コマの開始は、全部の部品を読み込んだ後（events.js の最後）

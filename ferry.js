@@ -280,20 +280,20 @@ function showGears(open, stay = 5000) {
 }
 $('geartab').onclick = () => { $('geartab').blur(); showGears(!gearBox.classList.contains('open')); };
 gearBox.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && gearBox.classList.contains('open')) showGears(true); });   // マウスが上にある間は開いたまま
-addEventListener('pointerdown', e => { if (ride && !gearBox.contains(e.target)) showGears(false); }, true);                                 // 景色に触れたら、すぐ隠す
+addEventListener('pointerdown', e => { if ((ride || trail) && !gearBox.contains(e.target)) showGears(false); }, true);                                 // 景色に触れたら、すぐ隠す
 function setGear(i) {
-  if (!ride) return;
-  ride.gear = clamp(i, 0, GEARS.length - 1);
-  for (const b of gearBox.querySelectorAll('[data-g]')) b.classList.toggle('now', +b.dataset.g === ride.gear);
-  $('gearnow').textContent = GEARS[ride.gear][0];
+  const M = ride || trail; if (!M) return;
+  M.gear = clamp(i, 0, GEARS.length - 1);
+  for (const b of gearBox.querySelectorAll('[data-g]')) b.classList.toggle('now', +b.dataset.g === M.gear);
+  $('gearnow').textContent = GEARS[M.gear][0];
 }
 for (const b of gearBox.querySelectorAll('[data-g]')) b.onclick = () => { b.blur(); setGear(+b.dataset.g); showGears(true, 1500); };
-for (const b of gearBox.querySelectorAll('[data-look]')) b.onclick = () => { b.blur(); if (ride) ride.look = +b.dataset.look * 1.45; showGears(true); };   // 左右の景色を見る
-$('rideskip').onclick = () => { $('rideskip').blur(); if (ride && !ride.fade) leaveShip(true); };
+for (const b of gearBox.querySelectorAll('[data-look]')) b.onclick = () => { b.blur(); const M = ride || trail; if (M) M.look = +b.dataset.look * 1.45; showGears(true); };   // 左右の景色を見る
+$('rideskip').onclick = () => { $('rideskip').blur(); if (ride && !ride.fade) leaveShip(true); else if (trail && !trail.fade) leaveTrail(true); };
 addEventListener('keydown', e => {
-  if (!ride || e.repeat) return;
-  if (e.code === 'KeyW' || e.code === 'ArrowUp') setGear(ride.gear - 1);
-  if (e.code === 'KeyS' || e.code === 'ArrowDown') setGear(ride.gear + 1);
+  const M = ride || trail; if (!M || e.repeat) return;
+  if (e.code === 'KeyW' || e.code === 'ArrowUp') setGear(M.gear - 1);
+  if (e.code === 'KeyS' || e.code === 'ArrowDown') setGear(M.gear + 1);
 });
 
 // ---------------- エンジンの音 ----------------

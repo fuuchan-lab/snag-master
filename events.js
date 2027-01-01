@@ -103,10 +103,11 @@ function endSuna() {
 function updateEvents(dt) {
   if (!playing) return;
   updateMist(dt);
+  if (ride || trail) { endSuna(); return; }                                 // 船やセグウェイで移動している間は出さない
   if (!suna) { if (point !== POINTS[1] && (sunaWait -= dt) <= 0) startSuna(); return; }
   const S = suna; S.t -= dt;
   if (S.t <= 0) { endSuna(); toast('スナメリは沖へ帰っていった', '#cfe0ff'); return; }
-  $('suna').style.display = 'block'; $('suna').textContent = `🐬 スナメリ出現中　ボラが逃げ回って掛かりにくい`;
+  $('suna').style.display = 'block'; $('suna').textContent = `スナメリ出現中　ボラが逃げ回って掛かりにくい`;
   for (const s of S.list) {                                                 // 息つぎしながら沖を横切る
     s.x += S.dir * .75 * dt; s.ph += dt * 1.5;
     const wave = Math.sin(s.ph), y = -.55 + Math.max(0, wave) * .52;

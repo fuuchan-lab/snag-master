@@ -495,7 +495,7 @@ function nearestPet() {
   return best;
 }
 function feed(index) {
-  const P = nearestPet(); if (!P || !walking) return;
+  const P = nearestPet(); if (!P || !walking || ride || trail) return;
   const e = inv.bag[index]; if (!e) return;
   inv.bag.splice(index, 1);
   if (trophy && trophy.catch.entry === e) endTrophy();                     // 吊るしている魚をあげた
@@ -525,7 +525,7 @@ function setWalking(on) {
   hand.visible = !on; $('move').style.display = on ? 'none' : ''; showPoints(false); $('layers').style.display = on ? 'none' : ''; $('pad').style.display = on ? 'grid' : 'none';
   $('stop').textContent = on ? '釣りに戻る' : '中止（エリア散策）';
   $('help').innerHTML = on
-    ? 'W A S D / 矢印ボタン：歩く（Shift：走る）　Q E / ドラッグ：向きを変える<br>近くの生き物に、魚籠の魚をあげられる（F：新しい1匹）<br>道の端まで歩くと、となりの場所へ行ける（M：地図）<br>R / 右下のボタン：釣りに戻る'
+    ? 'W A S D / 矢印ボタン：歩く（Shift：走る）　Q E / ドラッグ：向きを変える<br>近くの生き物に、魚籠の魚をあげられる（F：新しい1匹）<br>道の端のポートから、セグウェイでとなりの場所へ行ける（M：地図）<br>R / 右下のボタン：釣りに戻る'
     : fishingHelp;
   shownNear = null; renderUI();
 }
@@ -546,7 +546,7 @@ function standClear() {                                                      // 
   for (let k = 1; blocked(spot.x, spot.z) && k < 60; k++) spot.x = x + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * .25;
 }
 function walkStep(dt) {
-  if (rideStep(dt)) return;
+  if (trailStep(dt) || rideStep(dt)) return;
   const busy = voyageStep(dt) || mapBox.style.display === 'flex';
   const go = (...c) => !busy && c.some(k => keys[k] || pad[k]) ? 1 : 0;
   yaw += (go('KeyQ', 'TurnLeft') - go('KeyE', 'TurnRight')) * 1.8 * dt;       // 旋回(Q / E): 1秒で約100度。キーはレイメイと同じ配列
@@ -562,6 +562,6 @@ function walkStep(dt) {
 }
 function walkUI() {                                                          // 近くの相手が変わった時だけ描き直す
   if (!walking) return;
-  const P = ride ? null : nearestPet(), key = P ? P.name : '';
+  const P = ride || trail ? null : nearestPet(), key = P ? P.name : '';
   if (key !== shownNear) { shownNear = key; renderUI(); }
 }

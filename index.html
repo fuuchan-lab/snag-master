@@ -73,6 +73,10 @@
   #ridegoal{font-size:12px;white-space:nowrap}
   @media (max-height:500px){#gears.open{width:300px}#gears #gearlist button{font-size:13px;padding:9px 2px;white-space:nowrap}#gearlist{display:grid;grid-template-columns:repeat(3,1fr);column-gap:6px}}
   body.sailing #gears{display:block}
+  #bearbtn{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);display:none;z-index:3;font-size:17px;padding:12px 22px;white-space:nowrap}
+  body.touch #bearbtn{bottom:150px}
+  @media (max-height:500px){body #bearbtn,body.touch #bearbtn{bottom:24px;left:54%;font-size:15px;padding:11px 16px}}
+  #gears.open~#bearbtn{visibility:hidden}
   body.sailing #pad,body.sailing #mapbtn,body.sailing #stop,body.sailing #side,body.sailing #help{display:none!important}
   #map{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(5,14,22,.6);z-index:4}
   #map>div{background:rgba(8,18,26,.95);border-radius:14px;padding:12px;width:min(780px,96vw);max-height:96vh;overflow:auto;text-align:center}
@@ -138,6 +142,46 @@
     body.touch #suna{bottom:150px}
     body.touch #title div{padding:10px 20px;line-height:1.5}
   }
+  /* ---------- 全体のデザイン: ボタンと情報ウィンドウは、ここの色と形にそろえる ----------
+     暗いガラスの面、細い線、水色の差し色。--hot(琥珀)は、今すぐ押す物と注意だけに使う */
+  :root{--ink:#e9f4f6;--sub:#9fb9c1;--line:rgba(140,214,226,.26);--glass:linear-gradient(165deg,rgba(17,36,46,.8),rgba(6,14,20,.86));--sheet:linear-gradient(165deg,#10222c,#070f15);--key:linear-gradient(180deg,rgba(38,70,84,.72),rgba(13,28,37,.84));--accent:#6fe3dc;--hot:#ffb347;--r:5px}
+  body{color:var(--ink);font-family:"Avenir Next","Segoe UI","Hiragino Sans","Yu Gothic UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+  .panel,#gears{background:var(--glass);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 8px 24px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.06);letter-spacing:.03em}
+  #hud,#side{border-left:2px solid var(--accent)}
+  #hud .head,#side>b:first-child{color:#fff;font-weight:600;letter-spacing:.08em}
+  #hud .head i,#geartab i{color:var(--accent)}
+  #hud .rest{color:var(--sub)}#hud .rest b{color:#fff;font-weight:600}
+  button{color:var(--ink);background:var(--key);border:1px solid var(--line);border-radius:var(--r);letter-spacing:.06em;box-shadow:inset 0 1px 0 rgba(255,255,255,.08);transition:border-color .15s,background-color .15s,box-shadow .15s,color .15s}
+  @media (hover:hover){button:not(:disabled):hover{border-color:var(--accent);color:#fff;box-shadow:0 0 0 1px rgba(111,227,220,.25),0 0 14px rgba(111,227,220,.22)}}
+  button:not(:disabled):active{background:linear-gradient(180deg,rgba(111,227,220,.38),rgba(40,110,116,.5));border-color:var(--accent)}
+  button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  button:disabled{background:rgba(20,34,42,.6);border-color:rgba(255,255,255,.1);color:var(--sub);opacity:.75}
+  #stop,#move,#home,#mapbtn,#pad button,#ridelook button,#gears #rideskip,#points button[data-i=close],body.touch #helpbtn{background:var(--key)}
+  #stop{border-color:rgba(111,227,220,.55)}
+  #home,#gears #rideskip,#points button[data-i=close]{color:var(--sub)}
+  #pad button{border-radius:var(--r)}
+  #gears #geartab{background:transparent;border:0;box-shadow:none}#geartab b{font-weight:600;letter-spacing:.14em}#ridegoal{color:var(--sub);letter-spacing:0}
+  #gears button.now,#points button.now{outline:0;color:#fff;background:linear-gradient(90deg,rgba(111,227,220,.36),rgba(111,227,220,.1));border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
+  #start,#bearbtn{color:#1c1204;font-weight:700;background:linear-gradient(180deg,#ffca72,#f59f2c);border-color:#ffdc9c;box-shadow:0 4px 18px rgba(255,160,50,.3),inset 0 1px 0 rgba(255,255,255,.5)}
+  @media (hover:hover){#start:not(:disabled):hover,#bearbtn:not(:disabled):hover{color:#1c1204;border-color:#fff;box-shadow:0 4px 24px rgba(255,170,60,.5)}}
+  #start:not(:disabled):active,#bearbtn:not(:disabled):active{background:#f0962a;border-color:#fff}
+  #bearbtn.none{color:var(--ink);font-weight:500;background:var(--glass);border-color:var(--hot);box-shadow:none}
+  #points,#map,#title{background:radial-gradient(ellipse at center,rgba(4,12,18,.5),rgba(3,9,14,.78))}
+  #points>div,#map>div,#title>div{background:var(--sheet);border:1px solid var(--line);border-top:2px solid var(--accent);border-radius:var(--r);box-shadow:0 20px 60px rgba(0,0,0,.5)}
+  #points h2,#map h2{font-weight:600;letter-spacing:.16em;color:#fff}#points p,#map p{color:var(--sub)}
+  #title h1{font-weight:700;letter-spacing:.08em;white-space:nowrap}#title #start{letter-spacing:.2em;padding:10px 44px}#about{color:var(--accent)}#lang{background:transparent;border-color:var(--line)}
+  #veil{background:radial-gradient(ellipse at center,#0e2230,#050b10);font-weight:500;letter-spacing:.18em}
+  #msg{font-weight:600;letter-spacing:.06em}
+  #fever,#suna{border:1px solid var(--hot);border-radius:var(--r);background:var(--glass);color:var(--hot);letter-spacing:.06em;animation:none;font-weight:600}
+  #fever{animation:glow .7s infinite alternate}@keyframes glow{to{box-shadow:0 0 22px rgba(255,179,71,.65)}}
+  #suna{border-color:var(--line);color:var(--ink)}
+  #track,#bar{border:1px solid rgba(220,244,248,.7);border-radius:3px;background:rgba(5,12,17,.72)}#fill{background:linear-gradient(90deg,#4fc9c4,#ffb347)}
+  #zone{background:linear-gradient(180deg,#63e39a,#2fa968)}#meter{color:var(--hot)}#needle{box-shadow:0 0 6px #fff}
+  #column{border-radius:3px}#hookmark{background:var(--hot)}
+  .chart{border-radius:3px}.chart .place rect{fill:rgba(7,16,22,.82);stroke:var(--line)}.chart .place.now rect{stroke:var(--accent);stroke-width:3}.chart .place circle{fill:#123f4d;stroke:var(--accent)}.chart .place.now circle{fill:var(--accent)}
+  #side,#points>div,#map>div{scrollbar-width:thin;scrollbar-color:rgba(140,214,226,.4) transparent}
+  #side .row button,#side button{white-space:nowrap}body.touch #side{letter-spacing:0;width:138px}body.touch #side .row button{letter-spacing:0;padding:4px 7px;font-size:12px}
+  body.touch #title>div{margin:0 10px;padding:22px 14px;font-size:15px;letter-spacing:0}@media (max-height:500px){body.touch #title>div{padding:10px 20px}}
 </style>
 </head>
 <body>
@@ -191,6 +235,8 @@ addEventListener('error', e => {
 <script src="world.js"></script>
 <script src="engine.js"></script>
 <script src="ferry.js"></script>
+<script src="beasts.js"></script>
+<script src="trail.js"></script>
 <script src="optimize.js"></script>
 <script src="events.js"></script>
 <script src="shadows.js"></script>

@@ -183,7 +183,7 @@ function skiff(g) {
   // 漁港: 倉庫の裏を通る道。岸壁の両端から先は、陸の上を西は河口へ、東は発電所へ続く
   for (const s of [-1, 1]) { const a = s < 0 ? -300 : 56, b = s < 0 ? -56 : 300; land(port, a, b, 17, 30); shore(port, Math.max(a, -170), Math.min(b, 170), 17); }
   land(port, -300, 300, 30, 232); road(port, -300, 300, 26.6, 2.2);
-  woods(port, 48, (x, z) => (z > 32 || Math.abs(x) > 58) && z > 19.5 && Math.abs(z - 26.6) > (z < 26.6 ? 3.4 : 4.5));
+  woods(port, 48, (x, z) => (z > 32 || Math.abs(x) > 58) && z > 19.5 && Math.abs(z - 26.6) > (z < 26.6 ? 3.4 : 4.5) && Math.hypot(Math.abs(x) - 59.4, z - 23) > 4);   // セグウェイのポートの所はあける
   for (const x of [-74, -48, -25, 1, 28, 50, 76]) harbor.mercury(port, x, DECK, 29.25, 0, -1, .8);
   sign(port, 1.5, 11, Math.PI, [['←', '火力発電所', 'Power Plant'], ['→', '河口の橋・砂浜', 'River Bridge / Beach']]);
   sign(port, -53.5, 23.4, WEST, [['↑', '河口の橋・砂浜', 'River Bridge / Beach']]);
@@ -264,7 +264,7 @@ setTimeout(() => { if (!playing && !harbor.upstream) harbor.buildUpstream(); }, 
 let voyage = null;                                                          // 移動中: 画面を暗くして、次の場所の同じ道に出る
 const veil = document.body.appendChild(document.createElement('div')); veil.id = 'veil';
 function travel(to, start) {
-  if (voyage || ride || !playing) return;
+  if (voyage || ride || trail || !playing) return;
   voyage = { t: 0, to, start, done: false };
   veil.textContent = `${POINTS[to].name}へ`; veil.classList.add('on'); Snd.swing();
 }
@@ -291,11 +291,11 @@ function voyageStep(dt) {                                                    // 
   if (voyage.t > 1.5) voyage = null;
   return true;
 }
-function endVoyage() { endRide(); if (!voyage) return; if (!voyage.done) arrive(voyage); voyage = null; veil.classList.remove('on'); }
+function endVoyage() { endRide(); endTrail(); if (!voyage) return; if (!voyage.done) arrive(voyage); voyage = null; veil.classList.remove('on'); }
 function checkExits() {
   for (const [name, e] of Object.entries(EXITS[inv.point])) {
     const [x0, x1, z0, z1] = e.at;
-    if (spot.x > x0 && spot.x < x1 && spot.z > z0 && spot.z < z1) { if (name.startsWith('ferry')) board(inv.point, name); else travel(e.to, EXITS[e.to][e.out].start); return; }
+    if (spot.x > x0 && spot.x < x1 && spot.z > z0 && spot.z < z1) { if (name.startsWith('ferry')) board(inv.point, name); else hike(inv.point, name); return; }
   }
 }
 
@@ -331,11 +331,11 @@ function bindMap(root, go) {
 const mapBox = document.body.appendChild(document.createElement('div')); mapBox.id = 'map';
 const mapBtn = document.body.appendChild(document.createElement('button')); mapBtn.id = 'mapbtn'; mapBtn.textContent = '地図';
 function showMap(on) {
-  if (on && (!playing || voyage || ride || rig)) return;
+  if (on && (!playing || voyage || ride || trail || rig)) return;
   mapBox.style.display = on ? 'flex' : 'none'; if (!on) return;
   for (const k of Object.keys(pad)) pad[k] = false;
   charge = null; drawPower();
-  mapBox.innerHTML = `<div><h2>地図</h2>${mapSvg()}<p>海沿いの道とボートで、ぐるりと一周できる。道の端や桟橋まで歩くと、となりの場所へ。<br>場所の名前を押すと、そこへ移動する</p><button>閉じる</button></div>`;
+  mapBox.innerHTML = `<div><h2>地図</h2>${mapSvg()}<p>セグウェイとボートで、ぐるりと一周できる。道の端のポートや桟橋まで歩くと、となりの場所へ。<br>場所の名前を押すと、そこへ移動する</p><button>閉じる</button></div>`;
   mapBox.querySelector('button').onclick = () => showMap(false);
   bindMap(mapBox, i => {
     showMap(false); if (i === inv.point) return;

@@ -60,7 +60,7 @@
     bar.textContent = ja ? '新しい版があります。ここを押して更新' : 'A new version is available. Tap to update'
     bar.style.cssText =
       'position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 8px);z-index:2147483647;' +
-      'max-width:92vw;padding:10px 16px;border:0;border-radius:999px;background:#1f2937;color:#fff;font:14px system-ui,sans-serif;box-shadow:0 4px 12px #0006'
+      'max-width:92vw;padding:10px 16px;border:1px solid #6fe3dc;border-radius:5px;background:#10222c;color:#e9f4f6;font:14px system-ui,sans-serif;box-shadow:0 8px 24px #0008'
     bar.addEventListener('click', reload)
     document.body.appendChild(bar)
   }
