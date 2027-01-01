@@ -158,12 +158,12 @@ function skiff(g) {
     }, 1, 1);
     add(new THREE.PlaneGeometry(2.64, H - .06), lam(0xffffff, { map: face }), 0, 1.5 + H / 2, .03, g);
   };
-  const asphalt = (w, d) => lam(0xffffff, { map: canvasTex(256, 256, speckle('#5f6265'), w / 6, d / 6) }), line = lam(0xe8e8e2), earth = lam(0x5f7c3b);
+  const asphalt = (w, d) => lam(0xffffff, { map: canvasTex(256, 256, speckle('#5f6265'), w / 6, d / 6) }), line = lam(0xe8e8e2), earth = turf(0x627f3d);
   // 道: 東西にのびる舗装。両端の白線と、中央の破線
   const road = (parent, x0, x1, z, half, y = DECK) => {
     const w = x1 - x0, x = (x0 + x1) / 2;
     put(w, .05, half * 2, asphalt(w, half * 2), x, y + .005, z, parent);
-    for (const s of [-1, 1]) put(w, .012, .13, line, x, y + .035, z + s * (half - .25), parent);
+    const n = Math.ceil(w / 16); for (const s of [-1, 1]) for (let i = 0; i < n; i++) put(w / n, .012, .13, line, x0 + w * (i + .5) / n, y + .035, z + s * (half - .25), parent);   // 細長すぎる形は、線が途切れて見えるので短く分ける
     for (let k = x0 + 2; k < x1 - 2; k += 6) put(2.6, .012, .11, line, k + 1.3, y + .035, z, parent);
   };
   // 陸: 上は草地、海側は石積みの護岸
@@ -255,12 +255,24 @@ function skiff(g) {
   sign(plant, -2.5, 11.5, Math.PI, [['→', '漁港・河口・砂浜', 'Harbor / River / Beach'], ['→', 'ボートのりば 沖行き', 'Boat to Offshore']]);
   sign(plant, -25.5, 4.6, WEST, [['↑', '漁港・河口・砂浜', 'Harbor / River / Beach']]);
 }
+// 芝草: 短い葉の束を描いた板を、たくさん立てる(ところどころに小さな花)
+const sward = (() => {
+  const tex = canvasTex(256, 64, c => { c.clearRect(0, 0, 256, 64); for (let k = 0; k < 2; k++) for (let i = 0; i < 95; i++) { const x = rnd(8, 120) + k * 128, h = rnd(18, 58) * (1 - Math.pow(Math.abs((x - k * 128 - 64) / 64), 3) * .7), b = rnd(-12, 12), g = rnd(.62, 1); c.strokeStyle = `rgb(${215 * g | 0},${235 * g | 0},${190 * g | 0})`; c.lineWidth = rnd(1.3, 2.7); c.beginPath(); c.moveTo(x, 64); c.quadraticCurveTo(x, 64 - h * .6, x + b, 64 - h); c.stroke(); if (k && i % 16 === 0) { c.fillStyle = i % 32 ? '#fff6c0' : '#ffffff'; c.beginPath(); c.arc(x + b, Math.max(4, 64 - h), 3.4, 0, 7); c.fill(); } } }, 1, 1);
+  const geo = flower => { const pos = [], uv = [], nor = [], idx = []; for (const a of [0, 1.57]) { const o = pos.length / 3; for (const [i, j] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { pos.push(Math.cos(a) * i * .55, j * .3, Math.sin(a) * i * .55); uv.push((i + 1) / 4 + (flower ? .5 : 0), j); nor.push(0, 1, 0); } idx.push(o, o + 1, o + 2, o, o + 2, o + 3); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g; };
+  const mat = new THREE.MeshLambertMaterial({ map: tex, alphaTest: .4, side: THREE.DoubleSide }); mat.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace(/gl_FrontFacing/g, 'true'); };
+  const plain = geo(false), bloom = geo(true), m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color(), up = V(0, 1, 0);
+  return (parent, list) => { for (const f of [false, true]) { const L = list.filter((_, i) => (i % 9 === 0) === f), o = new THREE.InstancedMesh(f ? bloom : plain, mat, L.length); L.forEach((t, i) => { o.setMatrixAt(i, m.compose(V(t.x, t.y - .02, t.z), q.setFromAxisAngle(up, rnd(0, 6.28)), V(t.s, t.s * rnd(.7, 1.3), t.s))); o.setColorAt(i, c.setRGB(rnd(.42, .6), rnd(.56, .7), rnd(.26, .36))); }); o.frustumCulled = false; o.userData.soft = true; parent.add(o); } };
+})();
 // 乗り場から林道・海岸の道までの間: 道の両側に、先へ行くほど木が増える
 for (const [i, name] of [[0, 'west'], [0, 'east'], [1, 'west'], [1, 'east'], [2, 'east'], [4, 'west']]) {
   const e = EXITS[i][name], d = Math.sign(e.seam), far = Math.abs(e.seam), coastal = i === 4 || i === 0 && name === 'east', from = i === 2 ? 74 : i === 1 ? 60 : 132;
   const y = (x, z) => i === 2 ? (z > 29.5 ? DECK + Math.max(0, z - 34) * .16 : coastH(x, z)) : DECK, ok = p => Math.abs(p.z - e.road) > 4.6 && (i === 1 || p.z > (i === 0 ? 20 : i === 4 ? 6 : -4));
   const spots = (n, reach) => Array.from({ length: n }, () => { const x = d * (from + (far - 6 - from) * Math.pow(Math.random(), .6)), side = Math.random() < (i === 1 ? .5 : .15) ? -1 : 1, z = e.road + side * rnd(5, reach); return { x, z, y: y(x, z) - .1 }; }).filter(ok);
   Foliage.plant(scenery[i], i === 2 ? 'pine' : 'oak', spots(coastal ? 14 : 26, 40).map(p => ({ ...p, h: rnd(4, 7.5) }))); Foliage.plant(scenery[i], 'pine', spots(coastal ? 12 : 22, 34).map(p => ({ ...p, h: rnd(3.5, 7) })));
+  // 道の両わきの芝草。道に近いほど密に生やす
+  const P = { 0: [59.4, 23.15], 1: [36.8, 5.6], 2: [36.5, 19.6], 4: [36, 11.7] }[i], x0 = i === 0 ? 57 : i === 1 ? 42 : i === 2 ? 62 : 31, blades = Array.from({ length: 5200 }, () => { const x = d * rnd(x0, far + 4), z = e.road + (Math.random() < .5 ? -1 : 1) * (i === 2 ? 2.3 : 2.45 + .5 * Math.random()) + 0; return { x, z: z + Math.sign(z - e.road) * 30 * Math.pow(Math.random(), 2.2) }; })
+    .filter(p => (i === 1 || p.z > (i === 0 ? 17.9 : i === 4 ? 3.9 : 2)) && !(Math.abs(Math.abs(p.x) - P[0]) < 3 && Math.abs(p.z - P[1]) < 1.7));
+  sward(scenery[i], blades.map(p => ({ x: p.x, y: y(p.x, p.z), z: p.z, s: rnd(.6, 1.25) * (.55 + .45 * clamp(Math.abs(p.z - e.road) / 8, 0, 1)) })));
   Foliage.grass(scenery[i], spots(260, 14).map(p => ({ x: p.x, y: p.y + .08, z: p.z, s: rnd(.3, .7) })));
 }
 // 南の山並みは、漁港・河口・発電所で同じ物を使う。釣りの間は背中側で見えないので、歩く時だけ出す

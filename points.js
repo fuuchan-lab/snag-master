@@ -201,6 +201,31 @@ function island(parent, x0, z0, A, B, peaks, stacks, beaches, seed, near) {   //
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3)); g.setIndex(idx);
   return add(g, new THREE.MeshBasicMaterial({ vertexColors: true, fog: !!near, side: THREE.DoubleSide }), 0, 0, 0, parent);   // 霞みは色に入れてある。時間帯の色は paintSky で掛ける
 }
+// 芝生と草原の地面: 近くは葉の一枚ずつ、遠くは濃淡と枯れ草のまだらが見えるように、場所(世界の座標)で模様を重ねる
+const turf = (() => {
+  const S = 256, blot = (() => {                                            // なめらかなまだら(つなぎ目なし)
+    const n = 8, g = Array.from({ length: n * n }, () => Math.random()), at = (x, y, k) => { const q = n * k, X = x * q, Y = y * q, i = Math.floor(X), j = Math.floor(Y), s = t => t * t * (3 - 2 * t), u = s(X - i), v = s(Y - j), G = (a, b) => g[((a % q + k * 3) % n) + ((b % q + k) % n) * n]; return (G(i, j) * (1 - u) + G(i + 1, j) * u) * (1 - v) + (G(i, j + 1) * (1 - u) + G(i + 1, j + 1) * u) * v; };
+    return (x, y) => at(x, y, 1) * .6 + at(x, y, 2) * .28 + at(x, y, 4) * .12;
+  })();
+  const map = canvasTex(S, S, c => {
+    c.fillStyle = 'rgb(128,96,0)'; c.fillRect(0, 0, S, S);
+    for (let i = 0; i < 9000; i++) { const x = rnd(0, S), y = rnd(0, S), a = rnd(-1.1, 1.1), l = rnd(3, 9), g = i < 3500 ? rnd(40, 100) : rnd(90, 215); c.strokeStyle = `rgba(128,${g | 0},0,.8)`; c.lineWidth = rnd(.7, 1.6); for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { if (x + ox < -9 || x + ox > S + 9 || y + oy < -9 || y + oy > S + 9) continue; c.beginPath(); c.moveTo(x + ox, y + oy); c.lineTo(x + ox + Math.sin(a) * l, y + oy - Math.cos(a) * l); c.stroke(); } }
+    const d = c.getImageData(0, 0, S, S); for (let i = 0; i < S * S; i++) d.data[i * 4] = 255 * blot((i % S) / S, Math.floor(i / S) / S); c.putImageData(d, 0, 0);   // 赤: まだら、緑: 葉
+  }, 1, 1);
+  return color => {
+    const m = new THREE.MeshLambertMaterial({ color, map });
+    m.onBeforeCompile = s => {
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vTurf;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTurf = (modelMatrix*vec4(transformed, 1.0)).xz;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vTurf;').replace('#include <map_fragment>', `
+        float blade = texture2D(map, vTurf/2.6).g*0.62 + texture2D(map, vTurf.yx/6.7).g*0.38;
+        float patchA = texture2D(map, vTurf/21.0).r, patchB = texture2D(map, vTurf.yx/67.0 + 0.3).r, patchC = texture2D(map, vTurf/260.0 + 0.7).r;
+        float big = patchA*0.4 + patchB*0.35 + patchC*0.25;
+        vec3 tint = mix(vec3(0.74, 0.84, 0.70), vec3(1.36, 1.20, 1.02), smoothstep(0.28, 0.72, big));
+        diffuseColor.rgb *= tint*(0.42 + blade*1.28);`);
+    };
+    return m;
+  };
+})();
 const scenery = POINTS.map(() => { const g = new THREE.Group(); g.visible = false; scene.add(g); return g; });
 const floaters = (x, z, parent) => { const g = new THREE.Group(); g.position.set(x, 0, z); parent.add(g); bobbing.push({ g, ph: rnd(0, 6) }); return g; };
 // ---------------- 砂浜の道具 ----------------
@@ -391,7 +416,7 @@ function rowBoat(parent, x, z) {                                             // 
       put(64, .05, .08, rail, 0, DECK + h, z); if (h > .8) put(64, .05, .05, rail, 0, DECK + .55, z); }
   }
   // 橋の後ろは上流へ川が続く。両岸は土手、その外は草地と木立、漁小屋とベンチ
-  { const earth = lam(0x58733a), meadow = lam(0xffffff, { map: canvasTex(256, 256, speckle('#62813c'), 8, 60) });
+  { const earth = turf(0x5d793d), meadow = turf(0x66843f);
     add(box(70, .2, 300), lam(0x34463a), 0, -4, 154, river);                     // 川底
     add(box(70, 4, 90), earth, 0, DECK - 2.05, 265, river);                      // ずっと上流は山すその陸
     for (const s of [-1, 1]) add(box(230, 4, 371), earth, s * 144, DECK - 2.05, 124.5, river);   // 土手の外側の陸
