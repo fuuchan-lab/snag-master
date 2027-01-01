@@ -48,7 +48,7 @@
     [/^セグウェイで(.+?)へ$/, 'Segway to: $1'],
     [/^魚を投げる（のこり(\d+)匹）$/, 'Throw a fish ($1 left)'], ['魚がない…クマが去るのを待とう', 'No fish… wait for the bear to leave'],
     ['クマが道をふさいでいる！', 'A bear is blocking the road!'], ['クマは魚をくわえて、森へ帰っていった', 'The bear took the fish in its mouth and went back into the forest'],
-    ['クマは森へ戻っていった', 'The bear went back into the forest'], ['エゾシカの親子だ', 'An Ezo deer and her fawn'], ['道を横切るので、待とう', 'Something is crossing. Wait a moment'],
+    ['クマは森へ戻っていった', 'The bear went back into the forest'], ['ニホンジカの親子だ', 'A sika deer and her fawn'], ['道を横切るので、待とう', 'Something is crossing. Wait a moment'],
     [/^(漁港の岸壁|河口の水門|沖の消波ブロック|砂浜|火力発電所)へ$/, 'To: $1'],
     [/^(.+?)まで (\d+)m$/, '$2m to $1'],
     ['目の前：', 'In front: '], ['全速', 'Full ahead'], ['中速', 'Half ahead'], ['微速', 'Slow ahead'], ['停止', 'Stop'], ['後進', 'Astern (back)'], ['すぐ着く', 'Skip ride'], ['◀ 左', '◀ Left'], ['前', 'Ahead'], ['右 ▶', 'Right ▶'],

@@ -87,47 +87,51 @@ const Beasts = (() => {
     return mesh(o.parent, g, M, o.position.x, o.position.y, o.position.z);
   }
   const nap = canvasTex(1024, 512, c => { c.fillStyle = '#000'; c.fillRect(0, 0, 1024, 512); for (let i = 0; i < 15000; i++) { const x = Math.random() * 1024, y = Math.random() * 512, r = rnd(2, 3.6), q = c.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, 'rgba(255,255,255,.9)'); q.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = q; c.fillRect(x - r, y - r, r * 2, r * 2); } }, 1, 1);   // 短い毛の並び
-  // エゾシカ: 夏毛は明るい栗色に白い斑。雄は首が太く、灰茶の長い毛。角は四尖
+  // ニホンジカ(本州)の夏毛: 小柄で丸みのある体。赤茶の地に白い鹿の子模様、背に黒い筋、尻は黒くふちどられた白。雄は首の毛がやや濃く、角は細めの四尖
   function deer(kind) {
     const stag = kind === 'stag', fawn = kind === 'fawn';
-    const B = stag ? [.4, .255, .15] : [.56, .32, .155], GR = stag ? [.27, .2, .145] : [.5, .315, .185], PALE = [.8, .71, .59], WH = [.9, .86, .78], LEG = [.47, .36, .26], DK = [.2, .155, .125];
+    const B = stag ? [.49, .29, .16] : [.57, .335, .175], GR = stag ? [.35, .22, .135] : [.52, .325, .19], PALE = [.84, .74, .6], WH = [.95, .92, .86], LEG = stag ? [.52, .37, .245] : [.63, .44, .28], DK = [.2, .155, .125];
     const at = (c, a, b, k) => c.setRGB(mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k)), sm = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
     const map = canvasTex(1024, 512, c => {
-      c.scale(2, 2); bands(c, stag ? [[0, '#3f2a1b'], [.1, '#6e4527'], [.5, '#8b5930'], [.74, '#936844'], [.88, '#b7a083'], [1, '#d2c3aa']] : [[0, '#6a3d1c'], [.09, '#99592a'], [.45, '#b56b31'], [.7, '#bd804c'], [.84, '#dcc5a4'], [1, '#efe5d2']]);
+      c.scale(2, 2); bands(c, stag ? [[0, '#2c1a10'], [.035, '#4a2915'], [.08, '#794722'], [.5, '#945a2e'], [.72, '#a27045'], [.86, '#d3b893'], [1, '#eee2cd']] : [[0, '#3a2112'], [.03, '#6a3a19'], [.075, '#96582a'], [.45, '#ab6734'], [.68, '#b9804d'], [.82, '#e4cba7'], [1, '#f8efdd']]);
       hairs(c, ['rgba(50,28,12,.3)', 'rgba(222,160,100,.24)', 'rgba(95,55,25,.28)'], 7000, 7);
-      const spot = (x, y, a, b) => { for (let i = 0; i < 16; i++) { c.strokeStyle = `rgba(252,243,224,${rnd(.35, .8)})`; c.lineWidth = rnd(.7, 1.4); const u = rnd(-1, 1), v = rnd(-1, 1) * Math.sqrt(1 - u * u); c.beginPath(); c.moveTo(x + u * a + 1.6, y + v * b); c.lineTo(x + u * a - 1.8, y + v * b + (y < 128 ? .7 : -.7)); c.stroke(); } };   // 毛の一本ずつが白い、ふちのぼけた斑
-      for (const m of [0, 1]) { const Y = y => m ? 256 - y : y; for (let x = 66; x < 452; x += 17) spot(x + rnd(-2, 2), Y(15 + rnd(-1, 1)), 4.4, 2.3); for (let j = 0; j < 5; j++) for (let x = 78 + (j % 2) * 15; x < 400 - j * 14; x += 29) if (Math.random() < .88) spot(x + rnd(-6, 6), Y(29 + j * 12 + Math.sin(x * .02) * 4 + rnd(-3, 3)), rnd(3.4, 5.4), rnd(2, 3)); }
-      const q = c.createLinearGradient(405, 0, 470, 0), z = stag ? '70,50,34' : '143,84,41'; q.addColorStop(0, `rgba(${z},0)`); q.addColorStop(1, `rgba(${z},1)`); c.fillStyle = q; c.fillRect(400, 0, 112, 256);   // 胸は首の色へつなぐ
-      for (let i = 0; i < 2600; i++) { const x = Math.abs(rnd(-1, 1)) ** 1.3 * 56, y = Math.random() * 256; c.strokeStyle = x > 45 ? 'rgba(50,32,20,.5)' : ['#fbf7ee', '#efe7d8', '#ffffff'][i % 3]; c.lineWidth = rnd(.8, 1.8); c.beginPath(); c.moveTo(x, y); c.lineTo(x - 4, y + rnd(-2, 2)); c.stroke(); }   // 尻の白い毛と、黒いふち
+      const edge = y => { const k = Math.abs(y - 128) / 128; return Math.max(26, 104 * (1 - ((k - .6) / .52) ** 2)); };      // 尻の白い毛の広がり(後ろから見てハート形)
+      const spot = (x, y, a, b) => { if (x < edge(y) + 16) return; for (let i = 0; i < 30; i++) { c.strokeStyle = `rgba(255,248,232,${rnd(.45, .95)})`; c.lineWidth = rnd(.8, 1.5); const u = rnd(-1, 1), v = rnd(-1, 1) * Math.sqrt(1 - u * u); c.beginPath(); c.moveTo(x + u * a + 1.5, y + v * b); c.lineTo(x + u * a - 1.6, y + v * b + (y < 128 ? .5 : -.5)); c.stroke(); } };   // 毛の一本ずつが白い、丸い斑
+      for (const m of [0, 1]) { const Y = y => m ? 256 - y : y; for (const [y0, x0] of [[11, 60], [20, 68]]) for (let x = x0; x < 456; x += 18) spot(x + rnd(-1.5, 1.5), Y(y0 + rnd(-.8, .8)), 5.4, 2.1);      // 背の筋にそって並ぶ斑
+        for (let j = 0; j < 5; j++) for (let x = 84 + (j % 2) * 14; x < 424 - j * 12; x += 28) if (Math.random() < .93) spot(x + rnd(-5, 5), Y(32 + j * 11.5 + Math.sin(x * .022) * 3.5 + rnd(-2.5, 2.5)), rnd(5, 7.4), rnd(2.3, 3.3)); }
+      const q = c.createLinearGradient(345, 0, 440, 0), z = stag ? '100,62,38' : '145,85,45'; q.addColorStop(0, `rgba(${z},0)`); q.addColorStop(1, `rgba(${z},1)`); c.fillStyle = q; c.fillRect(340, 0, 172, 92); c.fillRect(340, 164, 172, 92); c.globalAlpha = .88; c.fillRect(340, 92, 172, 72); c.globalAlpha = 1;   // 胸は首の色へつなぐ
+      for (let y = 0; y < 256; y++) { const e = edge(y); c.fillStyle = '#2a1a11'; c.fillRect(0, y, e + 7, 1.2); c.fillStyle = '#f4ecde'; c.fillRect(0, y, e - 4, 1.2); }
+      for (let i = 0; i < 5200; i++) { const y = Math.random() * 256, e = edge(y), rimmed = i % 4 === 0, x = rimmed ? e + rnd(-5, 9) : Math.random() * (e - 1); c.strokeStyle = rimmed ? 'rgba(38,22,14,.75)' : ['#fffdf7', '#f3eadb', '#ffffff'][i % 3]; c.lineWidth = rnd(.8, 1.7); c.beginPath(); c.moveTo(x, y); c.lineTo(x - 5, y + rnd(-2, 2)); c.stroke(); }   // 白い毛と、黒いふち
     }, 1, 1);
     const skin = new THREE.MeshPhongMaterial({ map, shininess: 8, specular: 0x141210 }), fuzz = new THREE.MeshPhongMaterial({ map, alphaMap: nap, vertexColors: true, alphaTest: .4, shininess: 8, specular: 0x141210 });
-    const k = stag ? 1.24 : .86;
-    const A = build({ size: fawn ? .6 : stag ? 1.1 : .95, coat: skin, hoof: .03, reach: .5, hop: .16,
-      torso: [[-.54, .84, .06, .055], [-.5, .855, .14, .125], [-.38, .855, .19, .17], [-.16, .83, .18, .165], [.06, .8, .2, .172], [.26, .805, .215, .165], [.38, .835, .18, .138], [.46, .86, .12, .095], [.495, .875, .06, .05]],
-      neck: { x: .42, y: .9, graze: -1.72, S: [...(stag ? [[-.17, -.11, .1, .075], [-.08, -.05, .165, .124]] : [[-.09, -.09, .06, .05], [-.05, -.06, .15, .112]]), [.03, .05, stag ? .151 : .13, stag ? .112 : .094], [.12, .18, .096 * k, .072 * k], [.19, .32, .08 * k, .062 * k], [.235, .43, .066, .056], [.25, .47, .05, .045]] },
-      head: { at: [.24, .45], graze: .62, eye: [.067, .042, .0545, .0152], nose: [.272, -.046, .024], S: [[-.085, .012, .045, .042], [-.045, .026, .071, .062], [.015, .03, .078, .07], [.07, .016, .071, .064], [.12, -.006, .055, .047], [.175, -.026, .042, .036], [.22, -.038, .037, .0335], [.256, -.048, .033, .033], [.276, -.052, .022, .025]] },
-      ear: { at: [-.045, .066, .056], out: 1.02, back: .22, S: [[0, 0, .022, .026], [0, .045, .02, .048], [0, .1, .015, .062], [0, .155, .011, .05], [0, .195, .007, .026], [0, .215, .003, .008]] },
-      front: { x: .34, y: .8, z: .085, knee: [.0, -.4], up: [[0, .08, .115, .05], [0, -.06, .085, .052], [-.005, -.2, .05, .038], [0, -.32, .033, .03], [.002, -.385, .034, .031], [.002, -.425, .022, .02]], low: [[0, .035, .02, .018], [0, 0, .0345, .0315], [0, -.07, .025, .022], [0, -.18, .0185, .017], [0, -.29, .019, .018], [.008, -.35, .026, .023], [.03, -.395, .021, .023]] },
-      hind: { x: -.36, y: .84, z: .09, knee: [-.1, -.42], up: [[0, .08, .14, .06], [.03, -.08, .13, .068], [.02, -.22, .08, .048], [-.05, -.34, .043, .033], [-.09, -.405, .036, .028], [-.105, -.44, .02, .018]], low: [[-.012, .03, .02, .017], [-.003, 0, .0355, .0285], [.01, -.07, .027, .022], [.035, -.2, .02, .018], [.055, -.32, .02, .018], [.063, -.37, .026, .023], [.083, -.415, .021, .023]] },
-      tail: { at: [-.53, .91], raise: -1.1, S: [[0, 0, .03, .03], [-.05, -.05, .035, .04], [-.07, -.13, .024, .03], [-.075, -.18, .008, .01]] },
+    const k = stag ? 1.18 : .92;
+    const A = build({ size: fawn ? .5 : stag ? .9 : .78, coat: skin, hoof: .03, reach: .5, hop: .16,
+      torso: [[-.53, .84, .06, .055], [-.49, .85, .15, .135], [-.37, .85, .205, .18], [-.16, .825, .195, .178], [.06, .8, .212, .182], [.25, .8, .222, .172], [.37, .825, .19, .142], [.455, .855, .125, .098], [.49, .87, .06, .05]],
+      neck: { x: .4, y: .865, graze: -1.9, S: [...(stag ? [[-.1, -.05, .07, .06], [-.055, -.035, .15, .115]] : [[-.075, -.04, .06, .05], [-.04, -.03, .138, .11]]), [.03, .04, stag ? .145 : .132, stag ? .106 : .096], [.105, .14, .096 * k, .073 * k], [.16, .235, .078 * k, .063 * k], [.2, .33, .066, .056], [.215, .375, .05, .045]] },
+      head: { at: [.205, .35], graze: .5, eye: [.053, .041, .0525, .0166], nose: [.237, -.041, .0225], S: [[-.08, .012, .045, .042], [-.042, .027, .07, .061], [.01, .031, .077, .069], [.06, .018, .069, .062], [.105, -.004, .054, .047], [.15, -.022, .043, .038], [.19, -.034, .037, .0345], [.222, -.043, .0325, .0325], [.24, -.047, .0215, .0245]] },
+      ear: { at: [-.042, .066, .054], out: 1.0, back: .2, S: [[0, 0, .02, .022], [0, .035, .018, .038], [0, .078, .014, .049], [0, .12, .01, .042], [0, .152, .007, .023], [0, .168, .003, .008]] },
+      front: { x: .34, y: .8, z: .085, knee: [.0, -.4], up: [[0, .08, .115, .05], [0, -.06, .085, .052], [-.005, -.2, .05, .038], [0, -.32, .033, .03], [.002, -.385, .034, .031], [.002, -.425, .022, .02]], low: [[0, .05, .022, .02], [0, .02, .033, .031], [0, -.01, .0345, .032], [0, -.07, .025, .022], [0, -.18, .0185, .017], [0, -.29, .019, .018], [.008, -.35, .026, .023], [.03, -.395, .021, .023]] },
+      hind: { x: -.36, y: .84, z: .09, knee: [-.1, -.42], up: [[0, .08, .14, .06], [.03, -.08, .13, .068], [.02, -.22, .08, .048], [-.05, -.34, .043, .033], [-.09, -.405, .036, .028], [-.105, -.44, .02, .018]], low: [[-.004, .035, .018, .016], [-.002, .01, .032, .027], [-.001, -.015, .0335, .0275], [.01, -.07, .027, .022], [.035, -.2, .02, .018], [.055, -.32, .02, .018], [.063, -.37, .026, .023], [.083, -.415, .021, .023]] },
+      tail: { at: [-.52, .92], raise: -1.5, S: [[0, 0, .028, .028], [-.045, -.04, .032, .036], [-.062, -.1, .023, .028], [-.066, -.145, .008, .01]] },
       paint: {
-        neck: (c, u, h) => stag ? at(c, GR, [.38, .31, .24], clamp(-h * .5, 0, .4)) : (at(c, B, GR, .35), at(c, [c.r, c.g, c.b], PALE, sm(.1, .9, -h) * .8 * sm(.38, .72, u))),
+        neck: (c, u, h) => stag ? at(c, GR, [.38, .31, .24], clamp(-h * .5, 0, .35)) : (at(c, B, GR, .35 * sm(.2, .6, u)), at(c, [c.r, c.g, c.b], PALE, sm(.1, .9, -h) * .8 * sm(.38, .72, u))),
         head: (c, u, h, w) => { at(c, B, GR, sm(.35, 1, h) * .7); const q = [c.r, c.g, c.b]; at(c, q, PALE, clamp(sm(.05, .8, -h) * .95 + sm(.62, .74, u) * .25 * (1 - h), 0, 1)); if (u > .83) { const z = [c.r, c.g, c.b]; at(c, z, h > .25 ? DK : WH, sm(.83, .9, u) * .9); } },
-        ear: (c, u, h, w) => h < -.1 ? at(c, PALE, GR, Math.abs(w) > .93 || u > .86 ? .8 : .12) : at(c, GR, DK, u * .6),
-        leg: (c, u) => at(c, B, LEG, sm(.35, .9, u)), low: (c, u) => at(c, LEG, DK, sm(.75, 1, u) * .8), tail: (c, u, h) => at(c, WH, GR, h > .5 && u < .6 ? .5 : 0) } });
+        ear: (c, u, h, w) => h < -.1 ? at(c, [.78, .67, .54], GR, Math.abs(w) > .9 || u > .84 ? .85 : .15 + .25 * u) : at(c, B, DK, sm(.45, 1, u) * .75),
+        leg: (c, u) => at(c, B, LEG, sm(.35, .9, u)), low: (c, u) => at(c, LEG, DK, sm(.75, 1, u) * .8), tail: (c, u, h) => at(c, WH, DK, h > .9 && u < .75 ? .7 : 0) } });
     const { trunk, neck, head, ears, legs } = A, first = g => g.children.find(o => o.geometry && o.geometry.attributes.uv), own = f => { const g = (c, u, v) => { const h = Math.cos(v * 6.28318), w = Math.sin(v * 6.28318); f(col1, u, h, w); c[0] = col1.r; c[1] = col1.g; c[2] = col1.b; }; g.short = true; return g; }, col1 = new THREE.Color(), P = A.o.paint;
     const body = c => { c[0] = c[1] = c[2] = 1; }; body.short = true; shag(first(trunk), .014, 1, 1, body, 4, fuzz);
-    const mane = own(P.neck); mane.short = !stag; mane.long = (u, v) => stag ? (1 - Math.cos(v * 6.28318) * .55) * clamp(u * 5 + .5, 0, 1) * (1 - .35 * u) : .8; shag(first(neck), stag ? .062 : .014, stag ? 4 : 6, stag ? 8 : 9, mane, stag ? 10 : 4);
-    const face = own(P.head); face.long = (u, v) => clamp((.66 - u) * 3, 0, 1); shag(first(head), stag ? .018 : .01, 5, 8, face, 4);
+    const mane = own(P.neck); mane.short = !stag; mane.long = (u, v) => stag ? (1 - Math.cos(v * 6.28318) * .55) * clamp(u * 5 + .5, 0, 1) * (1 - .35 * u) : .8; shag(first(neck), stag ? .034 : .013, stag ? 5 : 6, 9, mane, stag ? 7 : 4);
+    const face = own(P.head); face.long = (u, v) => clamp((.66 - u) * 3, 0, 1); shag(first(head), stag ? .012 : .009, 5, 8, face, 4);
     for (const L of legs) { const f = own(P.leg); f.long = u => clamp((.8 - u) * 3, 0, 1); shag(first(L.up), .013, 4, 6, f, 4); }
-    for (const e of ears) { const m = e.children[0], f = own((c, u, h, w) => at(c, PALE, GR, .12 + .5 * u)); f.long = (u, v) => Math.cos(v * 6.28318) < -.45 ? clamp((.75 - u) * 2, 0, 1) : 0; shag(m, .026, 2, 3, f, 4).rotation.copy(m.rotation); }
+    for (const e of ears) { const m = e.children[0], f = own((c, u, h, w) => at(c, [.8, .7, .57], GR, .1 + .5 * u)); f.long = (u, v) => Math.cos(v * 6.28318) < -.45 ? clamp((.75 - u) * 2, 0, 1) : 0; shag(m, .026, 2, 3, f, 4).rotation.copy(m.rotation); }
     // 顔: 目のまわりの淡い毛と黒いふち、白い下あご、鼻の穴、口の線
-    const pale = new THREE.MeshPhongMaterial({ color: stag ? 0x7d6244 : 0xb07a48, shininess: 4 }), rim = new THREE.MeshPhongMaterial({ color: 0x17100c, shininess: 50 });
+    const pale = new THREE.MeshPhongMaterial({ color: stag ? 0xa98660 : 0xcda074, shininess: 4 }), rim = new THREE.MeshPhongMaterial({ color: 0x17100c, shininess: 50 });
     for (const s of [-1, 1]) {
-      const a = mesh(head, ball, pale, .063, .043, s * .049); a.scale.set(.03, .024, .0125); a.rotation.y = -s * .3; const b = mesh(head, ball, rim, .066, .042, s * .0545); b.scale.set(.023, .0155, .0108); b.rotation.y = -s * .3;
-      const n = mesh(head, ball, rim, .288, -.044, s * .0135); n.scale.set(.006, .006, .0045);
+      const a = mesh(head, ball, pale, .05, .0425, s * .0478); a.scale.set(.031, .0255, .0125); a.rotation.y = -s * .3; const b = mesh(head, ball, rim, .0525, .0412, s * .0527); b.scale.set(.0245, .0168, .011); b.rotation.y = -s * .3;
+      const n = mesh(head, ball, rim, .2525, -.039, s * .0125); n.scale.set(.006, .006, .0045);
     }
-    mesh(head, loft([[.1, -.04, .02, .026], [.17, -.056, .019, .025], [.23, -.07, .016, .023], [.258, -.073, .008, .014]], 4, 12, flat(.66, .6, .52)), fur); mesh(head, loft([[.17, -.054, .0035, .031], [.23, -.0655, .0035, .0295], [.264, -.068, .003, .02]], 3, 10, flat(.1, .075, .065)), fur);
+    mesh(head, loft([[.085, -.036, .02, .026], [.145, -.051, .019, .025], [.198, -.064, .016, .023], [.223, -.067, .008, .014]], 4, 12, flat(.86, .81, .73)), fur); mesh(head, loft([[.145, -.049, .0035, .031], [.198, -.06, .0035, .029], [.229, -.063, .003, .02]], 3, 10, flat(.1, .075, .065)), fur);
+    for (const L of legs) if (!L.front) { const m = mesh(L.low, ball, new THREE.MeshPhongMaterial({ color: 0xe9d9bd, shininess: 4 }), .006, -.055, L.s * .0205); m.scale.set(.0135, .03, .0075); }   // 後ろあしの外側の、白っぽい毛のかたまり
     if (stag) {                                                               // 枝角: 根元は太くざらつき、先は白くみがかれている。片側4本
       const pos = [], col = [], idx = [], c = new THREE.Color();
       const horn = (pts, r0, r1, c0) => { const q = new THREE.CatmullRomCurve3(pts.map(p => V(...p))), n = 20, m = 8, g = new THREE.TubeGeometry(q, n, 1, m), p = g.attributes.position, o = V(0, 0, 0), base = pos.length / 3; for (let i = 0; i <= n; i++) { q.getPointAt(i / n, o); const t = i / n, r = mix(r0, r1, t ** .8) * (i === n ? .25 : 1); for (let j = 0; j <= m; j++) { const e = i * (m + 1) + j, k = r * (1 + .13 * Math.sin(j * 2.36 + i * .25) * (1 - t)); pos.push(o.x + (p.getX(e) - o.x) * k, o.y + (p.getY(e) - o.y) * k, o.z + (p.getZ(e) - o.z) * k); const w = mix(c0, 1, t ** 1.6), d = .9 + .1 * Math.sin(j * 2.36); c.setRGB(mix(.24, .74, w) * d, mix(.16, .64, w) * d, mix(.105, .5, w) * d); col.push(c.r, c.g, c.b); } } for (let i = 0; i < g.index.count; i++) idx.push(g.index.getX(i) + base); };
@@ -136,7 +140,7 @@ const Beasts = (() => {
         horn([[-.045, .115, s * .05], [.02, .165, s * .075], [.075, .235, s * .09], [.095, .31, s * .09]], .0145, .0035, .15); horn([[-.15, .29, s * .195], [-.08, .36, s * .235], [-.03, .45, s * .25], [-.02, .52, s * .245]], .0135, .0035, .25); horn([[-.185, .48, s * .298], [-.235, .57, s * .315], [-.26, .67, s * .3]], .0115, .003, .4);
         horn([[-.03, .078, s * .032], [-.036, .092, s * .039]], .032, .029, 0);
       }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals(); mesh(head, g, new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 30, specular: 0x2a2620 }));
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals(); mesh(head, g, new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 30, specular: 0x2a2620 }), -.008, .022, 0).scale.setScalar(.74);
     }
     A.pose('stand', .01, 0); return A;
   }

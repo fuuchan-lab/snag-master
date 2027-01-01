@@ -1,5 +1,5 @@
 // 森の道: 陸続きの場所どうしの間は、電動の立ち乗り二輪(セグウェイ型)で森の林道を走って行く。考え方は渡しのボートと同じで、速さは 停止〜全速、後進で戻れる。
-// エゾシカの親子や群れ、キツネ、ウサギ、イノシシの親子が現れ、道を横切る。クマが道をふさぐ時は、魚籠の魚を投げると、くわえて森へ帰る
+// ニホンジカの親子や群れ、キツネ、ウサギ、イノシシの親子が現れ、道を横切る。クマが道をふさぐ時は、魚籠の魚を投げると、くわえて森へ帰る
 'use strict';
 const TRAIL_LEN = 640, TRAIL_SPEED = [12, 7.5, 3.5, 0, -3], CHUNK = 40;
 let trail = null, trailTrips = 0;
@@ -502,7 +502,7 @@ function stageShows(dt) {
       let mode = 'stand', rate = 0;
       if (S.kind === 'dash') { const fox = a === wildlife.fox || a.A === wildlife.fox, v = fox ? 2.6 : 5.5; mode = fox ? 'walk' : 'run'; rate = fox ? 1.7 : 2.6; if (fox && a.w > -1 && a.w < 1.5 && S.t < 5) { mode = 'stand'; rate = 0; a.A.look = 1.1; } else { a.A.look = 0; go(a, road, dt, a.s + (fox ? .2 : 2), 14, v); } if (a.w >= 13.5) a.A.g.visible = false; }
       else if (S.kind === 'family') {
-        if (!S.said && gap < 45) { S.said = true; toast('エゾシカの親子だ', '#bff5c0'); }
+        if (!S.said && gap < 45) { S.said = true; toast('ニホンジカの親子だ', '#bff5c0'); }
         if (gap < 11 + i || a.go) { a.go += dt; if (a.go > i * .5) { mode = 'run'; rate = 2; go(a, road, dt, a.s + 2.5, -17, 7); } if (a.w <= -16) a.A.g.visible = false; }
         else { mode = gap > 40 && i === 0 && Math.sin(S.t * .5) > -.2 ? 'graze' : 'stand'; a.A.look = mode === 'stand' ? clamp(-gap * .01, -.6, 0) + .5 * (i ? 1 : .6) : 0; put3(a, road, 0, 0); }
       } else if (S.kind === 'cross') {                                       // 雄ジカがゆっくり横切り、途中でこちらを見る
