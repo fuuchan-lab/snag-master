@@ -445,16 +445,23 @@ function rowBoat(parent, x, z) {                                             // 
   // 沖の消波ブロック: コンクリートの上面を囲むテトラ、手すり
   const leg = cylg(.2, .5, 1.5, 8), up = V(0, 1, 0), dirs = [V(0, 1, 0), V(.943, -.333, 0), V(-.471, -.333, .816), V(-.471, -.333, -.816)];
   const tetSkinc0bdb1 = tetraMat(0xc0bdb1);
-  // 陸のテトラは、海へ入れる前の置き場。3本足で床に立て、向きをそろえて並べ、2段目は下の段の足の間に載せる
+  // 陸のテトラは、海へ入れる前の置き場。3本足で床に立て、向きをそろえて並べ、2段目は下の段の足の間に載せる(足が宙へ突き出す、端の列には載せない)
   // 間隔と高さは、同じ形どうしが触れるだけでめり込まない値(大きさ 1 の時)
   const K = 1.15, ALONG = 2.56 * K, ACROSS = 1.9 * K, FOOT = .656 * K, UP = [.82 * 1.9 * K, .572 * K, .5 * 2.56 * K];
+  // 足の先は少しだけ床に沈め、足元と真ん中の下に接地の影を敷く(足の縁だけで触れていると、浮いて見えるため)
+  const SINK = .07 * K, soils = [];
   const yard = (x, z, turn, rows, n) => {                                     // rows: 奥行きの列数、n: 1列の数
-    const lot = new THREE.Group(); lot.position.set(x, DECK, z); lot.rotation.y = turn; offshore.add(lot);
+    const lot = new THREE.Group(); lot.position.set(x, DECK - SINK, z); lot.rotation.y = turn; offshore.add(lot);
+    const soil = (px, pz, r) => soils.push([x + px * Math.cos(turn) + pz * Math.sin(turn), z - px * Math.sin(turn) + pz * Math.cos(turn), r]);
     const put = (px, py, pz) => { for (const d of dirs) { const m = add(leg, tetSkinc0bdb1, px + d.x * .65 * K, py + d.y * .65 * K, pz + d.z * .65 * K, lot); m.scale.setScalar(K); m.quaternion.setFromUnitVectors(up, d); } };
-    for (let i = 0; i < rows; i++) for (let j = 0; j < n; j++) { const u = (i - (rows - 1) / 2) * ACROSS, v = (j - (n - 1) / 2) * ALONG; put(u, FOOT, v); if (i < rows - 1 && j < n - 1) put(u + UP[0], FOOT + UP[1], v + UP[2]); }
+    for (let i = 0; i < rows; i++) for (let j = 0; j < n; j++) { const u = (i - (rows - 1) / 2) * ACROSS, v = (j - (n - 1) / 2) * ALONG; put(u, FOOT, v); soil(u, v, 1.25 * K); for (const d of dirs) if (d.y < 0) soil(u + d.x * 1.32 * K, v + d.z * 1.32 * K, .46 * K); if (i < rows - 2 && j < n - 1) put(u + UP[0], FOOT + UP[1], v + UP[2]); }
   };
   for (const x of [-16.6, 16.6]) yard(x, 19.6, Math.PI / 2, 3, 5); for (const s of [-1, 1]) yard(s * 5.1, 19.6, Math.PI / 2, 3, 2);   // 奥。中央は、船着き場への通り道
   for (const s of [-1, 1]) yard(s * 23.6, 7.9, s > 0 ? 0 : Math.PI, 3, 5);     // 左右
+  { const dim = canvasTex(64, 64, g => { g.clearRect(0, 0, 64, 64); const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(14,16,18,.78)'); r.addColorStop(.45, 'rgba(14,16,18,.5)'); r.addColorStop(1, 'rgba(14,16,18,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }, 1, 1);
+    const flat = new THREE.PlaneGeometry(2, 2); flat.rotateX(-Math.PI / 2);
+    const m = new THREE.InstancedMesh(flat, new THREE.MeshBasicMaterial({ map: dim, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), soils.length), M = new THREE.Matrix4();
+    soils.forEach(([x, z, r], i) => m.setMatrixAt(i, M.makeScale(r, 1, r).setPosition(x, DECK + .012, z))); m.castShadow = false; offshore.add(m); }
   for (let x = -18; x <= 18; x += 3) { if (Math.abs(x) < 4) continue; add(cylg(.04, .04, .9, 8), phong(0xaab2b8, 80), x, DECK + .45, .55, offshore); }
   for (const s of [-1, 1]) add(box(14, .06, .06), phong(0xaab2b8, 80), s * 11, DECK + .9, .55, offshore);
   for (let x = -18; x <= 18; x += 6) add(box(.08, .01, 13), lam(0x6f6e68), x, DECK + .006, 7.5, offshore);
