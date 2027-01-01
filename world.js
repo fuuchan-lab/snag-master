@@ -77,7 +77,7 @@ function skiff(g) {
   // 船外機: 灰色のカバー、黒い継ぎ目、取り付け金具、脚、かじ取りの柄
   const m = new THREE.Group(); m.position.set(-2.1, .62, 0); g.add(m);
   // カバーは平らな面の組み合わせ。断面ごとに [前後, 下の幅, 下の高さ, 肩の幅, 肩の高さ, 天面の幅, 天面の高さ]
-  const CUT = [[.21, .09, 0, .086, .135, .07, .154], [.188, .104, 0, .098, .15, .078, .18], [.03, .14, .002, .13, .205, .098, .258], [-.135, .161, .006, .15, .258, .112, .342], [-.262, .167, .01, .155, .286, .112, .31], [-.298, .162, .012, .15, .284, .106, .29]];   // 前は低く細く、後ろほど高く広い
+  const CUT = [[.215, .116, 0, .11, .18, .09, .205], [.19, .13, 0, .122, .196, .098, .234], [.03, .152, .002, .142, .232, .107, .29], [-.135, .163, .006, .152, .264, .113, .345], [-.262, .167, .01, .155, .286, .112, .31], [-.298, .162, .012, .15, .284, .106, .29]];   // 後ろへ行くほど、少し高く広い
   const fx = (c, y) => c[0] + (c[0] < -.2 ? .09 * y : c[0] > .15 ? -.1 * y : 0);   // 前と後ろの面は、わずかに内へ倒れる
   cowl.side = THREE.DoubleSide;
   const face = (rows, mat = cowl) => {                                        // rows[i][k] の点を張った1枚の面。面ごとに分けるので、角が立つ
@@ -108,7 +108,7 @@ function skiff(g) {
   const maker = letters('HONDA', 512, 112, '900 104px Rockwell, "Roboto Slab", "Courier New", Georgia, serif'), side = x => { const k = Math.max(1, body.findIndex(c => c[0] <= x)), a = body[k - 1], b = body[k], q = (x - a[0]) / (b[0] - a[0]); return a.map((v, n) => v + (b[n] - v) * q); };
   for (const s of [-1, 1]) sheet(Array.from({ length: 13 }, (_, k) => { const x = s > 0 ? -.1 + k / 12 * .25 : .15 - k / 12 * .25, c = side(x), top = c[4] - .022, on = y => [x, y, s * (c[1] + (c[3] - c[1]) * (y - c[2]) / (c[4] - c[2]) + .0025)]; return [on(top - .055), on(top)]; }), maker);
   { const c = CUT[5], on = (z, y) => [fx(c, y) - .003, y, z]; sheet([[on(-.085, .145), on(-.085, .24)], [on(.085, .145), on(.085, .24)]], letters('9.9', 256, 144, '900 150px "Arial Black", Arial, sans-serif')); }
-  add(box(.01, .035, .09), dark, .203, .095, 0, m); const pull = add(cylg(.011, .011, .075, 8), dark, .224, .088, 0, m); pull.rotation.x = Math.PI / 2;   // 始動ロープの取っ手
+  add(box(.01, .035, .09), dark, .205, .12, 0, m); const pull = add(cylg(.011, .011, .075, 8), dark, .226, .113, 0, m); pull.rotation.x = Math.PI / 2;   // 始動ロープの取っ手
   add(box(.17, .36, .075), cowl, .0, -.37, 0, m); for (const y of [-.4, -.45]) add(box(.21, .014, .1), cowl, .005, y, 0, m);   // 脚と、しぶきよけの段
   add(box(.33, .016, .16), cowl, -.07, -.54, 0, m); add(box(.13, .3, .035), cowl, .0, -.68, 0, m); add(cylg(.045, .03, .24, 12), cowl, -.04, -.66, 0, m).rotation.z = Math.PI / 2;
   for (let k = 0; k < 3; k++) { const b = add(box(.012, .11, .07), dark, -.18, -.66, 0, m); b.rotation.set(k * 2.094, .5, 0); b.translateY(.06); }   // プロペラ
