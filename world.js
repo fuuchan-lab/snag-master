@@ -102,12 +102,28 @@ function skiff(g) {
   { const ring = (x, k, w, y) => [...rim, rim[0]].map(p => [x + p[0] * k, y, p[2] * w]); const A = ring(0, .96, .94, 0), B = ring(-.005, .88, .84, -.045), C = ring(.0, .42, .36, -.2); face([A, B]); face([B, C]); }   // カバーの下: 脚へ向けて斜めにすぼまる
   { const a = CUT[3], b = CUT[4], at = (q, s) => { const y = a[6] + (b[6] - a[6]) * q, x = a[0] + (fx(b, b[6]) - a[0]) * q; return [x - .004, y + .005, s * (a[5] + (b[5] - a[5]) * q - .02)]; }; face([[at(.0, -1), at(.0, 1)], [at(.96, -1), at(.96, 1)]], dark); }   // 天面の後ろの、黒い吸気口
   // 文字: 両わきに HONDA、後ろの面に 9.9
-  const letters = (text, w, h, font) => new THREE.MeshLambertMaterial({ alphaTest: .45, side: THREE.DoubleSide, map: canvasTex(w, h, c => { c.clearRect(0, 0, w, h); c.fillStyle = '#15171a'; c.font = font; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, w / 2, h * .53, w * .96); }, 1, 1) });
+  // 字体は端末のフォントに頼らず、図形で描く。1文字の高さを 1 とする
+  const letters = (w, h, draw) => new THREE.MeshLambertMaterial({ alphaTest: .45, side: THREE.DoubleSide, map: canvasTex(w, h, c => { c.clearRect(0, 0, w, h); c.fillStyle = '#15171a'; draw(c); }, 1, 1) });
+  const bars = (c, l) => l.forEach(b => c.fillRect(...b)), poly = (c, p) => { c.beginPath(); p.forEach(q => c.lineTo(...q)); c.fill(); };
+  const SLAB = {                                                             // 横に広い、太い飾り足つきの字
+    H: c => bars(c, [[.15, 0, .3, 1], [.85, 0, .3, 1], [.03, 0, .54, .15], [.03, .85, .54, .15], [.73, 0, .54, .15], [.73, .85, .54, .15], [.4, .42, .5, .16]]),
+    O: c => { c.beginPath(); c.ellipse(.65, .5, .62, .52, 0, 0, 7); c.ellipse(.65, .5, .3, .36, 0, 0, 7); c.fill('evenodd'); },
+    N: c => { bars(c, [[.17, 0, .17, 1], [.96, 0, .17, 1], [.03, .85, .46, .15], [.03, 0, .4, .15], [.8, 0, .48, .15]]); poly(c, [[.17, 0], [.55, 0], [1.13, 1], [.8, 1]]); },
+    D: c => { bars(c, [[.15, 0, .3, 1], [.03, 0, .5, .15], [.03, .85, .5, .15]]); c.beginPath(); c.moveTo(.4, 0); c.bezierCurveTo(1.5, -.02, 1.5, 1.02, .4, 1); c.lineTo(.4, .85); c.bezierCurveTo(1.06, .87, 1.06, .13, .4, .15); c.fill(); },
+    A: c => { poly(c, [[.5, 0], [.76, 0], [.34, 1], [.17, 1]]); poly(c, [[.5, 0], [.82, 0], [1.2, 1], [.84, 1]]); bars(c, [[.36, .6, .6, .14], [.02, .86, .46, .14], [.7, .86, .6, .14]]); }
+  };
+  const honda = (c, x, y, k) => { [...'HONDA'].forEach((ch, n) => { c.save(); c.translate(x + n * 1.33 * k, y); c.scale(k, k); SLAB[ch](c); c.restore(); }); };
+  const nine = (c, x, y, w, h) => {                                          // 角の丸い四角から作った、太い 9
+    const R = (a, b, p, q, r) => { c.moveTo(a + r, b); c.arcTo(a + p, b, a + p, b + q, r); c.arcTo(a + p, b + q, a, b + q, r); c.arcTo(a, b + q, a, b, r); c.arcTo(a, b, a + p, b, r); c.closePath(); };
+    c.save(); c.translate(x, y); c.scale(w, h);
+    c.beginPath(); R(0, 0, 1, .66, .2); R(.33, .18, .33, .28, .07); c.fill('evenodd');
+    c.beginPath(); R(.66, .2, .34, .8, .16); c.fill(); c.beginPath(); R(0, .78, 1, .22, .1); c.fill(); c.fillRect(0, .72, .33, .16); c.restore();
+  };
   const sheet = (rows, mat) => { const n = rows.length - 1, geo = new THREE.BufferGeometry(), idx = []; for (let k = 0; k < n; k++) idx.push(k * 2, k * 2 + 2, k * 2 + 1, k * 2 + 1, k * 2 + 2, k * 2 + 3);
     geo.setAttribute('position', new THREE.Float32BufferAttribute(rows.flat(2), 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(rows.flatMap((_, k) => [k / n, 0, k / n, 1]), 2)); geo.setIndex(idx); geo.computeVertexNormals(); return add(geo, mat, 0, 0, 0, m); };
-  const maker = letters('HONDA', 512, 112, '900 104px Rockwell, "Roboto Slab", "Courier New", Georgia, serif'), side = x => { const k = Math.max(1, body.findIndex(c => c[0] <= x)), a = body[k - 1], b = body[k], q = (x - a[0]) / (b[0] - a[0]); return a.map((v, n) => v + (b[n] - v) * q); };
-  for (const s of [-1, 1]) sheet(Array.from({ length: 13 }, (_, k) => { const x = s > 0 ? -.1 + k / 12 * .25 : .15 - k / 12 * .25, c = side(x), top = c[4] - .022, on = y => [x, y, s * (c[1] + (c[3] - c[1]) * (y - c[2]) / (c[4] - c[2]) + .0025)]; return [on(top - .055), on(top)]; }), maker);
-  { const c = CUT[5], on = (z, y) => [fx(c, y) - .003, y, z]; sheet([[on(-.085, .145), on(-.085, .24)], [on(.085, .145), on(.085, .24)]], letters('9.9', 256, 144, '900 150px "Arial Black", Arial, sans-serif')); }
+  const maker = letters(768, 128, c => honda(c, 20, 10, 108)), side = x => { const k = Math.max(1, body.findIndex(c => c[0] <= x)), a = body[k - 1], b = body[k], q = (x - a[0]) / (b[0] - a[0]); return a.map((v, n) => v + (b[n] - v) * q); };
+  for (const s of [-1, 1]) sheet(Array.from({ length: 13 }, (_, k) => { const x = s > 0 ? -.1 + k / 12 * .27 : .17 - k / 12 * .27, c = side(x), top = c[4] - .018, on = y => [x, y, s * (c[1] + (c[3] - c[1]) * (y - c[2]) / (c[4] - c[2]) + .0025)]; return [on(top - .046), on(top)]; }), maker);
+  { const c = CUT[5], on = (z, y) => [fx(c, y) - .003, y, z]; sheet([[on(-.11, .135), on(-.11, .245)], [on(.11, .135), on(.11, .245)]], letters(512, 256, c => { honda(c, 160, 14, 29); nine(c, 36, 66, 208, 172); nine(c, 268, 66, 208, 172); c.fillRect(247, 214, 18, 24); })); }
   add(box(.01, .035, .09), dark, .205, .12, 0, m); const pull = add(cylg(.011, .011, .075, 8), dark, .226, .113, 0, m); pull.rotation.x = Math.PI / 2;   // 始動ロープの取っ手
   add(box(.17, .36, .075), cowl, .0, -.37, 0, m); for (const y of [-.4, -.45]) add(box(.21, .014, .1), cowl, .005, y, 0, m);   // 脚と、しぶきよけの段
   add(box(.33, .016, .16), cowl, -.07, -.54, 0, m); add(box(.13, .3, .035), cowl, .0, -.68, 0, m); add(cylg(.045, .03, .24, 12), cowl, -.04, -.66, 0, m).rotation.z = Math.PI / 2;
