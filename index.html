@@ -55,12 +55,19 @@
   #veil.on{opacity:1;pointer-events:auto}
   #mapbtn{position:fixed;right:12px;bottom:234px;display:none}
   body.walking #mapbtn{display:block}
-  #gears{position:fixed;left:12px;bottom:40px;display:none;width:150px;padding:8px;border-radius:12px;background:rgba(8,18,26,.72);z-index:2}
+  #gears{position:fixed;left:12px;bottom:calc(24px + env(safe-area-inset-bottom,0px));display:none;width:204px;border-radius:12px;background:rgba(8,18,26,.72);z-index:2;overflow:hidden}
   #gears button{display:block;width:100%;margin:4px 0;padding:9px 6px;font-size:16px;touch-action:manipulation}
   #gears button.now{background:#d9571e;outline:2px solid #ffd23c}
   #gears #rideskip{margin-top:10px;background:#46545c;font-size:13px;padding:7px 6px}
-  #ridelook{display:flex;gap:4px}#ridelook button{flex:1;padding:7px 2px;font-size:13px;white-space:nowrap;background:rgba(31,111,139,.95)}
-  #ridegoal{font-size:13px;text-align:center;line-height:1.5}
+  #gearbody{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows .35s ease,visibility .35s}
+  #gearbody>div{min-height:0;overflow:hidden;padding:0 8px}
+  #gears.open #gearbody{grid-template-rows:1fr;visibility:visible}
+  #gears #geartab{margin:0;padding:6px 8px;min-height:48px;background:transparent;border-radius:0;line-height:1.4}
+  #geartab b{display:block;font-size:16px}#geartab i{font-style:normal;color:#ffd23c;margin-right:6px}
+  #geartab i::before{content:"▲"}#gears.open #geartab i::before{content:"▼"}
+  #ridelook{display:flex;gap:4px;padding-top:4px}#ridelook button{flex:1;padding:7px 2px;font-size:13px;white-space:nowrap;background:rgba(31,111,139,.95)}
+  #ridegoal{font-size:12px;white-space:nowrap}
+  @media (max-height:500px){#gears.open{width:300px}#gears #gearlist button{font-size:13px;padding:9px 2px;white-space:nowrap}#gearlist{display:grid;grid-template-columns:repeat(3,1fr);column-gap:6px}}
   body.sailing #gears{display:block}
   body.sailing #pad,body.sailing #mapbtn,body.sailing #stop,body.sailing #side,body.sailing #help{display:none!important}
   #map{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(5,14,22,.6);z-index:4}
@@ -108,6 +115,7 @@
   body.touch.walking #home{bottom:62px}
   body.touch #mapbtn{right:6px;bottom:106px;font-size:13px;padding:10px 18px}
   body.touch #retrieve{right:6px;bottom:112px;font-size:15px;padding:12px 20px}
+  body.touch.sailing #helpbtn{left:auto;right:6px;margin:0}
   body.touch #goleft,body.touch #goright{bottom:12px;width:56px;height:52px;font-size:20px}
   body.touch #goleft{left:6px}
   body.touch #goright{left:68px}
@@ -181,7 +189,7 @@ addEventListener('error', e => {
 <script src="events.js"></script>
 <script src="shadows.js"></script>
 <div data-appver style="position:fixed;left:0;right:0;bottom:env(safe-area-inset-bottom,0px);z-index:40;color:#fff;text-shadow:0 0 3px #000"></div>
-<script src="appver.js" data-version="2027.01.01.2" data-mode="game" defer></script>
+<script src="appver.js" data-version="2027.01.01.3" data-mode="game" defer></script>
 <script>
 // 2回目からは端末に置いたファイルで始める(sw.js)。最初の読み込みのじゃまをしないように、始まってから登録する
 if (navigator.serviceWorker) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { /* 使えない環境では、ふつうに読み込む */ }));

@@ -151,14 +151,24 @@ const wakeGeo = new THREE.PlaneGeometry(1, 1, 1, 12);
 const wake = new THREE.Mesh(wakeGeo, new THREE.MeshBasicMaterial({ map: wakeTex, transparent: true, depthWrite: false, side: THREE.DoubleSide })); wake.renderOrder = 3; wake.frustumCulled = false; scene.add(wake); wake.visible = false;
 
 const gearBox = document.body.appendChild(document.createElement('div')); gearBox.id = 'gears';
-gearBox.innerHTML = '<div id="ridegoal"></div><div id="ridelook"><button data-look="1">◀ 左</button><button data-look="0">前</button><button data-look="-1">右 ▶</button></div>' + GEARS.map(([n], i) => `<button data-g="${i}">${n}</button>`).join('') + '<button id="rideskip">すぐ着く</button>';
+gearBox.innerHTML = '<div id="gearbody"><div><div id="ridelook"><button data-look="1">◀ 左</button><button data-look="0">前</button><button data-look="-1">右 ▶</button></div><div id="gearlist">' + GEARS.map(([n], i) => `<button data-g="${i}">${n}</button>`).join('') + '</div><button id="rideskip">すぐ着く</button></div></div><button id="geartab" aria-controls="gearbody"><span id="ridegoal"></span><b><i></i><span id="gearnow"></span></b></button>';
+// 速さの操作盤: ふだんは下の小さな札だけ。タップすると上に開き、しばらく触らないと自動で隠れる
+let gearTimer = 0;
+function showGears(open, stay = 5000) {
+  clearTimeout(gearTimer); gearBox.classList.toggle('open', open); $('geartab').setAttribute('aria-expanded', open);
+  if (open) gearTimer = setTimeout(() => showGears(false), stay);
+}
+$('geartab').onclick = () => { $('geartab').blur(); showGears(!gearBox.classList.contains('open')); };
+gearBox.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && gearBox.classList.contains('open')) showGears(true); });   // マウスが上にある間は開いたまま
+addEventListener('pointerdown', e => { if (ride && !gearBox.contains(e.target)) showGears(false); }, true);                                 // 景色に触れたら、すぐ隠す
 function setGear(i) {
   if (!ride) return;
   ride.gear = clamp(i, 0, GEARS.length - 1);
   for (const b of gearBox.querySelectorAll('[data-g]')) b.classList.toggle('now', +b.dataset.g === ride.gear);
+  $('gearnow').textContent = GEARS[ride.gear][0];
 }
-for (const b of gearBox.querySelectorAll('[data-g]')) b.onclick = () => { b.blur(); setGear(+b.dataset.g); };
-for (const b of gearBox.querySelectorAll('[data-look]')) b.onclick = () => { b.blur(); if (ride) ride.look = +b.dataset.look * 1.45; };   // 左右の景色を見る
+for (const b of gearBox.querySelectorAll('[data-g]')) b.onclick = () => { b.blur(); setGear(+b.dataset.g); showGears(true, 1500); };
+for (const b of gearBox.querySelectorAll('[data-look]')) b.onclick = () => { b.blur(); if (ride) ride.look = +b.dataset.look * 1.45; showGears(true); };   // 左右の景色を見る
 $('rideskip').onclick = () => { $('rideskip').blur(); if (ride && !ride.fade) leaveShip(true); };
 addEventListener('keydown', e => {
   if (!ride || e.repeat) return;
@@ -225,7 +235,7 @@ function board(from, exit) {                                                 // 
 }
 function beginRide() {
   const { c, off, len } = joinRoute(ride.ends); Object.assign(ride, { c, off, total: len }); layOut();
-  document.body.classList.add('sailing'); boatG.visible = wake.visible = true; hideMoored(); seaBed(); setGear(2); pitch = -.12; placeShip(0); yaw = ride.h;
+  document.body.classList.add('sailing'); boatG.visible = wake.visible = true; hideMoored(); seaBed(); setGear(2); showGears(true); pitch = -.12; placeShip(0); yaw = ride.h;
 }
 function leaveShip(ahead) { ride.fade = { t: 0, next: 'land', end: ahead ? 1 : 0 }; veil.textContent = `${POINTS[ride.ends[ahead ? 1 : 0].at].name}へ`; veil.classList.add('on'); }
 function landShip(k) {                                                       // k: 0 元の乗り場 / 1 行き先
