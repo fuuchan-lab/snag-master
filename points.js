@@ -131,7 +131,7 @@ function upstreamRange(parent) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx); g.computeVertexNormals();
   const keep = harbor.upstream = [];                                          // 霧を使わないので、時間帯の色は paintSky で掛ける
-  keep.push(add(g, lam(0xffffff, { vertexColors: true, fog: false, map: canvasTex(256, 256, speckle('#dcdcdc'), 1, 1) }), 0, 0, 0, parent));
+  keep.push(add(g, lam(0xffffff, { vertexColors: true, map: canvasTex(256, 256, speckle('#dcdcdc'), 1, 1) }), 0, 0, 0, parent));
   // 山全体を木で覆う。こちらを向いた斜面に、針葉樹と丸い広葉樹を混ぜて植える
   const ground = (x, z) => {                                                  // 格子の点から高さを読む(at を呼び直さない)
     const u = (x - x0) / dx, v = (z - z0) / dz, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * (X + 1) + i;
@@ -140,7 +140,7 @@ function upstreamRange(parent) {
   };
   const MAX = 7000, o = new THREE.Object3D(), tc = new THREE.Color();
   for (const [geo, tall, cols] of [[new THREE.ConeGeometry(1, 3.2, 5), 1.25, [0x24432a, 0x2f5030]], [new THREE.IcosahedronGeometry(1.25, 0), .55, [0x3a5a2b, 0x4f7034]]]) {
-    const trees = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ fog: false }), MAX);
+    const trees = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial(), MAX);
     let n = 0;
     for (let k = 0; k < 60000 && n < MAX; k++) {
       const x = (Math.random() - .5) * 820, z = rnd(218, 545), p = ground(x, z);
@@ -179,7 +179,7 @@ function island(parent, x0, z0, A, B, peaks, stacks, beaches, seed, near) {   //
       const layer = .78 + .4 * vn(x * .25 + seed, y * 1.9), grain = .82 + .36 * fbm(x * .3 + seed, z * .3 + y * .2);   // 崖の地層と、森の濃淡
       c.copy(rock).multiplyScalar(layer).lerp(wood, tree).multiplyScalar(grain).lerp(beach, sand).multiplyScalar(.62 + .5 * Math.max(0, n.dot(L)));   // 光の当たり方も色に入れる
       if (y < .35) c.lerp(foam, .55);                                         // 波打ち際の白い波
-      if (!near) c.lerp(haze, .5 + .2 * Math.pow(1 - clamp(y / 9, 0, 1), 2) * (1 - sand)); color.push(c.r, c.g, c.b);
+      if (!near) c.lerp(haze, .3 + .2 * Math.pow(1 - clamp(y / 9, 0, 1), 2) * (1 - sand)); color.push(c.r, c.g, c.b);
     }
     for (let j = 0; j < Z; j++) for (let i = 0; i < X; i++) { const p = o + j * (X + 1) + i, q = p + X + 1; if (Math.max(H[p - o], H[p - o + 1], H[q - o], H[q - o + 1]) > -1) idx.push(p, q, p + 1, p + 1, q, q + 1); }
   };

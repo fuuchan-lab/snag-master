@@ -696,7 +696,7 @@ function trailStepView(dt) {                                                 // 
   const dim = 1 - .45 * nightDeep.value, night = clamp((.82 - sun.light) * 4, 0, 1), deep = clamp(Math.min(R.s, L - R.s) / 70, 0, 1), fog = woodland.fog;
   wHemi.intensity = .85 * sun.light * (1 - .38 * night); wSun.intensity = .8 * sun.light; wSun.color.setRGB(sun.tint.x, sun.tint.y, sun.tint.z);
   fog.color.setRGB(.72 * sun.tint.x * dim, .8 * sun.tint.y * dim, (road.coast ? .85 : .69) * sun.tint.z * dim).multiplyScalar(.35 + .65 * sun.light).lerp(scene.fog.color, 1 - deep);
-  fog.near = scene.fog.near + ((road.coast ? 50 : 22) - scene.fog.near) * deep; fog.far = scene.fog.far + ((road.coast ? 480 : 165) - scene.fog.far) * deep;
+  fog.near = scene.fog.near + ((road.coast ? 50 : 22) - scene.fog.near) * deep; fog.far = scene.fog.far + ((road.coast ? 700 : 190) - scene.fog.far) * deep;
   if (road.coast) waterMat.uniforms.deep.value.set(...point.water.map((v, i) => v + ([.02, .3, .33][i] - v) * deep));
   const bright = dim * (.25 + .75 * sun.light); for (const m of road.tint) m.color.setRGB(sun.tint.x * bright, sun.tint.y * bright, sun.tint.z * bright);
   wLamp.intensity = night * 2.3; wLamp.position.set(x + fx * .65, 1.1 + y, z + fz * .65); wLamp.target.position.set(x + fx * 15, y + .15 + shake * 12, z + fz * 15); wLamp.target.updateMatrixWorld();   // 日が沈むと前照灯をともす

@@ -252,13 +252,13 @@ function tidyUp() {                                                          // 
   thinLand(false); horizon.visible = true; harbor.clear = 1; haze(harbor.hills.children, 1); haze(harbor.isles, 1); if (harbor.upstream) haze(harbor.upstream, 1);
   camera.rotation.z = 0;
 }
-// 砂浜の奥の広い陸地: 遠い所は霧の色の板のように見えてしまうので、船に乗っている間は、霧に沈む所から先を透かす
+// 砂浜の奥の広い陸地: 遠い所は平らな板のように見えてしまうので、船に乗っている間は、遠くを透かす
 let landMat = null;
 function thinLand(on) {
   if (!landMat) {
     landMat = scenery[2].children.filter(o => { if (!o.isMesh || o.isInstancedMesh || o.material.transparent) return false; const b = new THREE.Box3().setFromObject(o); return b.max.x - b.min.x > 300 && b.max.y > 15; }).map(o => {
       const m = o.material.clone(); m.transparent = true;
-      m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', '#include <fog_fragment>\n#ifdef USE_FOG\n gl_FragColor.a *= 1.0 - smoothstep(mix(fogNear, fogFar, .5), mix(fogNear, fogFar, .95), fogDepth);\n#endif'); };
+      m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', '#include <fog_fragment>\n#ifdef USE_FOG\n gl_FragColor.a *= 1.0 - smoothstep(230.0, 400.0, fogDepth);\n#endif'); };
       return { o, solid: o.material, thin: m };
     });
   }

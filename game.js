@@ -16,7 +16,7 @@ renderer.setPixelRatio(Math.min(frail ? 1.25 : 2, window.devicePixelRatio || 1))
 renderer.setSize(innerWidth, innerHeight);
 document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0xb9cfdc, 70, 320);
+scene.fog = new THREE.Fog(0xb9cfdc, 60, 780);                                 // 遠いほど少しずつ淡く。奥の山(霧をかけず色で霞ませる)より、手前の物が白くならない濃さにする
 const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, .05, 900);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
@@ -77,7 +77,7 @@ const waterMat = new THREE.ShaderMaterial({
     vec3 c = mix(deep, refl, clamp(fres*1.1, 0.0, 1.0));
     c += vec3(1.0,0.9,0.7)*pow(max(dot(r, sun),0.0), 180.0)*1.3;
     float a = clamp(0.3 + fres*1.3 + smoothstep(8.0, 45.0, dist)*0.55, 0.0, 1.0);
-    c = mix(c, vec3(0.72,0.81,0.86), smoothstep(70.0, 320.0, dist));
+    c = mix(c, vec3(0.72,0.81,0.86), .8*smoothstep(70.0, 460.0, dist));
     gl_FragColor = vec4(c, a);
   }` });
 const water = new THREE.Mesh(new THREE.PlaneGeometry(1200, 1200), waterMat);
