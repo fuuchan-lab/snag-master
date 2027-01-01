@@ -30,24 +30,30 @@ const roadBump = (s, w) => {
 // 「動物が飛び出すおそれあり」の黄色い標識。走って来る人に見えるように、左の路肩に道の両側から立てる
 function deerSigns(G, at, ground, list, w) {
   const face = lam(0xffffff, { map: canvasTex(256, 256, c => {
-    c.fillStyle = '#15171a'; c.fillRect(0, 0, 256, 256); c.fillStyle = '#f7c80e'; c.fillRect(9, 9, 238, 238);
-    c.translate(128, 128); c.rotate(Math.PI / 4); c.scale(1.05, 1.05); c.translate(-128, -116); c.fillStyle = c.strokeStyle = '#15171a'; c.lineJoin = c.lineCap = 'round';   // 板は45度回して付けるので、絵は逆に回しておく
-    const blob = p => { c.beginPath(); c.moveTo(p[0][0], p[0][1]); for (let i = 1; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; c.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); } c.closePath(); c.fill(); };
-    const leg = (p, a, b) => { for (let i = 1; i < p.length; i++) { c.lineWidth = a + (b - a) * i / (p.length - 1); c.beginPath(); c.moveTo(p[i - 1][0], p[i - 1][1]); c.lineTo(p[i][0], p[i][1]); c.stroke(); } };
-    blob([[82, 112], [70, 128], [84, 150], [112, 148], [146, 142], [176, 148], [194, 138], [196, 118], [180, 106], [140, 112], [104, 104]]);   // 胴
-    blob([[78, 128], [70, 106], [62, 84], [74, 74], [90, 92], [112, 112], [104, 140]]);                                                                         // 首
-    blob([[84, 82], [72, 92], [48, 98], [38, 93], [46, 84], [62, 72], [78, 66], [88, 72]]); blob([[78, 70], [92, 58], [102, 58], [92, 72], [82, 78]]);                  // 頭と耳
-    leg([[84, 138], [60, 152], [44, 144], [34, 154]], 13, 6); leg([[94, 142], [74, 166], [56, 166], [48, 178]], 13, 6);                                                 // 前へ伸ばす前あし
-    leg([[184, 132], [204, 152], [200, 170], [222, 186]], 19, 6); leg([[174, 138], [186, 160], [180, 178], [198, 198]], 17, 6);                                        // けり出す後ろあし
-    blob([[190, 112], [204, 100], [210, 106], [198, 122]]);                                                                                                      // 尾
-    c.lineWidth = 5.5; for (const q of [[[72, 70], [70, 50], [82, 30]], [[71, 54], [58, 44], [54, 32]], [[78, 40], [92, 36], [98, 26]], [[78, 68], [88, 50], [104, 44]]]) { c.beginPath(); c.moveTo(...q[0]); c.quadraticCurveTo(...q[1], ...q[2]); c.stroke(); }   // 角
+    const INK = '#15171a', frame = (q, r) => { c.beginPath(); c.moveTo(q + r, q); c.arcTo(256 - q, q, 256 - q, 256 - q, r); c.arcTo(256 - q, 256 - q, q, 256 - q, r); c.arcTo(q, 256 - q, q, q, r); c.arcTo(q, q, 256 - q, q, r); c.closePath(); };
+    c.fillStyle = '#f5c013'; c.fillRect(0, 0, 256, 256); c.strokeStyle = INK; c.lineWidth = 8; frame(17, 16); c.stroke();
+    c.translate(128, 128); c.rotate(Math.PI / 4); c.scale(1.03, 1.03); c.translate(-5, 9); c.fillStyle = INK;   // 板は45度回して付けるので、絵は逆に回しておく
+    const blob = p => { const n = p.length, mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; c.beginPath(); c.moveTo(...mid(p[n - 1], p[0])); for (let i = 0; i < n; i++) c.quadraticCurveTo(...p[i], ...mid(p[i], p[(i + 1) % n])); c.closePath(); c.fill(); };
+    const limb = (p, w) => { for (let i = 1; i < p.length; i++) { const [x0, y0] = p[i - 1], [x1, y1] = p[i], l = Math.hypot(x1 - x0, y1 - y0), nx = -(y1 - y0) / l, ny = (x1 - x0) / l, a = w[i - 1] / 2, b = w[i] / 2;
+      c.beginPath(); c.moveTo(x0 + nx * a, y0 + ny * a); c.lineTo(x1 + nx * b, y1 + ny * b); c.lineTo(x1 - nx * b, y1 - ny * b); c.lineTo(x0 - nx * a, y0 - ny * a); c.fill(); for (const [x, y, r] of [[x0, y0, a], [x1, y1, b]]) { c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); } } };
+    blob([[-43, 8], [-46, 24], [-34, 34], [-14, 24], [8, 16], [30, 12], [42, -6], [38, -24], [20, -20], [2, -8], [-22, 0]]);              // 右上へ伸び上がる胴
+    blob([[14, -14], [20, -34], [23, -62], [32, -70], [42, -58], [42, -36], [44, -10], [28, 2]]);                                          // 首
+    blob([[22, -70], [32, -78], [42, -72], [56, -68], [58, -61], [46, -56], [32, -54]]); blob([[28, -68], [14, -74], [13, -80], [30, -76]]);   // 頭と耳
+    limb([[32, -6], [56, -16], [62, -10], [55, 14]], [18, 9, 8, 5]); limb([[30, 0], [50, -5], [54, 2], [45, 20]], [16, 9, 8, 5]);          // 折りたたんだ前あし
+    limb([[-32, 20], [-38, 44], [-50, 62], [-52, 86]], [28, 15, 9, 6]); limb([[-24, 18], [-28, 44], [-42, 62], [-43, 82]], [26, 13, 8, 5]);   // 後ろへ伸びきった後ろあし
+    limb([[-41, 8], [-52, 4], [-54, -5]], [9, 7, 4]);                                                                                      // 尾
+    limb([[32, -74], [27, -90], [34, -112]], [6, 5, 3]); limb([[27, -90], [16, -102]], [4, 3]); limb([[30, -98], [22, -112]], [4, 3]);       // 角
+    limb([[36, -74], [42, -92], [48, -110]], [6, 5, 3]); limb([[42, -92], [54, -99]], [4, 3]); limb([[40, -88], [42, -114]], [4, 2]);
   }, 1, 1) }), back = lam(0x9a9fa2), pipe = lam(0xd9dad6);
+  const words = lam(0xffffff, { map: canvasTex(512, 300, c => { c.fillStyle = '#f6f6f2'; c.fillRect(0, 0, 512, 300); c.strokeStyle = '#c9cbc8'; c.lineWidth = 6; c.strokeRect(5, 5, 502, 290); c.textAlign = 'center'; c.textBaseline = 'middle';
+    const font = s => `900 ${s}px "Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif`; c.fillStyle = '#1f4fae'; c.font = font(76); c.fillText('鹿の飛び出し', 256, 92, 470); c.fillStyle = '#cf2b28'; c.font = font(118); c.fillText('注 意', 256, 210, 400); }, 1, 1) });
+  words.emissive = new THREE.Color(0x404040); words.emissiveMap = words.map;
   face.emissive = new THREE.Color(0x4a4a4a); face.emissiveMap = face.map;                                         // 反射材なので、暗くても見える
   for (const [s, way] of list) {                                            // way: 1 なら s が増える向きに走る人、-1 なら逆向きの人に見せる
     const u = way * -w, p = at(s, u, ground(s, u)), g = new THREE.Group(); g.position.set(p.x, p.y, p.z); g.rotation.y = Math.atan2(-p.tx, -p.tz) + (way < 0 ? Math.PI : 0) + .06;
     const pole = new THREE.Mesh(cylg(.032, .032, 2.9, 12), pipe); pole.position.y = 1.3; const cap = new THREE.Mesh(new THREE.SphereGeometry(.034, 10, 6), pipe); cap.position.y = 2.76;
     const plate = new THREE.Mesh(box(.62, .62, .018), [back, back, back, back, face, back]); plate.position.set(0, 2.28, .045); plate.rotation.z = Math.PI / 4;
-    g.add(pole, cap, plate); G.add(g);
+    const note = new THREE.Mesh(box(.62, .364, .018), [back, back, back, back, words, back]); note.position.set(0, 1.63, .045); g.add(pole, cap, plate, note); G.add(g);
   }
 }
 const roads = {}, trailKit = (() => {

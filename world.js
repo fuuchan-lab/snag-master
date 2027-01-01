@@ -162,8 +162,8 @@ function skiff(g) {
   // 道: 東西にのびる舗装。両端の白線と、中央の破線
   const road = (parent, x0, x1, z, half, y = DECK) => {
     const w = x1 - x0, x = (x0 + x1) / 2;
-    put(w, .05, half * 2, asphalt(w, half * 2), x, y + .005, z, parent);
-    const n = Math.ceil(w / 16); for (const s of [-1, 1]) for (let i = 0; i < n; i++) put(w / n, .012, .13, line, x0 + w * (i + .5) / n, y + .035, z + s * (half - .25), parent);   // 細長すぎる形は、線が途切れて見えるので短く分ける
+    const n = Math.ceil(w / 16); add(new THREE.BoxGeometry(w, .05, half * 2, n, 1, 1), asphalt(w, half * 2), x, y + .005, z, parent);   // 長い一枚板は、遠くまでの奥行きが粗くなって白線を隠すので、区切る
+    for (const s of [-1, 1]) for (let i = 0; i < n; i++) put(w / n, .012, .13, line, x0 + w * (i + .5) / n, y + .035, z + s * (half - .25), parent);   // 細長すぎる形は、線が途切れて見えるので短く分ける
     for (let k = x0 + 2; k < x1 - 2; k += 6) put(2.6, .012, .11, line, k + 1.3, y + .035, z, parent);
   };
   // 陸: 上は草地、海側は石積みの護岸
