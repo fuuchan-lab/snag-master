@@ -942,7 +942,7 @@ let rod = null, swing = 0;                                                  // s
 const JERK_ANGLE = Math.PI / 3, JERK_RISE = .2, JERK_HOLD = .09, JERK_BACK = .38;   // 60度。速く立てて、止めて、ゆっくり戻す
 const JERK_MOVE = .34, JERK_DIST = 1.7, JERK_LIFT = .31;                    // 1回で針が手前へ進む距離と、浮き上がる高さ
 const ease = k => { k = clamp(k, 0, 1); return k * k * k * (k * (k * 6 - 15) + 10); };   // 出だしと終わりがゆるやか
-let jerkT = 9, jerkFrom = 0, rodA = 0, bend = 0, bendV = 0, carry = 0;
+let jerkT = 9, jerkFrom = 0, rodA = 0, bend = 0, bendV = 0, carry = 0, reachOut = 0;   // reachOut: 魚が岸壁や手すりに重ならないように、竿を海側へ差し出す距離
 function jerkRod() { jerkT = 0; jerkFrom = rodA; swing = 0; }
 const fishKg = len => 12 * len * len * len;                                 // 体長(m)からのおおよその重さ
 const heavy = len => fishKg(len) / (fishKg(len) + 1.5);                     // 重いほど 1 に近づく
@@ -961,6 +961,8 @@ function moveRod(dt) {
   const lean = (camera.aspect < 1 ? .2 - .14 * ease((-camera.rotation.x - .5) / .5) + .31 * up : .33 + .33 * up) * carry;   // 縦長の画面では、魚がはみ出さないように控えめに
   hand.rotation.z = -.4 * up * (1 - carry) + lean;                                               // 少し右へ寝かせて、しなりが横から見えるようにする。魚を吊るしている間は、竿先を左へ寄せる
   hand.position.set(.34, -.42 - .68 * up, -.55 - .9 * up);                  // 立てた時も穂先が画面に入るように、手元を下げて前へ出す
+  if (!trophy) reachOut += -reachOut * (1 - Math.exp(-dt * 6));
+  if (reachOut > .001) hand.position.add(V(0, 0, -reachOut).applyQuaternion(camera.quaternion.clone().invert()));
   rod.quaternion.copy(rod.userData.grip).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), lean));   // 傾けても、リールとガイドは下を向いたまま
   hand.updateMatrixWorld(true);
 }
@@ -1151,8 +1153,15 @@ function updateTrophy(dt) {
   // 魚は竿先と同じ奥行き。遠くなる分だけ(zoom)大きくして、よく見えるようにする
   let zoom = Math.max(1, far / d);
   const drop = (R.part === '胴' ? .24 : .13) * far + size * zoom * .8;       // 竿先から、針の刺さった所まで
+  // 横向きに掛かった魚は、横を向いても岸と平行に近い向きのまま
+  const along = new THREE.Quaternion().setFromAxisAngle(up, R.part === '胴' ? -camera.rotation.y * .8 : 0);
   const hang = R.tip.clone().addScaledVector(up, -drop + (Math.sin(R.t * 39) * .005 + m.a * .006) * m.power * zoom).addScaledVector(side, (swayX * d + shake) * zoom);
   // 真下や真横を向くと、その先は岸壁。中へ入らない所まで、見える位置は変えずに近づける
+  // 魚のいちばん下が、目から見て岸壁のふちと手すりより海側になる所まで、竿を差し出す
+  const long = f.len * zoom, wide = R.part === '胴' ? Math.abs(V(1, 0, 0).applyQuaternion(level).applyQuaternion(along).z) * .5 : .1;
+  const low = hang.clone().addScaledVector(up, -long * (R.part === '胴' ? .22 : .92));
+  const edge = Math.min(-.12, camera.position.z - .62 * (camera.position.y - low.y) - (camera.aspect < 1 ? .12 : .28)) - wide * long;
+  reachOut += (clamp(reachOut + Math.max(low.z, hang.z) - edge, 0, 2) - reachOut) * (1 - Math.exp(-dt * 7));
   const ray = hang.clone().sub(camera.position), body = f.len * zoom * (R.part === '胴' ? .4 : .9);
   const near = camera.position.z + ray.z > -.12 - f.len * .2 * zoom ? clamp((camera.position.y - DECK - .2) / (body - ray.y), .25, 1) : 1;
   R.near = R.near ? R.near + (near - R.near) * Math.min(1, dt * 12) : near;
@@ -1161,7 +1170,7 @@ function updateTrophy(dt) {
   const pose = level.clone().multiply(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z)));
   const rock = new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1).applyQuaternion(level), (m.a * .07 + m.b * .08) * m.power);
   const twist = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0).applyQuaternion(level), m.b * .22 * m.power);   // 身をひねる
-  pose.premultiply(twist).premultiply(rock);                                                  // 針を支点にして揺れる
+  pose.premultiply(twist).premultiply(rock).premultiply(along);                                                  // 針を支点にして揺れる
   f.m.quaternion.copy(R.turn).slerp(pose, k); f.m.scale.setScalar(1 + (zoom - 1) * k);
   const to = hang.sub(at.clone().applyQuaternion(pose));
   f.m.position.lerpVectors(R.from, to, k); f.m.position.y += Math.sin(k * Math.PI) * .8;
@@ -1372,6 +1381,7 @@ function step(dt) {
   if (walking) walkStep(dt);
   else {
     if (move && !(rig && rig.mode === 'fight')) px = clamp(px + move * 2.4 * dt, -12, 12);
+    if (trophy && camera.aspect < 1) yaw += (clamp(yaw, -1.1, 1.1) - yaw) * Math.min(1, dt * 8);   // 縦長の画面では、吊るした魚が画面から出ない所まで
     camera.position.set(px, EYE, .9); camera.rotation.set(pitch, yaw, 0); camera.updateMatrixWorld();
   }
   updatePets(dt); walkUI(); updateClock(dt); updateEvents(dt);
