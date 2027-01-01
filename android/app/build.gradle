@@ -16,7 +16,7 @@ android {
 
     defaultConfig {
         applicationId 'net.doitmyself.snag'   // 一度ストアに出すと変えられない
-        minSdk 23
+        minSdk 24
         targetSdk 36
         versionCode Integer.parseInt(project.property('appVersionCode').toString())
         versionName gameVersion

@@ -12,7 +12,7 @@ const woodCam = new THREE.PerspectiveCamera();
 const inWoods = () => !!(trail && trail.road && !trail.road.coast && trail.s > -5 && trail.s < TRAIL_LEN + 5);
 let frameNo = 0, tended = null;
 function drawWorld() {
-  sky.position.set(trail ? camera.position.x : 0, 0, trail ? camera.position.z : 0); if (trail || water.userData.moved) { water.position.x = sky.position.x; water.userData.moved = !!trail; }   // 空と海は、どこまで走っても続く
+  const roam = trail || ride; sky.position.set(roam ? camera.position.x : 0, 0, roam ? camera.position.z : 0); if (trail || water.userData.moved) { water.position.x = sky.position.x; water.userData.moved = !!trail; }   // 空と海は、どこまで走っても続く
   renderer.render(scene, camera);
   const deep = trail ? Math.min(trail.s, TRAIL_LEN - trail.s) : 0; scenery[inv.point].visible = !(inWoods() && deep > 130);   // 森の奥からは、釣り場の景色は見えない
   if (frameNo++ % 6 === 0 || tended !== scenery[inv.point]) { tended = scenery[inv.point]; harbor.tend(tended, camera.position); if (trail) harbor.tend(trail.road.G, woodCam.position); }

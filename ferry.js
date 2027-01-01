@@ -24,16 +24,15 @@ function joinRoute(ends) {                                                   // 
 }
 let ride = null;
 const boatG = new THREE.Group(); boatG.visible = false; skiff(boatG); scene.add(boatG);
-// 航海灯: 日没から日の出まで。前に白(マスト灯)、左に赤、右に緑、船尾に白。見える向きはほかの船と同じ決まりで、白は舷灯より 1m 以上高くする
+// 航海灯: 日没から日の出まで。12m 未満の小型の船なので、マスト灯と船尾灯の代わりに、どの向きからも見える白い灯りを1つ、左に赤、右に緑。白は舷灯より 1m 以上高くする
 const skiffNav = (() => {
   harbor.lens = [];
   const dark = phong(0x23282c, 60), lens = [], put = (geo, m, x, y, z) => { const o = add(geo, m, x, y, z, boatG); o.castShadow = false; return o; };
   const lamp = (rgb, x, y, z) => { const m = new THREE.MeshPhongMaterial({ color: 0xffffff, emissive: 0x000000, shininess: 90 }); m.color.set(rgb).lerp(new THREE.Color(0xffffff), .25); harbor.lens.push(put(new THREE.SphereGeometry(.026, 12, 8), m, x, y, z)); lens.push([m, new THREE.Color(rgb)]); };
-  const SIDE = { x: 1.15, y: .66, z: .6 }, MAST = { x: 1.72, y: 1.68 }, STERN = { x: -1.98, y: .82 };
+  const SIDE = { x: 1.15, y: .66, z: .6 }, MAST = { x: 1.72, y: 1.68 };
   put(cylg(.006, .008, MAST.y - .5, 8), phong(0xb9c0c4, 90), MAST.x, (MAST.y + .5) / 2, 0); put(cylg(.026, .026, .015, 12), dark, MAST.x, MAST.y - .04, 0); lamp(0xfff3dc, MAST.x + .01, MAST.y, 0);
   for (const [k, rgb] of [[-1, 0xff3a2c], [1, 0x2cf07a]]) { put(box(.1, .07, .01), dark, SIDE.x - .02, SIDE.y, k * (SIDE.z - .035)); put(box(.01, .07, .06), dark, SIDE.x - .065, SIDE.y, k * SIDE.z); lamp(rgb, SIDE.x, SIDE.y, k * SIDE.z); }   // 内側と後ろは遮る板
-  put(cylg(.009, .009, .26, 6), phong(0xb9c0c4, 90), STERN.x, STERN.y - .14, -.45); lamp(0xfff3dc, STERN.x, STERN.y, -.45);
-  const lights = [['white', MAST.x, MAST.y, 0, -112.5, 112.5], ['red', SIDE.x, SIDE.y, -SIDE.z, -112.5, 0], ['green', SIDE.x, SIDE.y, SIDE.z, 0, 112.5], ['white', STERN.x, STERN.y, -.45, 112.5, 247.5]].map(def => {
+  const lights = [['white', MAST.x, MAST.y, 0, -190, 190], ['red', SIDE.x, SIDE.y, -SIDE.z, -112.5, 0], ['green', SIDE.x, SIDE.y, SIDE.z, 0, 112.5]].map(def => {
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: navTex[def[0]], transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending })); sp.position.set(def[1], def[2], def[3]); sp.visible = false; boatG.add(sp); return { s: sp, def }; });
   // 舷灯が水面に落とす、ほのかな色
   const pools = [[-1, '255,60,45'], [1, '45,240,125']].map(([k, rgb]) => {
