@@ -217,7 +217,7 @@ function layOut() {                                                          // 
     ghostQuay = harbor.quay.clone(); ghostQuay.visible = true; ghostQuay.position.copy(off); ghostQuay.traverse(o => { o.userData = {}; if (o.material === harbor.quayMat) o.material = paint; }); scene.add(ghostQuay);
   }
   if (A === 4 || B === 4) harbor.southRange(4);
-  camera.far = 1500; camera.updateProjectionMatrix();                       // 横に長い山並みの端が、途中で切れて見えないように
+  thinLand(true);
   harbor.seaside(); const sea = seaside[A === 3 ? B : A]; if (B === 3) sea.position.copy(off); else sea.position.set(0, 0, 0);
   const to = A === 3 ? B : A, spots = ride.c.getSpacedPoints(100), q = V(0, 0, 0); openSea(to);
   for (const s of traffic) if (s.to === to) {                                // すれ違う所に、船が着くころ一緒に来るように
@@ -230,8 +230,20 @@ function tidyUp() {                                                          // 
   for (const g of scenery) g.position.set(0, 0, 0);
   if (ghostQuay) { scene.remove(ghostQuay); ghostQuay = null; }
   for (const o of [far, harbor.hills, water, sky, wideBed]) { o.position.x = o.position.z = 0; }
-  camera.far = 900; camera.updateProjectionMatrix(); horizon.visible = true; harbor.clear = 1; haze(harbor.hills.children, 1); haze(harbor.isles, 1); if (harbor.upstream) haze(harbor.upstream, 1);
+  thinLand(false); horizon.visible = true; harbor.clear = 1; haze(harbor.hills.children, 1); haze(harbor.isles, 1); if (harbor.upstream) haze(harbor.upstream, 1);
   camera.rotation.z = 0;
+}
+// 砂浜の奥の広い陸地: 遠い所は霧の色の板のように見えてしまうので、船に乗っている間は、霧に沈む所から先を透かす
+let landMat = null;
+function thinLand(on) {
+  if (!landMat) {
+    landMat = scenery[2].children.filter(o => { if (!o.isMesh || o.isInstancedMesh || o.material.transparent) return false; const b = new THREE.Box3().setFromObject(o); return b.max.x - b.min.x > 300 && b.max.y > 15; }).map(o => {
+      const m = o.material.clone(); m.transparent = true;
+      m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', '#include <fog_fragment>\n#ifdef USE_FOG\n gl_FragColor.a *= 1.0 - smoothstep(mix(fogNear, fogFar, .5), mix(fogNear, fogFar, .95), fogDepth);\n#endif'); };
+      return { o, solid: o.material, thin: m };
+    });
+  }
+  for (const e of landMat) e.o.material = on ? e.thin : e.solid;
 }
 const ease01 = k => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
 function blendSea(p) {                                                       // 船の進みに合わせて、海と霞みの色、遠くの物を少しずつ移す
