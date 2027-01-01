@@ -76,20 +76,23 @@ function skiff(g) {
     s.moveTo(-a + q, -b); s.lineTo(a - q, -b); s.quadraticCurveTo(a, -b, a, -b + q); s.lineTo(a, b - q); s.quadraticCurveTo(a, b, a - q, b); s.lineTo(-a + q, b); s.quadraticCurveTo(-a, b, -a, b - q); s.lineTo(-a, -b + q); s.quadraticCurveTo(-a, -b, -a + q, -b);
     const geo = new THREE.ExtrudeGeometry(s, { depth: h - soft * 2, bevelEnabled: true, bevelThickness: soft, bevelSize: soft, bevelSegments: 3, curveSegments: 5 }); geo.rotateX(-Math.PI / 2); geo.translate(0, soft, 0); return add(geo, mat, x, y, z, to);
   };
-  const ice = new THREE.Group(), gas = new THREE.Group(); ice.position.set(-.43, .05, -.23); gas.position.set(-.43, .05, .22); g.add(ice, gas);
+  const ice = new THREE.Group(), gas = new THREE.Group(); ice.position.set(-.43, .05, -.23); gas.position.set(-.5, .05, .225); g.add(ice, gas);
   const white = phong(0xeff2f2, 50), teal = phong(0x1f7fb0, 50);
   block(.24, .17, .36, .03, teal, 0, 0, 0, ice); block(.25, .014, .37, .032, white, 0, .166, 0, ice, .004); block(.256, .042, .376, .034, white, 0, .182, 0, ice);   // 本体、合わせ目、ふた
   block(.17, .008, .28, .03, phong(0xdfe5e6, 50), 0, .222, 0, ice, .003);    // ふたの上の段
   add(box(.014, .07, .07), white, -.126, .165, 0, ice); add(box(.008, .02, .05), dark, -.135, .15, 0, ice);   // 留め具
   for (const s of [-1, 1]) { add(cylg(.014, .014, .02, 10), dark, 0, .15, s * .184, ice).rotation.x = Math.PI / 2; }
   tube([V(0, .15, -.196), V(.05, .165, -.2), V(.105, .2, -.198), V(.128, .238, -.17), V(.135, .246, 0), V(.128, .238, .17), V(.105, .2, .198), V(.05, .165, .2), V(0, .15, .196)], .008, dark, 48, ice);   // 倒した持ち手
+  // ガソリンタンク(12L ほど): 手前の端が一段高く、そこから細長い持ち手が奥の大きなふたへ伸びる。左奥に黄色いラベル、右にホースの口
   const fuel = phong(0xc8201a, 70);
-  block(.25, .15, .36, .06, fuel, 0, 0, 0, gas, .03); block(.19, .03, .29, .05, fuel, 0, .138, 0, gas, .012);   // 平たい赤いタンク
-  for (const z of [-.09, .0, .09]) add(box(.006, .07, .03), fuel, -.126, .075, z, gas);                          // 側面の補強
-  add(cylg(.04, .043, .03, 20), dark, 0, .18, .09, gas); add(cylg(.016, .018, .016, 12), dark, 0, .202, .09, gas);   // 給油口のふたと空気ねじ
-  tube([V(0, .16, -.115), V(0, .205, -.1), V(0, .215, -.05), V(0, .205, 0), V(0, .16, .015)], .013, fuel, 24, gas);   // 持ち手
-  add(cylg(.013, .015, .03, 10), phong(0xb9bec0, 90), -.07, .18, -.09, gas);   // 燃料の取り出し口
-  tube([V(-.5, .245, .13), V(-.53, .262, .13), V(-.6, .2, .16), V(-.7, .07, .24), V(-.8, .07, .33), V(-.865, .16, .36), V(-.9, .315, .37), V(-.97, .329, .37), V(-1.15, .327, .36), V(-1.34, .329, .34), V(-1.42, .3, .32), V(-1.47, .12, .29), V(-1.6, .045, .24), V(-1.8, .06, .17), V(-1.9, .3, .1), V(-1.95, .6, .06), V(-2.04, .68, .04)], .008, dark, 130, g);   // 船外機への燃料ホース
+  block(.39, .135, .26, .05, fuel, 0, 0, 0, gas, .024); block(.4, .05, .268, .052, fuel, 0, .012, 0, gas, .01);   // 本体と、すその張り出し
+  block(.115, .17, .262, .045, fuel, -.138, 0, 0, gas, .024);               // 手前の一段高いところ
+  tube([V(-.1, .15, 0), V(-.07, .168, 0), V(-.02, .172, 0), V(.025, .17, 0), V(.05, .155, 0), V(.056, .125, 0)], .0145, fuel, 28, gas);   // 持ち手
+  add(cylg(.04, .046, .016, 24), fuel, .118, .14, 0, gas); add(cylg(.041, .041, .026, 24), dark, .118, .158, 0, gas); add(cylg(.012, .015, .014, 12), dark, .118, .177, 0, gas);   // ふたと空気ねじ
+  for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; add(box(.014, .028, .012), dark, .118 + Math.cos(a) * .041, .158, Math.sin(a) * .041, gas).rotation.y = -a; }   // ふたのまわりの滑り止め
+  add(box(.1, .002, .052), lam(0xf2d21c), .1, .136, -.082, gas); for (let i = 0; i < 7; i++) add(box(.004, .0008, .042 - (i % 3) * .006), lam(0x6b5c12), .062 + i * .0125, .1374, -.082, gas);   // 注意書きのラベル
+  add(cylg(.019, .021, .022, 14), dark, .03, .144, .078, gas); add(cylg(.006, .006, .04, 8), phong(0xb9bec0, 90), .055, .153, .078, gas).rotation.z = Math.PI / 2;   // ホースの口
+  tube([V(-.44, .203, .298), V(-.4, .205, .3), V(-.36, .19, .325), V(-.37, .12, .375), V(-.45, .07, .395), V(-.62, .066, .395), V(-.79, .08, .39), V(-.858, .17, .38), V(-.895, .312, .372), V(-.97, .329, .37), V(-1.15, .327, .36), V(-1.34, .329, .34), V(-1.42, .3, .32), V(-1.47, .12, .29), V(-1.6, .045, .24), V(-1.8, .06, .17), V(-1.9, .3, .1), V(-1.95, .6, .06), V(-2.04, .68, .04)], .008, dark, 150, g);   // 船外機への燃料ホース
   const bulb = add(new THREE.SphereGeometry(.024, 12, 10), dark, -1.15, .334, .36, g); bulb.scale.set(2.1, 1, 1); bulb.rotation.y = .08;   // 手で押すポンプ
   // 救命浮環: 朱色の輪に白い反射帯が4本。帯と帯の間のくぼみから、白い綱がたるんで輪の外を回る
   const ring = new THREE.Group(), cord = lam(0xf1f0ea); ring.position.set(.66, .098, .25); ring.rotation.set(Math.PI / 2, 0, .35); g.add(ring);
