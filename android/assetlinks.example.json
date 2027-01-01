@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "net.doitmyself.snag",
+      "sha256_cert_fingerprints": ["ここに Play Console の「アプリの署名」にある SHA-256 を入れる"]
+    }
+  }
+]

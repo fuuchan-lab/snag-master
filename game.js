@@ -7,8 +7,12 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const $ = id => document.getElementById(id);
 
 // ---------------- 画面 ----------------
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+// 動いている印。ふつうに閉じれば消すので、残っていれば前回は途中で落ちている。その時は軽い設定で始める(device.js)
+const liveMark = on => { try { on ? sessionStorage.setItem('snag-live', 1) : sessionStorage.removeItem('snag-live'); } catch (e) { /* 覚えられない環境 */ } };
+const frail = (() => { try { if (sessionStorage.getItem('snag-live')) sessionStorage.setItem('snag-frail', 1); return !!sessionStorage.getItem('snag-frail'); } catch (e) { return false; } })();
+liveMark(true);
+const renderer = new THREE.WebGLRenderer({ antialias: !frail });
+renderer.setPixelRatio(Math.min(frail ? 1.25 : 2, window.devicePixelRatio || 1));
 renderer.setSize(innerWidth, innerHeight);
 document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();

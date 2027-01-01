@@ -1,9 +1,14 @@
 {
  "name": "スナッグ・マスター",
  "short_name": "SNAG MASTER",
+ "id": "/",
+ "lang": "ja",
+ "description": "ボートやセグウェイでの移動風景も楽しめる、3Dのひっかけ釣りゲーム",
+ "categories": ["games"],
  "start_url": "../",
  "scope": "../",
  "display": "standalone",
+ "orientation": "any",
  "background_color": "#0d1820",
  "theme_color": "#0d1820",
  "icons": [

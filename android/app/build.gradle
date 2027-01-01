@@ -1,0 +1,46 @@
+plugins { id 'com.android.application' }
+
+// 表示用の版番号は、ゲーム本体(../index.html の data-version)とそろえる
+def page = rootProject.file('../index.html').getText('UTF-8')
+def gameVersion = (page =~ /data-version="([^"]+)"/)[0][1]
+
+// 署名の鍵は公開リポジトリに入れない。android/keystore.properties(git では無視)か、CI の環境変数から読む
+def keyFile = rootProject.file('keystore.properties')
+def keys = new Properties()
+if (keyFile.exists()) keyFile.withInputStream { keys.load(it) }
+def secret = { name, env -> keys.getProperty(name) ?: System.getenv(env) }
+
+android {
+    namespace 'net.doitmyself.snag'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'net.doitmyself.snag'   // 一度ストアに出すと変えられない
+        minSdk 23
+        targetSdk 36
+        versionCode Integer.parseInt(project.property('appVersionCode').toString())
+        versionName gameVersion
+    }
+
+    signingConfigs {
+        release {
+            if (secret('storeFile', 'SNAG_STORE_FILE')) {
+                storeFile rootProject.file(secret('storeFile', 'SNAG_STORE_FILE'))
+                storePassword secret('storePassword', 'SNAG_STORE_PASSWORD')
+                keyAlias secret('keyAlias', 'SNAG_KEY_ALIAS')
+                keyPassword secret('keyPassword', 'SNAG_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            if (signingConfigs.release.storeFile) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+
+dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0' }

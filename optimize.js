@@ -136,12 +136,13 @@
 // 1コマが遅い時は、画面の細かさと影の更新を少しずつ下げる。下げても速くならなければ(端末側で30コマに抑えている時など)元に戻してやめる
 const quality = { level: 0, shadowEvery: 2, shadowSize: 0 };
 const tuneQuality = (() => {
-  const LEVELS = [[1, 2, 1], [.85, 2, 1], [.7, 3, .5], [.55, 4, .5]], FRAMES = 80, SLOW = 21, full = Math.min(2, window.devicePixelRatio || 1);   // [細かさ, 影を描き直す間隔, 影の細かさ]
+  const LEVELS = [[1, 2, 1], [.85, 2, 1], [.7, 3, .5], [.55, 4, .5]], FRAMES = 80, SLOW = 21, full = Math.min(frail ? 1.25 : 2, window.devicePixelRatio || 1);   // [細かさ, 影を描き直す間隔, 影の細かさ]
   let prev = 0, sum = 0, n = -60, before = 0, slow = 0, done = false;
   const set = k => {
     const [scale, every, size] = LEVELS[quality.level = k];
     renderer.setPixelRatio(Math.max(Math.min(full, .8), full * scale)); quality.shadowEvery = every; quality.shadowSize = size;
   };
+  if (frail) { set(1); quality.shadowSize = .5; quality.shadowEvery = 3; }   // 前回落ちた時は、影も粗くして始める
   return now => {
     const d = now - prev; prev = now;
     if (done || d > 250 || d <= 0) return;                                   // 裏に回っていた間は数えない
