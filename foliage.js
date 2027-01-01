@@ -326,9 +326,10 @@ function makeDuneGrass(){ const gb = _GB(), n = 9;                              
       }
       for (let i = 0; i < SEGS; i++) { const o = base + i * 3; idx.push(o, o + 3, o + 1, o + 1, o + 3, o + 4, o + 1, o + 4, o + 2, o + 2, o + 4, o + 5); }
     }
+    { const n = SEGS * 12, all = idx.slice(); idx.length = 0; for (let b = 0; b < BLADES; b++) { const k = b * 4 % BLADES; idx.push(...all.slice(k * n, k * n + n)); } }   // 前から順に減らしても、全方向の葉が残る並び(遠くの間引き用)
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3));
-    geo.setIndex(idx); geo.computeVertexNormals();
+    geo.setIndex(idx); geo.computeVertexNormals(); geo.userData = { lod: [[16, .64], [40, .37]], reach: 105 };
     const nor = geo.attributes.normal; for (let i = 0; i < nor.count; i++) { const n = V(nor.getX(i), Math.abs(nor.getY(i)) + 1.2, nor.getZ(i)).normalize(); nor.setXYZ(i, n.x, n.y, n.z); }   // 上向きに寄せて、地面の色となじませる
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: 0x111a08 });
     mat.onBeforeCompile = sh => {

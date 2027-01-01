@@ -26,7 +26,7 @@ for (const a of AREAS) a.things = [];
 function findThings(a, roots) {
   const list = [], one = new THREE.Box3(), m = new THREE.Matrix4();
   const take = b => {
-    const w = b.max.x - b.min.x, d = b.max.z - b.min.z, x = (b.min.x + b.max.x) / 2, z = (b.min.z + b.max.z) / 2, y = groundY(z);
+    const w = b.max.x - b.min.x, d = b.max.z - b.min.z, z = (b.min.z + b.max.z) / 2, y = groundY(z);
     if (b.max.x < -70 || b.min.x > 70 || b.max.z < a.z0 || b.min.z > 30) return;
     if (b.max.y < y + .16 || b.min.y > y + .8) return;                        // 低いものはまたげる。高いものは下をくぐれる
     if (Math.max(w, d) < .07 || Math.min(w, d) > 3) return;                   // 草の茎は通れる。地面や建物は対象外
@@ -248,7 +248,7 @@ function updateKite(dt) {
   const g = kite.a.g; K.t += dt;
   if (K.state !== 'away') {
     if (K.P.food !== K.F) { K.state = 'away'; K.t = 0; K.F = null; return; }   // 先に食べ終わった
-    K.F.m.getWorldPosition(K.at); K.at.y += K.F.len * .08;
+    K.back = K.back || fishBack(K.F.m, K.F.len); K.F.m.updateWorldMatrix(true, false); K.F.m.localToWorld(K.at.copy(K.back)); K.at.y += .012;   // 爪が背中に届く高さ
   }
   if (K.state === 'dive') {
     const k = Math.min(1, K.t / K.dur), e = k * k * (3 - 2 * k);
@@ -258,12 +258,12 @@ function updateKite(dt) {
     if (k >= 1) { K.state = 'tug'; K.t = 0; }
   } else if (K.state === 'tug') {                                           // くわえている鳥とは、少し引っ張り合う
     const pull = K.F.held ? .9 : .15;
-    g.position.copy(K.at); g.position.y += Math.abs(Math.sin(K.t * 11)) * .05;
-    g.position.x += Math.sin(K.t * 17) * .025 * (K.F.held ? 1 : 0);
+    g.position.copy(K.at); g.position.y += Math.abs(Math.sin(K.t * 11)) * .012;
+    g.position.x += Math.sin(K.t * 17) * .01 * (K.F.held ? 1 : 0);
     g.rotation.set(-.35, K.h, Math.sin(K.t * 13) * .12); kite.a.pose(T * 1.4, 1);
     if (K.t >= pull) {
       const P = K.P, F = K.F;
-      g.add(F.m); F.m.position.set(0, -F.len * .08, 0); F.m.rotation.set(0, 0, 0); F.m.scale.setScalar(1 / g.scale.x); F.m.visible = true;
+      g.attach(F.m); F.m.scale.setScalar(1 / g.scale.x); F.m.visible = true; K.turn = F.m.quaternion.clone();
       P.food = null; P.state = 'idle'; P.t = 3.5; K.state = 'away'; K.t = 0;
       if (P.type === 'cat') Snd.meow(.16, 2); else if (P.type === 'gull') Snd.gull(0, .16);
       toast('トビにとられた！', '#ff9d8a');
@@ -272,6 +272,7 @@ function updateKite(dt) {
     const v = 5 * ramp(K.t, 0, 1) * dt;
     g.position.x += Math.sin(K.h) * v; g.position.z += Math.cos(K.h) * v; g.position.y += (.6 + 2 * ramp(K.t, 0, .7)) * dt;
     g.rotation.set(-.2, K.h, 0); kite.a.pose(T, 1 - .7 * ramp(K.t, 2, 3.5));
+    if (K.F) { const m = K.F.m; m.quaternion.copy(K.turn).slerp(new THREE.Quaternion(), ramp(K.t, 0, .4)); m.position.set(0, -.014, .012).sub(K.back.clone().multiply(m.scale).applyQuaternion(m.quaternion)); }   // 爪から離れない
     if (K.t > 7) { if (K.F) dropFood(K.F); g.visible = false; kite.on = null; }
   }
 }
@@ -504,7 +505,8 @@ function feed(index) {
   const dx = spot.x - P.x, dz = spot.z - P.z, d = Math.hypot(dx, dz) || 1, k = Math.min(.55, d * .5);
   const far = P.type === 'cat' ? Math.max(k, MUZZLE + e.len * .5) : k;   // 猫には、口先より向こうに落とす
   const x = P.x + dx / d * far, z = P.z + dz / d * far;
-  m.rotation.set(0, Math.atan2(P.x - x, P.z - z) + rnd(-.25, .25), Math.PI / 2);     // 頭を相手に向けて落ちる m.position.set(spot.x, camera.position.y - .5, spot.z);
+  m.rotation.set(0, Math.atan2(P.x - x, P.z - z) + rnd(-.25, .25), Math.PI / 2);     // 頭を相手に向けて落ちる
+  m.position.set(spot.x, camera.position.y - .5, spot.z);
   P.fed++; P.want = false; P.rollT = 8;
   P.food = { m, len: e.len, x, z, from: m.position.clone(), t: 0, eat: 0, need: 4 + e.len * 9, arrived: false, held: false, fish: fishy, steal: Math.random() < STEAL ? rnd(.6, 2) : 0 };
   if (P.type === 'cat') { P.food.quick = Math.random() < SNATCH; if (P.food.quick) P.food.steal = .05; else if (Math.random() < .6) P.food.steal = 0; }
@@ -525,7 +527,7 @@ function setWalking(on) {
   hand.visible = !on; $('move').style.display = on ? 'none' : ''; showPoints(false); $('layers').style.display = on ? 'none' : ''; $('pad').style.display = on ? 'grid' : 'none';
   $('stop').textContent = on ? '釣りに戻る' : '中止（エリア散策）';
   $('help').innerHTML = on
-    ? 'W A S D / 矢印ボタン：歩く（Shift：走る）　Q E / ドラッグ：向きを変える<br>近くの生き物に、魚籠の魚をあげられる（F：新しい1匹）<br>道の端のポートに正面から向かうと、セグウェイに乗れる（M：地図）<br>R / 右下のボタン：釣りに戻る'
+    ? 'W A S D / 矢印ボタン：歩く（押し続けると速く、Shiftですぐ走る）　Q E / ドラッグ：向きを変える<br>近くの生き物に、魚籠の魚をあげられる（F：新しい1匹）<br>道の端のポートに正面から向かうと、セグウェイに乗れる（M：地図）<br>R / 右下のボタン：釣りに戻る'
     : fishingHelp;
   shownNear = null; renderUI();
 }
@@ -545,6 +547,7 @@ function standClear() {                                                      // 
   const x = spot.x;
   for (let k = 1; blocked(spot.x, spot.z) && k < 60; k++) spot.x = x + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * .25;
 }
+let stride = 0, held = 0;                                                   // 今の歩く速さと、歩き続けている時間
 function walkStep(dt) {
   if (trailStep(dt) || rideStep(dt)) return;
   const busy = voyageStep(dt) || mapBox.style.display === 'flex';
@@ -552,12 +555,13 @@ function walkStep(dt) {
   yaw += (go('KeyQ', 'TurnLeft') - go('KeyE', 'TurnRight')) * 1.8 * dt;       // 旋回(Q / E): 1秒で約100度。キーはレイメイと同じ配列
   const f = go('KeyW', 'ArrowUp') - go('KeyS', 'ArrowDown'), s = go('KeyD', 'ArrowRight') - go('KeyA', 'ArrowLeft');
   if (f || s) {
-    const k = (go('ShiftLeft', 'ShiftRight') ? 5.5 : 3) * dt / Math.hypot(f, s), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+    held += dt; stride = go('ShiftLeft', 'ShiftRight') ? 8 : Math.min(8, Math.max(stride, 4) + (held > .5 ? 3.4 * dt : 0));       // 歩き出しは 4m/秒。押し続けると、1.7秒ほどで小走り(8m/秒)になる
+    const k = stride * dt / Math.hypot(f, s), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
     const nx = spot.x + (fx * f - fz * s) * k, nz = spot.z + (fz * f + fx * s) * k;
     if (!blocked(nx, spot.z)) spot.x = nx;
     if (!blocked(spot.x, nz)) spot.z = nz;
     checkExits(); if (f > 0) pushPort(nx, nz);
-  }
+  } else stride = held = 0;
   askRide(f > 0);
   camera.position.set(spot.x, groundY(spot.z, spot.x) + EYE - DECK, spot.z); camera.rotation.set(pitch, yaw, 0); camera.updateMatrixWorld();
 }

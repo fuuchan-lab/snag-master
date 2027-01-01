@@ -10,9 +10,12 @@ wSun.position.set(-40, 80, 30); woodland.add(wHemi, wSun, wLamp, wLamp.target, w
 // 釣り場と道は、別々に作った景色をぴったり並べて、同じ画面に重ねて描く(暗転なしで走り続けられる)。空と海と釣り場が先、道が後
 const woodCam = new THREE.PerspectiveCamera();
 const inWoods = () => !!(trail && trail.road && !trail.road.coast && trail.s > -5 && trail.s < TRAIL_LEN + 5);
+let frameNo = 0, tended = null;
 function drawWorld() {
   sky.position.set(trail ? camera.position.x : 0, 0, trail ? camera.position.z : 0); if (trail || water.userData.moved) { water.position.x = sky.position.x; water.userData.moved = !!trail; }   // 空と海は、どこまで走っても続く
   renderer.render(scene, camera);
+  const deep = trail ? Math.min(trail.s, TRAIL_LEN - trail.s) : 0; scenery[inv.point].visible = !(inWoods() && deep > 130);   // 森の奥からは、釣り場の景色は見えない
+  if (frameNo++ % 6 === 0 || tended !== scenery[inv.point]) { tended = scenery[inv.point]; harbor.tend(tended, camera.position); if (trail) harbor.tend(trail.road.G, woodCam.position); }
   if (trail && trail.road) { renderer.autoClear = false; renderer.render(woodland, woodCam); renderer.autoClear = true; }
 }
 const easeRoad = k => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); }, rim = (s, d) => easeRoad(Math.min(s, TRAIL_LEN - s) / d);   // rim: 道の両端で 0、d m 入ると 1。端の地形をなだらかに釣り場へつなぐ
@@ -24,6 +27,29 @@ const roadBump = (s, w) => {
   const e = clamp((2.5 - Math.abs(w)) / .7, 0, 1); if (!e) return -(LIFT - .05) * (1 - rim(s, 9)); const v = w + roadWander(s), a = (Math.abs(v) - .9) / .3, b = v / .42;
   return e * rim(s, 9) * (.045 * Math.exp(-b * b) - .06 * Math.exp(-a * a) + .024 * Math.sin(s * .63 + v * 1.1) + .02 * Math.sin(s * 1.9 + v * 2.3 + 1) * Math.sin(s * .17) + .013 * Math.sin(s * 3.7 - v * 3.1)) - (LIFT - .05) * (1 - rim(s, 9));
 };
+// 「動物が飛び出すおそれあり」の黄色い標識。走って来る人に見えるように、左の路肩に道の両側から立てる
+function deerSigns(G, at, ground, list, w) {
+  const face = lam(0xffffff, { map: canvasTex(256, 256, c => {
+    c.fillStyle = '#15171a'; c.fillRect(0, 0, 256, 256); c.fillStyle = '#f7c80e'; c.fillRect(9, 9, 238, 238);
+    c.translate(128, 128); c.rotate(Math.PI / 4); c.scale(1.05, 1.05); c.translate(-128, -116); c.fillStyle = c.strokeStyle = '#15171a'; c.lineJoin = c.lineCap = 'round';   // 板は45度回して付けるので、絵は逆に回しておく
+    const blob = p => { c.beginPath(); c.moveTo(p[0][0], p[0][1]); for (let i = 1; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; c.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); } c.closePath(); c.fill(); };
+    const leg = (p, a, b) => { for (let i = 1; i < p.length; i++) { c.lineWidth = a + (b - a) * i / (p.length - 1); c.beginPath(); c.moveTo(p[i - 1][0], p[i - 1][1]); c.lineTo(p[i][0], p[i][1]); c.stroke(); } };
+    blob([[82, 112], [70, 128], [84, 150], [112, 148], [146, 142], [176, 148], [194, 138], [196, 118], [180, 106], [140, 112], [104, 104]]);   // 胴
+    blob([[78, 128], [70, 106], [62, 84], [74, 74], [90, 92], [112, 112], [104, 140]]);                                                                         // 首
+    blob([[84, 82], [72, 92], [48, 98], [38, 93], [46, 84], [62, 72], [78, 66], [88, 72]]); blob([[78, 70], [92, 58], [102, 58], [92, 72], [82, 78]]);                  // 頭と耳
+    leg([[84, 138], [60, 152], [44, 144], [34, 154]], 13, 6); leg([[94, 142], [74, 166], [56, 166], [48, 178]], 13, 6);                                                 // 前へ伸ばす前あし
+    leg([[184, 132], [204, 152], [200, 170], [222, 186]], 19, 6); leg([[174, 138], [186, 160], [180, 178], [198, 198]], 17, 6);                                        // けり出す後ろあし
+    blob([[190, 112], [204, 100], [210, 106], [198, 122]]);                                                                                                      // 尾
+    c.lineWidth = 5.5; for (const q of [[[72, 70], [70, 50], [82, 30]], [[71, 54], [58, 44], [54, 32]], [[78, 40], [92, 36], [98, 26]], [[78, 68], [88, 50], [104, 44]]]) { c.beginPath(); c.moveTo(...q[0]); c.quadraticCurveTo(...q[1], ...q[2]); c.stroke(); }   // 角
+  }, 1, 1) }), back = lam(0x9a9fa2), pipe = lam(0xd9dad6);
+  face.emissive = new THREE.Color(0x4a4a4a); face.emissiveMap = face.map;                                         // 反射材なので、暗くても見える
+  for (const [s, way] of list) {                                            // way: 1 なら s が増える向きに走る人、-1 なら逆向きの人に見せる
+    const u = way * -w, p = at(s, u, ground(s, u)), g = new THREE.Group(); g.position.set(p.x, p.y, p.z); g.rotation.y = Math.atan2(-p.tx, -p.tz) + (way < 0 ? Math.PI : 0) + .06;
+    const pole = new THREE.Mesh(cylg(.032, .032, 2.9, 12), pipe); pole.position.y = 1.3; const cap = new THREE.Mesh(new THREE.SphereGeometry(.034, 10, 6), pipe); cap.position.y = 2.76;
+    const plate = new THREE.Mesh(box(.62, .62, .018), [back, back, back, back, face, back]); plate.position.set(0, 2.28, .045); plate.rotation.z = Math.PI / 4;
+    g.add(pole, cap, plate); G.add(g);
+  }
+}
 const roads = {}, trailKit = (() => {
   const leafTex = canvasTex(64, 64, c => { c.clearRect(0, 0, 64, 64); c.fillStyle = '#fff'; c.beginPath(); c.moveTo(3, 32); c.quadraticCurveTo(24, 4, 61, 32); c.quadraticCurveTo(24, 60, 3, 32); c.fill(); c.strokeStyle = '#c9d6b0'; c.lineWidth = 2; c.beginPath(); c.moveTo(3, 32); c.lineTo(58, 32); for (let x = 14; x < 50; x += 9) { c.moveTo(x, 32); c.lineTo(x + 8, 19); c.moveTo(x, 32); c.lineTo(x + 8, 45); } c.stroke(); }, 1, 1);
   const quads = list => {                                                    // list: [中心, 横の半分, 縦の半分, 法線] の板を一つの形に
@@ -86,13 +112,14 @@ const roads = {}, trailKit = (() => {
     const pos = [], nor = [], uv = [], col = [], idx = [], ico = new THREE.IcosahedronGeometry(1.12, 0).attributes.position, tone = y => clamp(.5 + .42 * y, .16, .95);
     const put = (q, n, u, v) => { pos.push(q.x, q.y, q.z); nor.push(n.x, n.y, n.z); uv.push(u, v); const k = tone(q.y); col.push(k, k, k * .94); };
     for (let i = 0; i < ico.count; i++) { const q = V(ico.getX(i), ico.getY(i), ico.getZ(i)).multiplyScalar(.66); idx.push(i); put(q, V(q.x, q.y + .5, q.z).normalize(), .5 + (q.x + q.z * .6) * .3, .3 + (q.y + q.z * .4) * .24); const e = col.length; for (let j = 1; j < 4; j++) col[e - j] *= .5; }
-    for (let i = 0; i < 40; i++) {                                           // 葉の束(黄金角でむらなく)
+    for (let j0 = 0; j0 < 40; j0++) { const i = j0 * 11 % 40;                                           // 葉の束(黄金角でむらなく)
       const y = 1 - 1.35 * (i + .5) / 40, a = i * 2.4, h = Math.sqrt(1 - y * y), n = V(Math.cos(a) * h, y, Math.sin(a) * h), side = V(-n.z, rnd(-.3, .3), n.x).normalize(), up = n.clone().multiplyScalar(.75).add(V(0, .65, 0)).normalize(), c = n.clone().multiplyScalar(.62), o = pos.length / 3, w = rnd(.36, .52), l = rnd(.5, .72);
       for (const [i2, j, u, v] of [[-1, 0, 0, 0], [1, 0, 1, 0], [1, 1, 1, 1], [-1, 1, 0, 1]]) put(c.clone().addScaledVector(side, i2 * w).addScaledVector(up, j * l), V(n.x, n.y + .5, n.z).normalize(), u, v);
       idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
     }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); return g;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.userData.lod = [[50, .68], [110, .45]]; return g;
   })();
+  puff.userData = { lod: [[30, .6], [75, .34]], reach: 190 }; fern.userData.reach = fuki.userData.reach = 110;
   const crownM = lamb(brush, 0xa8b492); crownM.vertexColors = true;
   const shadow = canvasTex(64, 64, c => { c.clearRect(0, 0, 64, 64); const q = c.createRadialGradient(32, 32, 4, 32, 32, 31); q.addColorStop(0, 'rgba(0,0,0,.5)'); q.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = q; c.fillRect(0, 0, 64, 64); }, 1, 1);
   return { crown, crownM, brush: lamb(brush, 0xa9b494), card, puff, fern, fuki, leaf: lamb(leafTex, 0x5b8030), fernM: lamb(leafTex, 0x4c7a2b), fukiM: lamb(fukiTex, 0x658f3b), trunk: new THREE.MeshLambertMaterial({ map: birchBark }), bark: lam(0x6f6455), stone: lam(0x958c7a), wall, mountain, ground, road, shadow };
@@ -182,7 +209,7 @@ function buildRoad(key) {
   const clear = [[.2, -1], [.2, 1], [.34, -1], [.34, 1], [.46, -1], [.72, -1], [.72, 1], [.86, -1]];   // 生き物が出る所は、手前をあける
   const open = (s, w) => Math.abs(w) < 9 && clear.some(([k, side]) => Math.sign(w) === side && Math.abs(s - TRAIL_LEN * k) < 11);
   const chunks = [];
-  const pebble = new THREE.DodecahedronGeometry(1, 0), post = cylg(1, 1.25, 1, 9); post.translate(0, .5, 0);
+  const pebble = new THREE.DodecahedronGeometry(1, 0); pebble.userData.reach = 45; const post = cylg(1, 1.25, 1, 9); post.translate(0, .5, 0);
   for (let s0 = -lead; s0 < TRAIL_LEN + lead; s0 += CHUNK) {
     const g = new THREE.Group(); G.add(g); chunks.push({ g, s: s0 });
     const spots = (n, w0, w1, sides, keep, field) => { const out = []; for (let i = 0; i < n * 2; i++) { const side = sides || (i % 2 ? 1 : -1), s = s0 + rnd(0, CHUNK), w = side * rnd(w0, w1); if ((keep || !open(s, w)) && (field ? meadow(s) : !(meadow(s) && w > 5.5))) { const p = at(s, w, rise(s, w)); p.s = s; p.w = w; out.push(p); } } return out; };
@@ -212,7 +239,7 @@ function buildRoad(key) {
   }
   // 道端の物: 矢羽根のポール、カーブミラー、電柱、水たまり
   const box2 = (w, h, d, m, p, y, parent) => { const o = new THREE.Mesh(box(w, h, d), m); o.position.set(p.x, y, p.z); o.rotation.y = Math.atan2(-p.tx, -p.tz); (parent || G).add(o); return o; };
-  const orange = lam(0xe8641e), white = lam(0xf2f0ea), wood = lam(0x6a5844), steel = phong(0x9aa4a8, 80);
+  const orange = lam(0xe8641e), white = lam(0xf2f0ea), wood = lam(0x6a5844);
   for (let s = 30; s < TRAIL_LEN; s += 55) { const p = at(s, 2.75); for (let i = 0; i < 4; i++) box2(.09, .3, .09, i % 2 ? white : orange, p, .15 + i * .3); }
   { const p = at(TRAIL_LEN * .27, -3.2); box2(.1, 2.6, .1, orange, p, 1.3); const m = new THREE.Mesh(new THREE.SphereGeometry(.45, 24, 12, 0, 6.283, 0, .9), new THREE.MeshPhongMaterial({ color: 0xbfd4de, shininess: 200, specular: 0xffffff, side: THREE.DoubleSide })); m.position.set(p.x, 2.75, p.z); m.rotation.x = Math.PI / 2; G.add(m);
     const rim = new THREE.Mesh(new THREE.TorusGeometry(.355, .035, 8, 32), orange); rim.position.set(p.x, 2.75, p.z + .28); G.add(rim); }
@@ -220,6 +247,7 @@ function buildRoad(key) {
   for (let s = TRAIL_LEN * .56; s < TRAIL_LEN * .78; s += 22) { const p = at(s, 5.2); box2(.22, 8, .22, wood, p, 4); box2(1.3, .1, .1, wood, p, 7.6);
     if (last) for (const k of [-.55, .55]) { const a = V(last.x + k, 7.65, last.z), b = V(p.x + k, 7.65, p.z), mid = a.clone().add(b).multiplyScalar(.5); mid.y -= .35; G.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(new THREE.QuadraticBezierCurve3(a, mid, b).getPoints(14)), new THREE.LineBasicMaterial({ color: 0x2b2b2b }))); }
     last = p; }
+  deerSigns(G, at, (s, w) => roadBump(s, w), [[72, 1], [250, 1], [438, 1], [572, -1], [392, -1], [206, -1]], 3.15);
   const puddle = new THREE.MeshPhongMaterial({ color: 0x2f3a3c, shininess: 160, specular: 0x556066, transparent: true, opacity: .6 });
   for (let s = 50; s < TRAIL_LEN; s += rnd(45, 90)) { const pw = (Math.random() < .5 ? -1 : 1) * .9 - roadWander(s), p = at(s, pw), o = new THREE.Mesh(new THREE.CircleGeometry(1, 20), puddle); o.position.set(p.x, roadBump(s, pw) + .035, p.z); o.rotation.set(-Math.PI / 2, 0, Math.atan2(-p.tx, -p.tz)); o.scale.set(rnd(.22, .38), rnd(.6, 1.4), 1); G.add(o); }
   // 梢の上を輪を描いて舞うトンビ
@@ -305,6 +333,7 @@ function buildCoast(east) {
   const solid = (w, h, d, mat, p, y, yaw) => { const o = new THREE.Mesh(box(w, h, d), mat); o.position.set(p.x, y, p.z); o.rotation.y = Math.atan2(-p.tx, -p.tz) + (yaw || 0); G.add(o); return o; };
   const glow = new THREE.MeshBasicMaterial({ color: 0xff9a3a }), white = lam(0xeeeee8), grey = lam(0x8c9296);
   for (let s = 12; s < L; s += 26) for (const u of [-3.5, 3.6]) { if (u < 0 && rocky(s) > .4 || inTun(s, 2)) continue; const p = by(s, u); solid(.09, .95, .05, white, p, .45); solid(.07, .11, .06, glow, p, .8); }
+  deerSigns(G, at, ground, [[90, 1], [284, 1], [462, 1], [556, -1], [360, -1], [168, -1]], 4.3);
   const arrow = dir => lam(0xffffff, { map: canvasTex(128, 128, c => { c.fillStyle = '#f2c21a'; c.fillRect(0, 0, 128, 128); c.strokeStyle = '#17181a'; c.lineWidth = 24; c.lineJoin = 'miter'; c.beginPath(); c.moveTo(64 - dir * 22, 18); c.lineTo(64 + dir * 24, 64); c.lineTo(64 - dir * 22, 110); c.stroke(); }, 1, 1) }), arrows = { 1: arrow(1), '-1': arrow(-1) };
   for (let s = 40; s < L - 20; s += 20) { const a = at(s - 12, 0), b = at(s + 12, 0), turn = a.tx * b.tz - a.tz * b.tx, side = turn > 0 ? -1 : 1; if (Math.abs(turn) < .2 || side * m > 0 && deer(s) || inTun(s, 14)) continue; const w = side * (side * m > 0 ? 4.05 : 4.9), p = at(s, w, ground(s, w)); solid(.07, 1.3, .07, grey, p, p.y + .6); solid(.62, .62, .03, arrows[-side], p, p.y + 1.4, 0); }   // 曲がりの外側に立て、曲がる向きをさす
   // 山すそのトンネル。中で、遠くの景色を行き先の側のものに入れ替える
@@ -462,7 +491,7 @@ function stageShows(dt) {
       if (S.done || gap > (S.kind === 'family' || S.kind === 'herd' ? 150 : TRIGGER[S.kind]) || gap < 12) continue;
       S.on = true; for (const a of S.list) { a.A.g.visible = true; a.A.rear = false; a.A.look = 0; put3(a, road, 0, 0); }
     }
-    S.t += dt; const a0 = S.list[0]; let away = true;
+    S.t += dt; let away = true;
     for (const [i, a] of S.list.entries()) {
       let mode = 'stand', rate = 0;
       if (S.kind === 'dash') { const fox = a === wildlife.fox || a.A === wildlife.fox, v = fox ? 2.6 : 5.5; mode = fox ? 'walk' : 'run'; rate = fox ? 1.7 : 2.6; if (fox && a.w > -1 && a.w < 1.5 && S.t < 5) { mode = 'stand'; rate = 0; a.A.look = 1.1; } else { a.A.look = 0; go(a, road, dt, a.s + (fox ? .2 : 2), 14, v); } if (a.w >= 13.5) a.A.g.visible = false; }
@@ -605,7 +634,8 @@ function hike(from, exit, slot) {                                            // 
   const free = B.slots.filter(q => !q.S.visible), goal = free[0] || B.slots[3]; goal.S.visible = false; slot.S.visible = false;      // 行き先に空きがなければ、一台ゆずってもらう
   const s0 = -Math.abs(e.seam - slot.x), s1 = L + Math.abs(frames[1].e.seam - goal.x);
   trail = { ends, frames, slots: [slot, goal], road, k: 0, s: s0, s0, s1, v: 0, gear: 1, look: null, h: null, t: 0, chirp: 1, phase: 'on', pt: 0, near: true, fade: null, eye: { x: camera.position.x, y: camera.position.y, z: camera.position.z } };
-  if (harbor.prepare) harbor.prepare(e.to);
+  if (!road.G.userData.cells) harbor.slice(road.G, 0);
+  harbor.prepare(e.to); tended = null;
   for (const k in roads) roads[k].G.visible = roads[k] === road;
   for (const k in wildlife) wildlife[k].g.visible = false;
   trail.shows = coast ? makeShows(false, true) : makeShows(trailTrips++ % 2 === 0);          // クマは、はじめの回と、その後は2回に1回

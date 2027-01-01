@@ -63,7 +63,7 @@ const dolphins = (() => {
     fin([[-.98, 0], [-1.1, .18], [-1.28, .32], [-1.33, .31], [-1.25, .15], [-1.2, 0]], (x, w, e) => [x, .02 + e, s * w]);               // 尾びれ
   }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setIndex(idx); geo.computeVertexNormals();
-  const time = { value: 0 }, mat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 90, specular: 0x667788, side: THREE.DoubleSide });
+  const mat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 90, specular: 0x667788, side: THREE.DoubleSide });
   const pod = new THREE.Group(); pod.visible = false; scene.add(pod);
   const list = Array.from({ length: 5 }, (_, i) => { const m = new THREE.Mesh(geo, mat); m.rotation.order = 'YZX'; m.scale.setScalar(rnd(1.05, 1.3) * (i === 3 ? .72 : 1)); pod.add(m); return { m, ph: i * .31 + rnd(0, .08), lead: [5, 1.5, 9, 2.6, 12][i], w: [0, 2.6, 1.5, 3.4, 4.2][i], up: false }; });
   return { pod, list, t: 0, s: 0, v: 0, side: 1, life: 0, seen: 0 };
@@ -199,6 +199,26 @@ function sailTraffic(dt) {                                                   // 
     s.g.position.set(p.x, s.type === 'fishing' ? Math.sin(T * 1.6 + s.len) * .1 : 0, p.z); s.g.rotation.y = Math.atan2(-t.z, t.x);
     updateNavLights(s);
   }
+}
+// 汽笛: 沖を行く貨物船やタンカーが、まれに「ボーーッ」と鳴らす。遠いほど小さく、こもって聞こえる
+Snd.horn = function (low, near, pan) {                                      // near: 1=すぐそば 0=はるか沖
+  if (!this.ctx) return;
+  const c = this.ctx, t = c.currentTime + .05, dur = rnd(3, 4.4), f = c.createBiquadFilter(), g = c.createGain(), out = c.createStereoPanner ? c.createStereoPanner() : c.createGain();
+  if (out.pan) out.pan.value = pan; f.type = 'lowpass'; f.Q.value = .6; f.frequency.value = 260 + 620 * near;
+  const vol = .06 + .12 * near; g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(vol, t + .45); g.gain.setValueAtTime(vol, t + dur - .5); g.gain.exponentialRampToValueAtTime(.0001, t + dur + .7);
+  for (const [k, v] of [[1, .5], [1.006, .4], [1.5, .22], [2.01, .16]]) { const o = c.createOscillator(), a = c.createGain(); a.gain.value = v; o.type = 'sawtooth'; o.frequency.setValueAtTime(low * k * .93, t); o.frequency.linearRampToValueAtTime(low * k, t + .4); o.frequency.setValueAtTime(low * k, t + dur - .3); o.frequency.linearRampToValueAtTime(low * k * .95, t + dur + .6); o.connect(a).connect(f); o.start(t); o.stop(t + dur + .8); }
+  f.connect(g).connect(out).connect(c.destination);
+  const echo = c.createDelay(1), back = c.createGain(); echo.delayTime.value = .55; back.gain.value = .22; g.connect(echo).connect(back).connect(out);      // 陸からのこだま
+};
+let hornT = rnd(40, 110);
+function updateHorn(dt) {
+  if (!playing || (hornT -= dt) > 0) return;
+  hornT = 5; if (inv.point === 1 && !ride || inWoods()) return;             // 川や林道では、船は近くにいない
+  const big = (ride ? traffic : ships).filter(s => s.type !== 'fishing' && s.g.visible && s.g.parent.visible), at = V(0, 0, 0); let best = null, d = ride ? 260 : 1e9;
+  for (const s of big) { const k = s.g.getWorldPosition(at).distanceTo(camera.position); if (k < d) { d = k; best = s; } }
+  if (!best) return;
+  best.g.getWorldPosition(at).sub(camera.position); const side = V(1, 0, 0).applyQuaternion(camera.quaternion);
+  Snd.horn(best.type === 'tanker' ? 98 : 84, clamp(1 - d / 320, 0, 1), clamp(side.dot(at) / d, -1, 1) * .7); hornT = rnd(110, 260);
 }
 // とても遠い物(山並み・カモメの群れ)は、船と一緒に付いて来させる。沖には山が無いので、近づくにつれて霞ませる。水平線を行く船は、乗っている間は出さない(すれ違う船にまかせる)
 const far = new THREE.Group(); scene.add(far); const horizon = new THREE.Group(); scene.add(horizon); for (const s of ships) horizon.add(s.g); for (const g of gulls) far.add(g.g);

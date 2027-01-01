@@ -277,7 +277,6 @@ function bucket(x, z, col, parent) {
 }
 function buildHarbor() {
   const concrete = harbor.quayMat = lam(0xffffff, { map: canvasTex(256, 256, speckle('#9d9b94'), 24, 4) });
-  const wall = lam(0xffffff, { map: canvasTex(256, 256, speckle('#77756d'), 24, 1) });
   harbor.target = harbor.quay;
   harbor.slab = new THREE.Group(); harbor.quay.add(harbor.slab); harbor.target = harbor.slab;   // 岸壁そのもの(河口では橋に替わる)
   add(box(60, .2, 30), concrete, 0, DECK - .1, 15);                                  // 岸壁の上
@@ -604,7 +603,7 @@ const shoal = (() => {
       K.wag.array[K.n * 2] = f.ph % 6.2831853; K.wag.array[K.n * 2 + 1] = f.wag; K.n++;
     }
     for (const sp in kinds) { const K = kinds[sp];
-      for (const p of K.parts) { p.count = K.n; p.visible = K.n > 0; }
+      for (const p of K.parts) { p.count = K.n; p.visible = K.n > 0 && !(trail && !trail.near); }
       K.at.updateRange.count = K.n * 16; K.wag.updateRange.count = K.n * 2; K.at.needsUpdate = K.wag.needsUpdate = true; }
   };
 })();
@@ -710,6 +709,13 @@ function fadeOut(m, k) {
 }
 const dropFades = m => { if (m.userData.fades) m.userData.fades.forEach(c => c.dispose()); };
 let thief = null;
+// 鳥がつかむ所: 魚の背中の、重さの釣り合う辺り(魚の中での位置)。足の位置と必ず重ねて、離れて見えないようにする
+function fishBack(m, L) {
+  const P = m.children[0].geometry.attributes.position, z = L * .17; let y = 0;
+  for (let i = 0; i < P.count; i++) if (Math.abs(P.getZ(i) - z) < L * .06) y = Math.max(y, P.getY(i));
+  return V(0, y * .93, z);
+}
+const beakTip = (bird, out) => bird.head.localToWorld(out.set(0, -.012, .1));
 const KITE_IDLE = 15;                                                     // 吊るしたままこの秒数を過ぎると、トビがときどき狙いに来る
 const KITE_HAND = .12;                                                    // 釣り上げた魚を、トビがさらう確率（カモメ・ウとは別）
 const thiefCry = vol => thief.name === 'トビ' ? Snd.kite(vol * .9) : Snd.gull(0, vol);
@@ -732,9 +738,11 @@ function eaten() {
   T.mode = dive ? 'dive' : 'carry'; T.t = 0; if (dive) { splash(f.m.position.x, f.m.position.z, 30, 2.4); Snd.splash(.5, 4); }
   if (T.name !== 'トビ') thiefCry(.2); toast(T.name === 'トビ' ? 'トビにとられた！' : `${T.name}に${fishName(f.sp, f.len)}を食われた…`, '#ff9d8a');
 }
+const gripAt = T => { T.g.updateMatrixWorld(true); return T.name === 'ウ' ? beakTip(T.bird, V(0, 0, 0)) : T.bird.grip(V(0, 0, 0)); };   // 今、魚をつかむ所
+const ease3 = k => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
 function updateThief(dt) {
   const T = thief; if (!T) return;
-  const before = T.t; T.t += dt;
+  T.t += dt;
   if (T.mode === 'fight' && !(rig && rig.fish === T.f)) { thief.mode = 'leave'; T.t = 0; }   // 逃げられた・取り込んだ
   if (T.mode === 'hand' && !(trophy && trophy.f === T.f)) { T.mode = 'leave'; T.t = 0; }
   if (T.mode === 'leave' && !T.g.visible) { scene.remove(T.g); thief = null; return; }
@@ -742,26 +750,28 @@ function updateThief(dt) {
   T.wings.forEach((w, i) => { w.rotation.z = (i ? 1 : -1) * Math.sin(performance.now() * .018) * .6; });
   if (T.mode === 'fight' || T.mode === 'hand') {
     if (!T.g.visible) { T.g.visible = true; thiefCry(.18); toast(T.mode !== 'hand' ? `${rig.part}に掛かった！${T.name}が狙っている！` : T.name === 'ウ' ? 'ウだ！追い払いは効かないぞ！' : `${T.name}だ！クリックで追い払え！`, '#ffb36b'); }
-    const k = Math.min(1, T.t / (T.mode === 'hand' ? 1.6 : DIVE)), to = T.f.m.position;   // 手元は演出が終わる前に届く
+    const k = Math.min(1, T.t / (T.mode === 'hand' ? 1.6 : DIVE)), to = T.f.m.updateWorldMatrix(true, false) || T.f.m.localToWorld((T.back || (T.back = fishBack(T.f.m, T.f.len))).clone());   // 手元は演出が終わる前に届く
     T.g.position.lerpVectors(T.from, to, k * k); T.g.position.y += Math.sin(k * Math.PI) * .3;
-    T.g.rotation.set(k * .5, Math.atan2(to.x - T.from.x, to.z - T.from.z), 0, 'YXZ');
-    if (k >= 1) eaten();
+    T.g.rotation.set(k * .5 - .6 * ease3((k - .75) / .25), Math.atan2(to.x - T.from.x, to.z - T.from.z), 0, 'YXZ');   // つかむ直前に体を起こして、足を前へ出す
+    T.g.position.addScaledVector(gripAt(T).sub(T.g.position), -k);              // 胴体ではなく、足(ウはくちばし)が魚に届くように
+    if (k >= 1) { eaten(); T.turn = T.g.quaternion.clone(); T.fish = T.f.m.quaternion.clone(); }
   } else if (T.mode === 'dive') {                                           // くわえたまま前の斜め下へ泳ぎ続け、だんだん薄れて消える
     const g = T.g, k = Math.min(1, T.t / 1.1), h = g.rotation.y, v = 1.4 - .5 * k, a = Math.max(0, 1 - Math.max(0, T.t - .8) / 2);
     T.bird.pose('hold', T.t, 0, { up: 0, bulge: 0, at: 0, gape: .18, tip: 0, shake: 0, reach: 1 });
     g.position.x += Math.sin(h) * v * dt; g.position.z += Math.cos(h) * v * dt; g.position.y -= v * .68 * dt;
     g.rotation.set(.95 - .2 * k, h, Math.sin(T.t * 3) * .06, 'YXZ'); g.updateMatrixWorld(true);
-    T.f.m.position.copy(T.bird.head.localToWorld(V(0, -.012, .1))); T.f.m.rotation.set(0, h + Math.PI / 2, 0, 'YXZ');
+    T.f.m.position.copy(beakTip(T.bird, V(0, 0, 0))); T.f.m.rotation.set(0, h + Math.PI / 2, 0, 'YXZ');
     fadeOut(g, a); fadeOut(T.f.m, a);
     if (!a) { scene.remove(g); dropFades(g); dropFades(T.f.m); freeFish(T.f.m); thief = null; }
   } else {
     T.g.position.x += (T.from.x < camera.position.x ? -2 : 2) * dt; T.g.position.y += 2.4 * dt; T.g.position.z -= 4.5 * dt;
-    T.g.rotation.set(-.35, Math.PI, 0, 'YXZ');
+    T.g.rotation.set(-.35, Math.PI, 0, 'YXZ'); if (T.turn && T.t < .5) { const q = T.g.quaternion.clone(); T.g.quaternion.copy(T.turn).slerp(q, ease3(T.t / .5)); }
     if (T.mode === 'carry') {
       T.f.m.scale.setScalar(1 + (T.f.m.scale.x - 1) * Math.exp(-dt * 9));     // 吊るして見せていた時の大きさから、実寸へ戻す
-      T.f.m.position.copy(T.g.position);
-      if (T.name === 'トビ') { T.f.m.position.y -= T.f.len * .08; T.f.m.rotation.set(0, Math.PI, Math.sin(T.t * 20) * .15, 'YXZ'); }   // 足でつかむ
-      else { T.f.m.position.y -= .12; T.f.m.position.z -= .25; T.f.m.rotation.set(0, Math.PI / 2, Math.sin(T.t * 20) * .3, 'YXZ'); }
+      // 足でつかむ鳥は魚の頭を前に向け、ウは横にくわえる。つかんだ所は動かさず、尾だけ振る
+      const way = T.g.quaternion.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(T.name === 'ウ' ? 0 : .12, (T.name === 'ウ' ? Math.PI / 2 : 0) + Math.sin(T.t * 20) * .1, 0)));
+      T.f.m.quaternion.copy(T.fish).slerp(way, ease3(T.t / .4));
+      T.f.m.position.copy(gripAt(T)).sub(T.back.clone().multiply(T.f.m.scale).applyQuaternion(T.f.m.quaternion));
     }
     if (T.t > 2.8) {
       scene.remove(T.g);
@@ -1208,7 +1218,7 @@ function updateRig(dt, t) {
       if (pullDir().d < 2.2) { clearRig(); toast('仕掛けを回収した', '#cfe0ff'); return; }
     }
     else s.y = Math.max(BOTTOM, s.y - SINK * dt);
-    const u = pullDir(), h = s.hooks;
+    const h = s.hooks;
     h.position.set(s.x, s.y, s.z);
     s.end.set(s.x, 0, s.z);                                               // 糸が水に入る点
     if ((s.ripple -= dt) <= 0) { s.ripple = s.jerk > 0 ? .1 : .9; const e = s.entry || s; splash(e.x, e.z, 0, 0); }   // ウキの代わりの目印になる波紋
@@ -1306,7 +1316,7 @@ if (window.ResizeObserver) { const o = new ResizeObserver(() => requestAnimation
 // ---------------- 操作 ----------------
 let walking = false, scareMul = 1;
 let playing = false, yaw = 0, pitch = -.38, px = 0, drag = null;
-const keys = {}, ray = new THREE.Raycaster(), plane = new THREE.Plane(V(0, 1, 0), 0);
+const keys = {}, ray = new THREE.Raycaster();
 const CHARGE = 1.4, MIN_CAST = 3;                                          // 長押し CHARGE 秒で最大の飛距離
 let charge = null;
 function aim(cx, cy, power) {                                              // 方向はカーソル、距離は長押しの長さ

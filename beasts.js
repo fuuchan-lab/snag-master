@@ -32,7 +32,7 @@ const Beasts = (() => {
   function build(o) {
     const g = new THREE.Group(), body = new THREE.Group(), paint = o.paint; g.add(body);
     const hipX = o.hind.x, trunk = new THREE.Group(); trunk.position.set(hipX, o.hind.y, 0); body.add(trunk);                // 立ち上がる時は、腰を中心に回す
-    const torso = mesh(trunk, loft(o.torso, 5, 22), o.coat, -hipX, -o.hind.y);
+    mesh(trunk, loft(o.torso, 5, 22), o.coat, -hipX, -o.hind.y);
     const neck = new THREE.Group(); neck.position.set(o.neck.x - hipX, o.neck.y - o.hind.y, 0); trunk.add(neck);
     mesh(neck, loft(o.neck.S, 4, 16, paint.neck), fur);
     const head = new THREE.Group(); head.position.set(...o.head.at, 0); neck.add(head); mesh(head, loft(o.head.S, 4, 18, paint.head), fur);

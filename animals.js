@@ -178,7 +178,8 @@ const Animals = (() => {
       if (mode === 'fly') wings.forEach((w, i) => { const u = t * 9 + phase; w.rotation.z = (i ? 1 : -1) * (Math.sin(u) * .55 + Math.sin(u * 2) * .1 + .08); });
     }
     setFlying(true);
-    return { g: root, head, wings, pose, gape, name: 'カモメ' };
+    const grip = out => { legs.forEach(l => { l.rotation.x = .12; l.userData.foot.rotation.x = -.12; }); return out.addVectors(legs[0].userData.foot.getWorldPosition(V3(0, 0, 0)), legs[1].userData.foot.getWorldPosition(V3(0, 0, 0))).multiplyScalar(.5); };
+    return { g: root, head, wings, pose, gape, grip, name: 'カモメ' };
   }
   // ---------------- ウ（鵜） ----------------
   function cormorant() {
@@ -370,7 +371,7 @@ const Animals = (() => {
       wings.forEach((w, i) => { const s = i ? 1 : -1; w.rotation.z = s * (.1 + Math.sin(t * 8) * .55 * flap); });
     }
     pose(0, 0);
-    return { g: root, pose, name: 'トビ' };
+    return { g: root, wings, pose, grip: out => root.localToWorld(out.set(0, -.014, .012)), name: 'トビ' };   // grip: 爪の先の位置
   }
   return { gull, cormorant, kite };
 })();

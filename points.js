@@ -293,7 +293,7 @@ function rowBoat(parent, x, z) {                                             // 
   for (const u of [-.5, .12, .62]) add(box(.26, .045, half(u) * 1.9), wood, u * 1.65, .38, 0, g);
   for (const s of [-1, 1]) { const oar = new THREE.Group(); oar.position.set(-.15, .5 + s * .01, s * .2); oar.rotation.y = s * .09; g.add(oar); add(cylg(.022, .022, 2.3, 8), wood, 0, 0, 0, oar).rotation.z = Math.PI / 2; add(box(.55, .025, .15), wood, 1.3, 0, 0, oar); }
 }
-{ const [, river, beach, offshore] = scenery, stone = lam(0x8d8a80), steel = phong(0x555a60, 60), red = phong(0xb03a2a, 35), wood = lam(0x6a4d33), white = phong(0xeceff1, 50);
+{ const [, river, beach, offshore] = scenery, stone = lam(0x8d8a80), steel = phong(0x555a60, 60), red = phong(0xb03a2a, 35), wood = lam(0x6a4d33);
   // 河口: 大きな水門、草の堤、木立、葦、流木
   for (let x = -24; x <= 24; x += 8) { add(box(1.6, 7, 3), stone, x, 2.4, -44, river); add(box(2.2, .5, 3.4), stone, x, 6.1, -44, river); }
   for (let x = -20; x <= 20; x += 8) { add(box(6.4, 3.2, .5), red, x, 1.3, -44, river); for (const y of [.6, 1.5, 2.4]) add(box(6.4, .12, .2), steel, x, y, -43.7, river); for (const s of [-2, 2]) add(cylg(.08, .08, 3, 8), steel, x + s, 4.3, -44, river); }
@@ -310,7 +310,6 @@ function rowBoat(parent, x, z) {                                             // 
     for (let i = 0; i < 420; i++) { const r = add(cylg(.006, .018, rnd(.7, 1.9), 4), lam(Math.random() < .5 ? 0x9a9248 : 0x6f8a3a), side * rnd(13.5, 20), rnd(.2, .6), rnd(-28, -2), river); r.rotation.z = rnd(-.22, .22); }
   }
   for (let i = 0; i < 7; i++) { const g = floaters(rnd(-12, 12), rnd(-28, -16), river); const l = add(cylg(.09, .13, rnd(1, 2.4), 7), wood, 0, .02, 0, g); l.rotation.set(Math.PI / 2, 0, rnd(0, 3)); }
-  const colors = [0xd8b21c, 0x23806a, 0xc0392b, 0x1f5fa8, 0xe8772a];
   // 砂浜: 波打ち際へ下る砂、寄せる白波、松の岬、流木と貝、パラソル
   {
     // 砂と草の境目: 波打ち際の近くは砂、両脇と奥へ行くほど草。境目はまだらに、ゆるやかに混ぜる
@@ -401,7 +400,7 @@ function rowBoat(parent, x, z) {                                             // 
   ].map(o => island(offshore, ...o));
 }
 // 散策できる陸地（河口・砂浜・消波ブロック）
-{ const [, river, beach, offshore] = scenery, wood = lam(0x6a4d33), dark = lam(0x4a3524), white = phong(0xeceff1, 40), red = phong(0xb03a2a, 30), stone = lam(0x8d8a80);
+{ const [, river, beach, offshore] = scenery, wood = lam(0x6a4d33), dark = lam(0x4a3524);
   // 河口: 足元は川に架かる橋。橋の上から釣る
   { const deck = lam(0xffffff, { map: canvasTex(256, 256, speckle('#8f8d85'), 20, 2) }), girder = phong(0x7a3f30, 30), rail = phong(0x9a4a36, 60), pier = lam(0x9d9b94), joint = lam(0x55544f);
     const put = (w, h, d, m, x, y, z) => add(box(w, h, d), m, x, y, z, river);
@@ -684,7 +683,7 @@ function plantRoad(plant) {
     m.rotation.x = -Math.PI / 2; m.visible = false; plantNight.pools.push(m);
   }
 }
-{ const plant = scenery[4], concrete = lam(0x9ea3a6), wall = aged('#b9bdb8', { ribs: 20, rust: .9, rx: 3, ry: 2 }), blue = aged('#5b7385', { ribs: 20, rust: 1.4, rx: 3 }), red = aged('#a8493a', { rust: .8, rx: 3 }), white = aged('#d9d8ce', { rust: .7, rx: 3 }), steel = phong(0x7d858c, 60), dark = lam(0x2e3438), yellow = phong(0xe0b020, 40);
+{ const plant = scenery[4], concrete = lam(0x9ea3a6), blue = aged('#5b7385', { ribs: 20, rust: 1.4, rx: 3 }), white = aged('#d9d8ce', { rust: .7, rx: 3 }), steel = phong(0x7d858c, 60), dark = lam(0x2e3438), yellow = phong(0xe0b020, 40);
   const works = new THREE.Group(); works.position.x = 16; plant.add(works);   // 発電所は右寄りに
   concreteBox(124, 3, 26, 0, .2, -60, works);                                // 埋立地(上面 y = 1.7)
   thermalPlant(works);
@@ -1177,7 +1176,7 @@ function setTime(i) {                                                      // �
   sun.tint.copy(before.tint); sun.light = before.light; applySky(2);          // 選んで変えた時は、短い時間で移る
 }
 function updateClock(dt) {
-  updateSmoke(dt); updateOutfalls(dt); updateSky(dt); updateShips(dt); updateSurf(dt); updateBeacons(dt);
+  updateSmoke(dt); updateOutfalls(dt); updateSky(dt); updateShips(dt); updateHorn(dt); updateSurf(dt); updateBeacons(dt);
   if (!playing) return;
   advance(dt / HOUR_SEC);
   if (stale.length && (swapT -= dt) <= 0) {

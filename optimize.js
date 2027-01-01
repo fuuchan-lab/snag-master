@@ -80,6 +80,41 @@
     prune(root);
   }
   for (const r of [...harbor.docked, ...Object.values(harbor.beyond), harbor.boats, harbor.wall, harbor.slab, harbor.quay, harbor.decor, ...bobbing.map(b => b.g), ...gulls.flatMap(g => [g.g, ...g.wings]), ...ships.map(s => s.g), ...traffic.map(s => s.g), boatG]) merge(r);
+  // たくさん並べた草木は、区画に分けて、見えている区画だけを描く。遠い区画は葉を間引き、小さな物は省く
+  //   元の形の userData: lod = [[この距離から, 描く割合], …]、reach = 見える距離
+  const near3 = new THREE.Vector3(), tmpM = new THREE.Matrix4(), ball = new THREE.Sphere();
+  harbor.slice = (root, cell) => {
+    const list = [], cells = root.userData.cells || (root.userData.cells = []);
+    root.traverse(o => { if (o.isInstancedMesh && !o.userData.cell && o.instanceMatrix.usage === THREE.StaticDrawUsage && !live.has(o)) list.push(o); });
+    for (const o of list) {
+      const g = o.geometry, A = o.instanceMatrix.array, C = o.instanceColor && o.instanceColor.array, bins = new Map();
+      if (!g.boundingSphere) g.computeBoundingSphere(); if (!g.boundingBox) g.computeBoundingBox();
+      for (let i = 0; i < o.count; i++) { const k = cell ? Math.floor(A[i * 16 + 12] / cell) + '/' + Math.floor(A[i * 16 + 14] / cell) : 0; if (!bins.has(k)) bins.set(k, []); bins.get(k).push(i); }
+      for (const ids of bins.values()) {
+        const view = new THREE.BufferGeometry(); for (const k in g.attributes) view.setAttribute(k, g.attributes[k]);   // 形のデータは共有する
+        view.setIndex(g.index); view.boundingBox = g.boundingBox;
+        let m = o;
+        if (bins.size > 1) {
+          m = new THREE.InstancedMesh(view, o.material, ids.length); ids.forEach((i, n) => m.instanceMatrix.array.set(A.subarray(i * 16, i * 16 + 16), n * 16));
+          if (C) { const c = new Float32Array(ids.length * 3); ids.forEach((i, n) => c.set(C.subarray(i * 3, i * 3 + 3), n * 3)); m.instanceColor = new THREE.InstancedBufferAttribute(c, 3); }
+          m.castShadow = o.castShadow; m.receiveShadow = o.receiveShadow; m.renderOrder = o.renderOrder; Object.assign(m.userData, o.userData); m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale); o.parent.add(m);
+        } else m.geometry = view;
+        const box3 = new THREE.Box3(); let r = 0;
+        for (let i = 0; i < m.count; i++) { tmpM.fromArray(m.instanceMatrix.array, i * 16); ball.copy(g.boundingSphere).applyMatrix4(tmpM); box3.expandByPoint(ball.center); r = Math.max(r, ball.radius); }
+        view.boundingSphere = new THREE.Sphere(); box3.getBoundingSphere(view.boundingSphere); view.boundingSphere.radius += r + .5;
+        m.frustumCulled = true; m.userData.cell = true;
+        const q = g.userData; if (q.lod || q.reach) cells.push({ m, full: g.index ? g.index.count : g.attributes.position.count, lod: q.lod || [], reach: q.reach || 1e9, now: 1 });
+      }
+      if (bins.size > 1) o.parent.remove(o);
+    }
+  };
+  harbor.tend = (root, eye) => {                                             // 目からの距離に合わせて、描く量を決める
+    for (const c of root.userData.cells || []) {
+      const s = c.m.geometry.boundingSphere, d = near3.copy(s.center).applyMatrix4(c.m.matrixWorld).distanceTo(eye) - s.radius; let k = 1;
+      for (const [far, part] of c.lod) if (d > far) k = part;
+      c.m.visible = d < c.reach; if (k !== c.now) { c.now = k; c.m.geometry.setDrawRange(0, Math.ceil(c.full * k / 3) * 3); }
+    }
+  };
   // 場所ごとの景色は、初めて行く時に仕上げる(起動を速くするため)
   const done = new Set();
   harbor.ready = (i, also) => {                                              // also: 船で行く間は、行き先も一緒に出しておく
@@ -91,7 +126,7 @@
   const finish = i => {
     if (done.has(i)) return; done.add(i);
     if (i === 1) { if (!harbor.upstream) harbor.buildUpstream(); harbor.upstream.forEach(m => { live.add(m); scenery[1].add(m); }); }
-    merge(scenery[i]);
+    merge(scenery[i]); harbor.slice(scenery[i], 36);
   };
   harbor.prepare = finish;                                                   // 乗り場で乗った時に、行き先を先に仕上げておく(trail.js)
   harbor.ready(inv.point);

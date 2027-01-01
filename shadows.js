@@ -32,6 +32,7 @@
     if (n++ % 30 === 0 || scene.userData.fresh) { mark(); scene.userData.fresh = false; }
     camera.getWorldDirection(ahead); ahead.y = 0; ahead.normalize();
     mid.set(Math.round(camera.position.x + ahead.x * 24), 0, Math.round(camera.position.z + ahead.z * 24));   // 1m 刻みで動かして、影のちらつきを抑える
+    if (trail && trail.s > 30 && trail.s < TRAIL_LEN - 30) { was.copy(mid); return; }   // 林道や海岸の道にいる間、釣り場の影は近くにない
     if (n % quality.shadowEvery === 0 || !was.equals(mid)) renderer.shadowMap.needsUpdate = true;   // 影は毎コマ描き直さなくても滑らかに見える
     was.copy(mid);
     if (quality.shadowSize && sh.mapSize.x !== SIZE * quality.shadowSize) { sh.mapSize.setScalar(SIZE * quality.shadowSize); if (sh.map) { sh.map.dispose(); sh.map = null; } renderer.shadowMap.needsUpdate = true; }
