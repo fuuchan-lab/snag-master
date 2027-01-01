@@ -280,14 +280,78 @@ harbor.seaside = () => { cape.visible = !!ride; for (const k in seaside) { const
 // 沖を走る間と、沖の船着き場では、海底を広く敷く(途切れ目が見えないように)
 const wideBed = add(box(1200, .1, 1200), lam(0x34463a), 0, -4.2, 0); wideBed.visible = false;
 function seaBed() { harbor.seaside(); wideBed.visible = !!ride || (walking && inv.point === 3); }
-// 航跡: 船尾から広がって消える白い泡と、舳先の波
-const wakeTex = canvasTex(128, 256, c => {
-  c.clearRect(0, 0, 128, 256);
-  for (let i = 0; i < 2600; i++) { const v = Math.random(), e = Math.random() < .55 ? (Math.random() < .5 ? -1 : 1) * rnd(.72, 1) : rnd(-.7, .7); c.fillStyle = `rgba(255,255,255,${rnd(.15, .8) * (1 - v) ** 1.4})`; c.beginPath(); c.arc(64 + e * 60, v * 256, rnd(.6, 2.6), 0, 7); c.fill(); }
-}, 1, 1);
-const wakeGeo = new THREE.PlaneGeometry(1, 1, 1, 12);
-{ const P = wakeGeo.attributes.position; for (let i = 0; i < P.count; i++) { const v = .5 - P.getY(i), u = P.getX(i); P.setXYZ(i, -1.9 - v * 17, .07, u * (.9 + v * 5.5)); } }
-const wake = new THREE.Mesh(wakeGeo, new THREE.MeshBasicMaterial({ map: wakeTex, transparent: true, depthWrite: false, side: THREE.DoubleSide })); wake.renderOrder = 3; wake.frustumCulled = false; scene.add(wake); wake.visible = false;
+// 航跡: 船外機のすぐ後ろで、左右2つの山にわき立つ白い泡。後ろへ行くほど泡は切れ切れになり、暗い筋が長く残る。両側へは引き波が広がる。
+// 走ってきた航路の上に帯を敷くので、曲がれば航跡も曲がる。泡は水に残り、引き波は船についてくる
+const wake = (() => {
+  const LONG = 46, WIDE = 18, FAR = 78, n = (LONG + 1) * (WIDE + 1), pos = new THREE.BufferAttribute(new Float32Array(n * 3), 3), at = new Float32Array(n * 2), idx = [];
+  const back = i => Math.pow(i / LONG, 1.9) * FAR, half = d => 2.2 + d * .5;
+  for (let i = 0; i <= LONG; i++) for (let j = 0; j <= WIDE; j++) {
+    const k = i * (WIDE + 1) + j, q = j / WIDE * 2 - 1, d = back(i); at[k * 2] = Math.sign(q) * Math.pow(Math.abs(q), 1.4) * half(d); at[k * 2 + 1] = d;
+    if (i < LONG && j < WIDE) idx.push(k, k + 1, k + WIDE + 1, k + 1, k + WIDE + 2, k + WIDE + 1);
+  }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', pos.setUsage(THREE.DynamicDrawUsage)); geo.setAttribute('at', new THREE.BufferAttribute(at, 2)); geo.setIndex(idx);
+  const U = { time: { value: 0 }, run: { value: 0 }, power: { value: 0 }, light: { value: 1 }, since: { value: 0 } };
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: U,
+    vertexShader: 'attribute vec2 at; varying vec2 q; void main(){ q = at; gl_Position = projectionMatrix*viewMatrix*vec4(position,1.0); }',
+    fragmentShader: `
+    precision highp float; uniform float time, run, power, light, since; varying vec2 q;
+    float h2(vec2 p){ p = fract(p*vec2(.1031,.1030)); p += dot(p, p.yx+33.33); return fract((p.x+p.y)*p.x*1.7+p.y); }
+    float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x), mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x), f.y); }
+    float fbm(vec2 p){ float a = .5, s = 0.; for(int i=0;i<4;i++){ s += a*vn(p); p = mat2(1.6,1.2,-1.2,1.6)*p; a *= .5; } return s; }
+    float wide1(float x){ return clamp((x-.47)*2.3+.5, 0., 1.); }            // まだらの濃淡をはっきりさせる
+    void main(){
+      float d = q.y, here = smoothstep(0., 2.5, since - d), go = smoothstep(.0, .5, power), fast = smoothstep(.55, .95, power);
+      vec2 w = vec2(q.x, mod(run, 400.) - d);                               // 水に貼りついた位置
+      float sway = (vn(w*vec2(.35,.28))-.5)*(.3+1.5*fast)*smoothstep(1., 9., d) + (vn(w*1.3+4.)-.5)*.5*smoothstep(0., 3., d);
+      float s = q.x + sway, side = abs(s);
+      vec2 warp = vec2(fbm(w*1.2 + time*.3), fbm(w*1.2 + 7.3 - time*.25));
+      float big = wide1(fbm(w*1.25 + warp*1.6)), mid = wide1(fbm(w*3.1 + warp*2.4 - time*.12)), fine = fbm(w*9. + warp*3. + time*.3);
+      // 泡の広がり: 遅い時は左右2つの山、速い時はつながって幅いっぱいにわく
+      float at0 = mix(.42, .5, fast) + (.55+.35*fast)*(1.-exp(-d/7.)), w0 = mix(.42, .62, fast) + mix(.45, .8, fast)*(1.-exp(-d/5.));
+      float lane = exp(-pow(abs(side-at0)/w0, 2.2)); lane = max(lane, fast*.8*exp(-side*side/(.5+d*.1))*exp(-d/9.));
+      float amount = go*(mix(1.02, 1.05, fast)*exp(-d/mix(6.5, 7., fast)) + mix(.42, .5, fast)*exp(-d/mix(18., 26., fast)));
+      float cover = amount*lane*mix(1., smoothstep(.0, .18, side - .22*(1.-d/1.6)), step(d, 1.6)*(1.-.6*fast));
+      cover *= 1. - (.35+.4*fast)*smoothstep(.55, .9, vn(w*.55+11.))*smoothstep(.8, 4., d);   // ところどころ、水面がのぞく
+      float n = big*.45 + mid*.4 + fine*.3, foam = smoothstep(1.02-cover*.95, 1.24-cover*.8, n);
+      float net = 1.-smoothstep(.0, .11, abs(mid-.5)), lace = net*smoothstep(.25,.6,big)*lane*go*exp(-d/mix(14.,24.,fast))*smoothstep(1.,5.,d)*.75;   // 泡が切れた後の、網目の筋
+      foam = max(foam, lace);
+      // 泡を含んだ水は、少し緑がかって明るい。その外側の、かき回された水は、空を映さず暗い
+      float band = 1.1 + fast*.5 + d*.07, track = (1.-smoothstep(band*.5, band*1.1, side))*exp(-d/44.)*go;
+      float milk = clamp(cover*1.15, 0., 1.);
+      // 引き波: 航跡の外側に、斜めの山と谷が並ぶ
+      float arm = 1. + d*.33, env = exp(-pow((side-arm)/(.6+d*.1), 2.))*exp(-d/34.)*smoothstep(1.2,5.,d)*smoothstep(.1,.6,power);
+      float ph = (side*.8 - d*.5)*(2.9 - 1.3*smoothstep(0.,40.,d)) + (vn(w*.5)-.5)*2., crest = sin(ph);
+      float spill = exp(-pow((side-1.5-d*.24)/(.3+d*.05), 2.))*exp(-d/mix(5.,11.,fast))*smoothstep(.3,1.,power);   // 波頭からこぼれる白
+      foam = max(foam, spill*smoothstep(.52, .78, mid*.6+fine*.3+big*.2));
+      float night = .25+.75*light;
+      vec3 dark = vec3(.035,.085,.115)*night, green = vec3(.2,.34,.33)*night, sky = mix(vec3(.16,.22,.36), vec3(.6,.7,.79), light);
+      vec3 c = mix(dark, green, milk); float a = max(track*(.42+.35*fine), milk*.72);
+      float wa = env*abs(crest)*(crest > 0. ? .26 : .36); c = mix(c, crest > 0. ? sky : dark, wa/(wa+a+1e-4)); a = max(a, wa);
+      float e = .09, lit = clamp(.8 + (fine-.5)*.9 + (mid-.5)*.28 + (fbm((w+vec2(e,e))*9. + warp*3. + time*.3)-fine)*1.1, 0., 1.);   // わき立つ泡の、つぶつぶした明暗
+      vec3 white = mix(vec3(.6,.72,.74), vec3(1.,1.,.99), smoothstep(.3, .95, lit))*mix(vec3(.34,.41,.54), vec3(1.), light);
+      c = mix(c, white, foam); a = mix(a, .95, foam);
+      a *= here*(1.-smoothstep(50., 74., d))*(1.-smoothstep(.72, 1., abs(q.x)/(2.2+d*.5)));
+      if (a < .004) discard; gl_FragColor = vec4(c, a);
+    }` });
+  const m = new THREE.Mesh(geo, mat); m.renderOrder = 3; m.frustumCulled = false; m.visible = false; scene.add(m);
+  const p = new THREE.Vector3(), t = new THREE.Vector3();
+  m.userData.lay = (dt, light) => {                                          // 今の船の位置から、来た航路に沿って敷き直す
+    const R = ride, k = R.v > 0 ? clamp(R.v / TOP, 0, 1) : 0; U.power.value += (k - U.power.value) * Math.min(1, dt * 1.6);
+    U.time.value += dt; U.run.value += R.v * dt; U.light.value = light; U.since.value = k > .02 ? Math.min(FAR + 4, U.since.value + Math.abs(R.v) * dt) : Math.max(0, U.since.value - dt * 6);
+    for (let i = 0; i <= LONG; i++) {
+      const d = back(i), s = R.s - 1.95 - d, u = clamp(s / R.total, 0, 1); R.c.getPointAt(u, p); R.c.getTangentAt(u, t); if (s < 0) p.addScaledVector(t, s);
+      const l = Math.hypot(t.x, t.z) || 1, rx = -t.z / l, rz = t.x / l;       // 進む向きの右
+      for (let j = 0; j <= WIDE; j++) {
+        const q = i * (WIDE + 1) + j, x = at[q * 2], hump = Math.exp(-d / 2.6) * Math.exp(-(((Math.abs(x) - .42) / .4) ** 2)) * U.power.value * (.1 + .16 * U.power.value + .06 * Math.sin(U.time.value * 9 + d * 4 + x * 5) + .04 * Math.sin(U.time.value * 14 - d * 7 + x * 9));
+        pos.setXYZ(q, p.x + rx * x, .06 + hump, p.z + rz * x);
+      }
+    }
+    pos.needsUpdate = true;
+  };
+  m.userData.still = () => { U.power.value = U.since.value = 0; };
+  return m;
+})();
 
 const gearBox = document.body.appendChild(document.createElement('div')); gearBox.id = 'gears';
 gearBox.innerHTML = '<div id="gearbody"><div><div id="ridelook"><button data-look="1">◀ 左</button><button data-look="0">前</button><button data-look="-1">右 ▶</button></div><div id="gearlist">' + GEARS.map(([n], i) => `<button data-g="${i}">${n}</button>`).join('') + '</div><button id="rideskip">すぐ着く</button></div></div><button id="geartab" aria-controls="gearbody"><span id="ridegoal"></span><b><i></i><span id="gearnow"></span></b></button>';
@@ -374,7 +438,7 @@ function board(from, exit) {                                                 // 
 }
 function beginRide() {
   const { c, off, len } = joinRoute(ride.ends); Object.assign(ride, { c, off, total: len }); layOut();
-  document.body.classList.add('sailing'); boatG.visible = wake.visible = true; hideMoored(); seaBed(); setGear(2); showGears(true); pitch = -.12; placeShip(0); yaw = ride.h;
+  document.body.classList.add('sailing'); boatG.visible = wake.visible = true; wake.userData.still(); hideMoored(); seaBed(); setGear(2); showGears(true); pitch = -.12; placeShip(0); yaw = ride.h;
 }
 function leaveShip(ahead) { ride.fade = { t: 0, next: 'land', end: ahead ? 1 : 0 }; veil.textContent = `${POINTS[ride.ends[ahead ? 1 : 0].at].name}へ`; veil.classList.add('on'); }
 function landShip(k) {                                                       // k: 0 元の乗り場 / 1 行き先
@@ -438,8 +502,7 @@ function placeShip(dt) {
   ride.lean += (clamp(dt ? turn / dt * -.16 : 0, -.09, .09) - ride.lean) * Math.min(1, dt * 2.5);                                          // 曲がる時は内側へ傾く
   const { bob, rise, roll, swing } = sway(dt, speed);
   boatG.position.set(p.x, bob, p.z); boatG.rotation.set(roll, head + swing + Math.PI / 2, rise, 'YXZ'); boatG.updateMatrixWorld(true);
-  wake.position.set(p.x, 0, p.z); wake.rotation.y = head + Math.PI / 2; wake.scale.set(.35 + .85 * speed, 1, .8 + .35 * speed); wake.material.opacity = ride.v > 0 ? clamp(speed * 2.4, 0, .85) * (.45 + .55 * sun.light) : 0;
-  wakeTex.offset.y = (wakeTex.offset.y + ride.v * dt / 30) % 1;
+  wake.userData.lay(dt, sun.light);
   blendSea(p); sailTraffic(dt); if (ride.s > 70 && !ride.alone) { ride.alone = true; for (const P of pets) P.a.g.visible = false; }   // 出発地に残した生き物は、離れたら描かない
   const eye = boatG.localToWorld(V(-1.15, 1.12, 0)), side = yaw - head; spot.x = eye.x; spot.z = eye.z;
   camera.position.copy(eye); camera.rotation.set(pitch + .2 * (rise * Math.cos(side) - roll * Math.sin(side)), yaw, -.3 * (roll * Math.cos(side) + rise * Math.sin(side))); camera.updateMatrixWorld();   // 目は水平線を追うので、船体ほどは傾かない。見ている向きに応じて、縦揺れと横揺れが入れ替わる
