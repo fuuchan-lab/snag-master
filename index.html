@@ -12,7 +12,11 @@
   html,body{margin:0;height:100%;overflow:hidden;background:#0d1820;color:#fff;font-family:system-ui,"Yu Gothic UI",sans-serif}
   canvas{display:block;touch-action:none}
   .panel{position:fixed;background:rgba(8,18,26,.66);border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:8px 12px;font-size:14px;line-height:1.7}
-  #hud{left:12px;top:12px}
+  #hud{left:12px;top:12px;cursor:pointer;touch-action:manipulation}
+  #hud .head{display:flex;justify-content:space-between;gap:10px;font-weight:400}
+  #hud .head i{font-style:normal;font-size:.8em;color:#ffd23c}#hud .head i::before{content:"▲"}body.hudfold #hud .head i::before{content:"▼"}
+  #hud .rest{display:grid;grid-template-rows:1fr;transition:grid-template-rows .35s ease}#hud .rest>div{min-height:0;overflow:hidden}
+  body.hudfold #hud .rest{grid-template-rows:0fr}
   #side{right:12px;top:12px;width:220px;max-height:calc(100% - 220px);overflow:auto}
   #help{left:12px;bottom:12px;font-size:12px;opacity:.85}
   /* PC: 操作の説明は、しばらくすると下に隠れる。見出しをクリックすると出てくる */
@@ -105,6 +109,8 @@
   body.touch #side .row{font-size:11px}
   body.touch #layers{left:6px;top:132px;width:62px}
   body.touch #column{height:120px}
+  body.touch #layers{transition:top .35s ease}
+  body.touch.hudfold #layers{top:46px}
   body.touch #help{display:none;left:6px;right:6px;bottom:120px;font-size:12px;z-index:3}
   body.touch.showhelp #help{display:block}
   body.touch #helpbtn{left:50%;bottom:12px;margin-left:-22px;width:44px;height:44px;border-radius:22px;font-size:20px;background:rgba(8,18,26,.75)}

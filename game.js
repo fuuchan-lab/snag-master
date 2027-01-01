@@ -877,7 +877,7 @@ inv.bag = inv.bag.map(e => typeof e === 'number' ? { sp: 'bora', len: e } : e); 
 const save = () => { try { localStorage.setItem(SAVE, JSON.stringify(inv)); } catch (e) { /* 同上 */ } };
 const REACH = 36;                                                          // fsReach のリール竿の2倍
 function renderUI() {
-  $('hud').innerHTML = `📍${window.pointName || ''}<br>${window.clockHtml || ''}<br>金貨 <b>${inv.gold}</b><br>リール竿（${REACH}m）<br>釣った数 ${inv.total}　最大ボラ ${inv.best ? cm(inv.best) + 'cm' : '—'}`;
+  $('hud').innerHTML = `<b class="head">📍${window.pointName || ''}<i></i></b><div class="rest"><div>${window.clockHtml || ''}<br>金貨 <b>${inv.gold}</b><br>リール竿（${REACH}m）<br>釣った数 ${inv.total}　最大ボラ ${inv.best ? cm(inv.best) + 'cm' : '—'}</div></div>`;
   if (walking) {
     const P = nearestPet(), rows = inv.bag.map((e, n) => ({ e, n })).slice(-8).reverse();
     $('side').innerHTML = `<b>魚籠（${inv.bag.length}匹）</b><br>${P ? `目の前：<b>${P.name}</b>` : '生き物に近づこう'}<br>` +
@@ -1278,6 +1278,12 @@ function drawLayers() {                                                    // �
     `<i style="top:${pct(f.y).toFixed(0)}%;left:${clamp(50 + (f.x - rig.x) * 22, 6, 94).toFixed(0)}%"></i>`).join(''), v => { $('marks').innerHTML = v; });
 }
 
+// 左上のステータス: タップ(クリック)で場所の名前だけに折りたたみ、もう一度で開く。次に遊ぶ時も同じ形にする
+{
+  const KEY = 'snag-hud', fold = on => document.body.classList.toggle('hudfold', on);
+  try { fold(localStorage.getItem(KEY) === 'fold'); } catch (e) { /* 保存できない環境では開いた形から始める */ }
+  $('hud').addEventListener('click', () => { const on = fold(!document.body.classList.contains('hudfold')); try { localStorage.setItem(KEY, on ? 'fold' : 'open'); } catch (e) { /* 同上 */ } });
+}
 // 画面が低い時も、タナと下の説明が重ならないようにする(スマホは index.html の body.touch の配置)
 function fitHud() {
   if (document.body.classList.contains('touch')) return;
