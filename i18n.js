@@ -46,7 +46,7 @@
     [/^ボートで(.+?)へ$/, 'Boat to: $1'],
     [/^(漁港の岸壁|河口の水門|沖の消波ブロック|砂浜|火力発電所)へ$/, 'To: $1'],
     [/^(.+?)まで (\d+)m$/, '$2m to $1'],
-    ['全速', 'Full ahead'], ['中速', 'Half ahead'], ['微速', 'Slow ahead'], ['停止', 'Stop'], ['後進', 'Astern (back)'], ['すぐ着く', 'Skip ride'],
+    ['全速', 'Full ahead'], ['中速', 'Half ahead'], ['微速', 'Slow ahead'], ['停止', 'Stop'], ['後進', 'Astern (back)'], ['すぐ着く', 'Skip ride'], ['◀ 左', '◀ Left'], ['前', 'Ahead'], ['右 ▶', 'Right ▶'],
     ['地図', 'Map'], ['ボート', 'Boat'], ['富士山', 'Mt. Fuji'], [/^北$/, 'N'],
     ['R / 右下のボタン：釣りに戻る', 'R / button: back to fishing'],
     ['右下のボタン：釣りに戻る', 'Bottom-right button: back to fishing'],

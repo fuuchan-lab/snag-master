@@ -59,6 +59,7 @@
   #gears button{display:block;width:100%;margin:4px 0;padding:9px 6px;font-size:16px;touch-action:manipulation}
   #gears button.now{background:#d9571e;outline:2px solid #ffd23c}
   #gears #rideskip{margin-top:10px;background:#46545c;font-size:13px;padding:7px 6px}
+  #ridelook{display:flex;gap:4px}#ridelook button{flex:1;padding:7px 2px;font-size:13px;white-space:nowrap;background:rgba(31,111,139,.95)}
   #ridegoal{font-size:13px;text-align:center;line-height:1.5}
   body.sailing #gears{display:block}
   body.sailing #pad,body.sailing #mapbtn,body.sailing #stop,body.sailing #side,body.sailing #help{display:none!important}
@@ -179,7 +180,7 @@ addEventListener('error', e => {
 <script src="events.js"></script>
 <script src="shadows.js"></script>
 <div data-appver style="position:fixed;left:0;right:0;bottom:env(safe-area-inset-bottom,0px);z-index:40;color:#fff;text-shadow:0 0 3px #000"></div>
-<script src="appver.js" data-version="2027.01.01" data-mode="game" defer></script>
+<script src="appver.js" data-version="2027.01.01.1" data-mode="game" defer></script>
 <script>
 // 2回目からは端末に置いたファイルで始める(sw.js)。最初の読み込みのじゃまをしないように、始まってから登録する
 if (navigator.serviceWorker) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { /* 使えない環境では、ふつうに読み込む */ }));

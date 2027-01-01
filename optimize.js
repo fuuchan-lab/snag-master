@@ -5,11 +5,11 @@
 // 同じ見え方の材料を使う、動かない物を一つの形につなぐ。色だけ違う材料は、色を頂点に移して一緒にする。
 // 動く物・点滅する物・透ける物・まとめ描き済みの物は、そのまま残す
 {
-  const live = new Set([harbor.slab, ...harbor.hills.children, ...harbor.isles, ...surf.map(s => s.mesh), ...plantNight.waves, ...plantNight.pools]);
+  const live = new Set([harbor.slab, ...harbor.hills.children, ...harbor.isles, ...harbor.lens, ...surf.map(s => s.mesh), ...plantNight.waves, ...plantNight.pools]);
   for (const b of bobbing) live.add(b.g);
   for (const m of moorings) { live.add(m.boat); m.parts.forEach(p => live.add(p)); }
   for (const g of gulls) { live.add(g.g); g.wings.forEach(w => live.add(w)); }
-  for (const s of ships) live.add(s.g);
+  for (const s of [...ships, ...traffic]) live.add(s.g);
   for (const l of lamps) { live.add(l.bulb); live.add(l.glow); live.add(l.pool); }
   const painted = new Set([harbor.quayMat, ...plantNight.mats.map(e => e.m)]);   // 後から色が変わる材料は、他の材料と混ぜない
 
@@ -78,12 +78,16 @@
     const prune = o => { for (const c of o.children.slice()) if (!live.has(c)) prune(c); if (o !== root && o.type === 'Group' && !o.children.length && o.parent) o.parent.remove(o); };
     prune(root);
   }
-  for (const r of [harbor.boats, harbor.wall, harbor.slab, harbor.quay, harbor.decor, ...bobbing.map(b => b.g), ...gulls.flatMap(g => [g.g, ...g.wings]), ...ships.map(s => s.g), boatG]) merge(r);
+  for (const r of [harbor.boats, harbor.wall, harbor.slab, harbor.quay, harbor.decor, ...bobbing.map(b => b.g), ...gulls.flatMap(g => [g.g, ...g.wings]), ...ships.map(s => s.g), ...traffic.map(s => s.g), boatG]) merge(r);
   // 場所ごとの景色は、初めて行く時に仕上げる(起動を速くするため)
   const done = new Set();
-  harbor.ready = i => {
-    scenery.forEach((g, k) => { if (k === i) scene.add(g); else scene.remove(g); });   // いない場所は外して、位置の計算も省く
+  harbor.ready = (i, also) => {                                              // also: 船で行く間は、行き先も一緒に出しておく
+    scenery.forEach((g, k) => { if (k === i || k === also) scene.add(g); else scene.remove(g); });   // いない場所は外して、位置の計算も省く
     scene.userData.fresh = true;                                             // 影の設定を見直す合図(shadows.js)
+    if (also !== undefined) finish(also);
+    finish(i);
+  };
+  const finish = i => {
     if (done.has(i)) return; done.add(i);
     if (i === 1) { if (!harbor.upstream) harbor.buildUpstream(); harbor.upstream.forEach(m => { live.add(m); scenery[1].add(m); }); }
     merge(scenery[i]);

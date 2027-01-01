@@ -251,8 +251,8 @@ function skiff(g) {
   sign(plant, -25.5, 4.6, WEST, [['↑', '漁港・河口・砂浜', 'Harbor / River / Beach']]);
 }
 // 南の山並みは、漁港・河口・発電所で同じ物を使う。釣りの間は背中側で見えないので、歩く時だけ出す
-harbor.southRange = () => {
-  const i = inv.point, show = i === 1 || (walking && (i === 0 || i === 4));
+harbor.southRange = at => {                                                  // at: 船で行く間、発電所の側に出しておく
+  const i = at ?? inv.point, show = at !== undefined || i === 1 || (walking && (i === 0 || i === 4));
   if (!show && !harbor.upstream) return;
   if (!harbor.upstream) { harbor.buildUpstream(); for (const m of harbor.upstream) m.material.color.setRGB(sun.tint.x, sun.tint.y, sun.tint.z); }
   for (const m of harbor.upstream) if (show) scenery[i].add(m); else scene.attach && m.parent && m.parent.remove(m);

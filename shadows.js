@@ -39,7 +39,7 @@
     sunLight.position.copy(mid).addScaledVector(dir, 100);
     sunLight.target.position.copy(mid);
     sunLight.updateMatrixWorld(); sunLight.target.updateMatrixWorld();
-    onWater.position.set(mid.x, .12, Math.min(mid.z, -HALF + .02));          // 岸壁(z=0)より沖だけ
+    onWater.position.set(mid.x, .12, ride ? mid.z : Math.min(mid.z, -HALF + .02));          // 岸壁(z=0)より沖だけ。船の上では船のまわり
     onWater.updateMatrixWorld();
   };
 }

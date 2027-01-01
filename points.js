@@ -161,7 +161,7 @@ function upstreamRange(parent) {
 }
 
 // 沖の島: 高さの違う峰が連なり、波に削られた崖が海に落ちる。岩肌と松林がまだらに混じり、入り江には砂浜、まわりに離れ岩
-function island(parent, x0, z0, A, B, peaks, stacks, beaches, seed) {
+function island(parent, x0, z0, A, B, peaks, stacks, beaches, seed, near) {   // near: 船で近くを通る島。色に霞みを入れず、霧にまかせる
   const hash = (x, y) => { const q = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return q - Math.floor(q); };
   const vn = (x, y) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v);
     return (hash(i, j) * (1 - a) + hash(i + 1, j) * a) * (1 - b) + (hash(i, j + 1) * (1 - a) + hash(i + 1, j + 1) * a) * b; };
@@ -179,7 +179,7 @@ function island(parent, x0, z0, A, B, peaks, stacks, beaches, seed) {
       const layer = .78 + .4 * vn(x * .25 + seed, y * 1.9), grain = .82 + .36 * fbm(x * .3 + seed, z * .3 + y * .2);   // 崖の地層と、森の濃淡
       c.copy(rock).multiplyScalar(layer).lerp(wood, tree).multiplyScalar(grain).lerp(beach, sand).multiplyScalar(.62 + .5 * Math.max(0, n.dot(L)));   // 光の当たり方も色に入れる
       if (y < .35) c.lerp(foam, .55);                                         // 波打ち際の白い波
-      c.lerp(haze, .5 + .2 * Math.pow(1 - clamp(y / 9, 0, 1), 2) * (1 - sand)); color.push(c.r, c.g, c.b);
+      if (!near) c.lerp(haze, .5 + .2 * Math.pow(1 - clamp(y / 9, 0, 1), 2) * (1 - sand)); color.push(c.r, c.g, c.b);
     }
     for (let j = 0; j < Z; j++) for (let i = 0; i < X; i++) { const p = o + j * (X + 1) + i, q = p + X + 1; if (Math.max(H[p - o], H[p - o + 1], H[q - o], H[q - o + 1]) > -1) idx.push(p, q, p + 1, p + 1, q, q + 1); }
   };
@@ -199,7 +199,7 @@ function island(parent, x0, z0, A, B, peaks, stacks, beaches, seed) {
     const r = Math.hypot(x, z) / w * (.8 + .5 * vn(x * 1.3 + seed, z * 1.3)); return [r > 1.15 ? -3 : h * (1 - Math.pow(r, 2.6)) + (vn(x * 2.3 + seed, z * 2.3) - .5) * h * .45, r < .4 && h > 4 ? .7 : 0, 0];
   });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3)); g.setIndex(idx);
-  return add(g, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide }), 0, 0, 0, parent);   // 霞みは色に入れてある。時間帯の色は paintSky で掛ける
+  return add(g, new THREE.MeshBasicMaterial({ vertexColors: true, fog: !!near, side: THREE.DoubleSide }), 0, 0, 0, parent);   // 霞みは色に入れてある。時間帯の色は paintSky で掛ける
 }
 const scenery = POINTS.map(() => { const g = new THREE.Group(); g.visible = false; scene.add(g); return g; });
 const floaters = (x, z, parent) => { const g = new THREE.Group(); g.position.set(x, 0, z); parent.add(g); bobbing.push({ g, ph: rnd(0, 6) }); return g; };
@@ -927,7 +927,7 @@ function moveSunMoon(dt) {
 
 let surfT = 0;
 function updateSurf(dt) {
-  if (inv.point !== 2) return;
+  if (!scenery[2].visible) return;
   surfT += dt;
   for (const { mesh, n, X } of surf) {
     const P = mesh.geometry.attributes.position, C = mesh.geometry.attributes.color;
@@ -1019,7 +1019,7 @@ const NAVS = {
 };
 const eye = V(0, 0, 0);
 function updateNavLights(s) {
-  const night = clamp((.85 - sun.light) / .3, 0, 1);
+  const night = clamp(.5 - along(SUN_PATH, skyT ?? clock.t), 0, 1);           // 決まりどおり、日没から日の出まで
   s.g.updateMatrixWorld(); s.g.worldToLocal(eye.copy(camera.position));
   for (const l of s.lights) {
     const [, x, , z, from, to] = l.def;
@@ -1040,7 +1040,7 @@ function updateShips(dt) {
   hullDim.value = 1 - .48 * clamp((.85 - sun.light) / .3, 0, 1);
   for (const c of harbor.clouds) {                                          // 山頂の雲: ゆっくり流れ、出たり消えたり
     const w = cloudT / c.period * 6.2832 + c.phase;
-    c.s.material.opacity = clamp(Math.sin(w) * 1.4 + .25, 0, .92); c.s.position.x = c.x + Math.sin(w * .5) * 9;
+    c.s.material.opacity = clamp(Math.sin(w) * 1.4 + .25, 0, .92) * (harbor.clear ?? 1); c.s.position.x = c.x + Math.sin(w * .5) * 9;
   }
   for (const s of ships) {
     s.g.visible = inv.point !== 1;                                          // 河口は水門の先なので船は見えない

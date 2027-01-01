@@ -1,18 +1,146 @@
 // 渡船: 乗り場から乗り場まで、船外機つきのボートで景色を見ながら行く。速さは 停止〜全速、後進で元の乗り場へ戻ることもできる
 'use strict';
-// 乗り場から沖までの航路(その場所の座標)。[場所][出口の名前]。沖の端で、行き先の場所の航路の端につながる
+// 乗り場から沖までの航路(その場所の座標)。[場所][出口の名前]。出発地・途中の海・行き先を一つの海に並べて置き、切れ目なく走る
 const ROUTES = {
   2: { ferry: [[-23.4, -8], [-22.6, -16], [-15, -36], [-2, -68], [22, -98], [66, -122]] },
   3: { ferryEast: [[12, 31.35], [24, 32.4], [37, 42], [40, 62], [22, 100], [-10, 145], [-45, 190]], ferryWest: [[-12, 31.35], [-24, 33], [-44, 46], [-85, 68], [-130, 88], [-180, 104]] },
   4: { ferry: [[-27.4, -2.55], [-34, -3.4], [-46, -9], [-66, -26], [-84, -52], [-98, -86], [-104, -116]] }
 };
-for (const r of Object.values(ROUTES)) for (const k of Object.keys(r)) { r[k] = new THREE.CatmullRomCurve3(r[k].map(([x, z]) => V(x, 0, z)), false, 'centripetal'); r[k].len = r[k].getLength(); }
-const GEARS = [['全速', 14], ['中速', 8], ['微速', 4], ['停止', 0], ['後進', -4]], TOP = 14;
+const GEARS = [['全速', 24], ['中速', 14], ['微速', 6], ['停止', 0], ['後進', -6]], TOP = 24;
+// 二つの場所の航路を、沖の端どうしで一本につなぐ。座標は出発した場所のもので、off は行き先の場所の原点
+function joinRoute(ends) {
+  const [a, b] = ends.map(e => ROUTES[e.at][e.exit]), A = a[a.length - 1], B = b[b.length - 1], off = V(A[0] - B[0], 0, A[1] - B[1]);
+  const c = new THREE.CatmullRomCurve3([...a.map(([x, z]) => V(x, 0, z)), ...b.slice(0, -1).reverse().map(([x, z]) => V(x + off.x, 0, z + off.z))], false, 'centripetal');
+  c.arcLengthDivisions = 600; return { c, off, len: c.getLength() };
+}
 let ride = null;
 const boatG = new THREE.Group(); boatG.visible = false; skiff(boatG); scene.add(boatG);
+// 航海灯: 日没から日の出まで。前に白(マスト灯)、左に赤、右に緑、船尾に白。見える向きはほかの船と同じ決まりで、白は舷灯より 1m 以上高くする
+const skiffNav = (() => {
+  harbor.lens = [];
+  const dark = phong(0x23282c, 60), lens = [], put = (geo, m, x, y, z) => { const o = add(geo, m, x, y, z, boatG); o.castShadow = false; return o; };
+  const lamp = (rgb, x, y, z) => { const m = new THREE.MeshPhongMaterial({ color: 0xffffff, emissive: 0x000000, shininess: 90 }); m.color.set(rgb).lerp(new THREE.Color(0xffffff), .25); harbor.lens.push(put(new THREE.SphereGeometry(.026, 12, 8), m, x, y, z)); lens.push([m, new THREE.Color(rgb)]); };
+  const SIDE = { x: 1.15, y: .66, z: .6 }, MAST = { x: 1.72, y: 1.68 }, STERN = { x: -1.98, y: .82 };
+  put(cylg(.006, .008, MAST.y - .5, 8), phong(0xb9c0c4, 90), MAST.x, (MAST.y + .5) / 2, 0); put(cylg(.026, .026, .015, 12), dark, MAST.x, MAST.y - .04, 0); lamp(0xfff3dc, MAST.x + .01, MAST.y, 0);
+  for (const [k, rgb] of [[-1, 0xff3a2c], [1, 0x2cf07a]]) { put(box(.1, .07, .01), dark, SIDE.x - .02, SIDE.y, k * (SIDE.z - .035)); put(box(.01, .07, .06), dark, SIDE.x - .065, SIDE.y, k * SIDE.z); lamp(rgb, SIDE.x, SIDE.y, k * SIDE.z); }   // 内側と後ろは遮る板
+  put(cylg(.009, .009, .26, 6), phong(0xb9c0c4, 90), STERN.x, STERN.y - .14, -.45); lamp(0xfff3dc, STERN.x, STERN.y, -.45);
+  const lights = [['white', MAST.x, MAST.y, 0, -112.5, 112.5], ['red', SIDE.x, SIDE.y, -SIDE.z, -112.5, 0], ['green', SIDE.x, SIDE.y, SIDE.z, 0, 112.5], ['white', STERN.x, STERN.y, -.45, 112.5, 247.5]].map(def => {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: navTex[def[0]], transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending })); sp.position.set(def[1], def[2], def[3]); sp.visible = false; boatG.add(sp); return { s: sp, def }; });
+  // 舷灯が水面に落とす、ほのかな色
+  const pools = [[-1, '255,60,45'], [1, '45,240,125']].map(([k, rgb]) => {
+    const t = canvasTex(64, 64, c => { c.clearRect(0, 0, 64, 64); const q = c.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, `rgba(${rgb},.9)`); q.addColorStop(1, `rgba(${rgb},0)`); c.fillStyle = q; c.fillRect(0, 0, 64, 64); }, 1, 1);
+    const m = add(new THREE.PlaneGeometry(2.6, 1.7), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), 1.9, .1, k * 1.6, boatG); m.rotation.x = -Math.PI / 2; m.renderOrder = 4; return m; });
+  const me = { g: boatG, lights };
+  return () => {
+    const on = clamp(.5 - along(SUN_PATH, skyT ?? clock.t), 0, 1);
+    updateNavLights(me); for (const l of lights) l.s.scale.multiplyScalar(1.5);
+    for (const [m, c] of lens) m.emissive.copy(c).multiplyScalar(on);
+    for (const p of pools) { p.visible = on > .01; p.material.opacity = on * .15; }
+  };
+})();
+
+// ---------------- 途中の海の景色 ----------------
+// 航路の左右に、島・鳥居の岩・いけす・すれ違う漁船を置く。座標は沖の消波ブロックのもの
+const seaside = { 2: new THREE.Group(), 4: new THREE.Group() };                 // 砂浜へ向かう海と、発電所へ向かう海
+for (const g of Object.values(seaside)) { g.visible = false; scene.add(g); }
+const LANES = [
+  [2, 'container', 6, .6, -145, -12, -340, -28, 34, .5], [2, 'fishing', 4.5, 1, -62, 16, -126, 46, 20, .6],
+  [4, 'tanker', 5, .6, 120, 178, 126, 50, 34, .6], [4, 'fishing', 5, 1, -12, 78, -58, 150, 20, .5]
+];
+const traffic = [], seaIsles = [], cape = new THREE.Group(); seaside[2].add(cape);   // cape: 砂浜の岬の木。砂浜の陸が出ている、船の上からだけ見せる
+{
+  const isle = (to, ...o) => { const m = island(seaside[to], ...o, true); m.userData.to = to; seaIsles.push(m); };
+  isle(2, -245, 58, 34, 15, [[-.4, 9, .28], [.1, 15, .24], [.52, 8, .2]], [[1.14, 3.4, 1.6], [-1.16, 4.4, 1.8]], [[.2, .22]], 5.3);
+  isle(2, -22, 98, 16, 9, [[.1, 8, .34]], [[-1.2, 3.6, 1.5]], [[.34, .24]], 2.4);
+  isle(4, -118, 226, 30, 14, [[-.45, 7, .26], [.05, 13, .26], [.5, 9, .22]], [[1.15, 4.6, 1.9], [1.3, 2.2, 1.1]], [[-.2, .2]], 11.7);
+  isle(4, 58, 176, 26, 13, [[-.3, 11, .28], [.4, 7, .26]], [[-1.17, 3.8, 1.6]], [[.1, .2]], 6.6);
+  isle(4, -108, 108, 18, 10, [[-.1, 9, .32]], [[1.2, 3, 1.4], [-1.22, 4.4, 1.5]], [[.3, .22]], 14.9);
+  // 鳥居の立つ岩
+  isle(2, -72, 106, 9, 7, [[.45, 3.4, .5]], [[1.3, 1.8, 1]], [[-.35, .4]], 3.7);
+  { const g = new THREE.Group(), red = phong(0xc8402c, 30), black = lam(0x24211f); g.position.set(-75, 1.2, 100); g.rotation.y = .25; seaside[2].add(g);
+    for (const s of [-1, 1]) { const p = add(cylg(.17, .21, 5.2, 14), red, s * 1.7, 1.4, 0, g); p.rotation.z = s * .035; add(cylg(.27, .27, .5, 14), black, s * 1.78, -.6, 0, g); }
+    add(box(4.1, .26, .22), red, 0, 3.15, 0, g); add(box(4.9, .3, .34), red, 0, 4.02, 0, g); add(box(5.3, .16, .5), black, 0, 4.24, 0, g); add(box(.4, .62, .12), black, 0, 3.58, .04, g); }
+  // 木: 島の緑の所に松、砂浜の岬には松と広葉樹
+  for (const to of [2, 4]) {
+    const list = [];
+    for (const m of seaIsles) if (m.userData.to === to) {
+      const P = m.geometry.attributes.position, C = m.geometry.attributes.color, green = [];
+      for (let i = 0; i < P.count; i++) if (P.getY(i) > 2.6 && C.getY(i) > C.getX(i) * 1.25) green.push(i);
+      for (let n = Math.min(46, green.length / 9); n > 0; n--) { const i = green[Math.floor(Math.random() * green.length)]; list.push({ x: P.getX(i) + rnd(-.3, .3), y: P.getY(i) - .25, z: P.getZ(i) + rnd(-.2, .2), h: rnd(2.2, 3.8) }); }
+    }
+    if (list.length) Foliage.plant(seaside[to], 'pine', list);
+  }
+  const shore = (n, h0, h1) => Array.from({ length: n }, () => { const x = rnd(78, 196), z = rnd(-86, -52); return { x: x - 246, y: coastH(x, z) - .2, z: z + 226, h: rnd(h0, h1) }; }).filter(t => t.y > .5);
+  Foliage.plant(cape, 'pine', shore(80, 3.2, 5.6)); Foliage.plant(cape, 'oak', shore(56, 4, 7));
+  // いけす: 丸い枠に浮き玉が並ぶ
+  const orange = phong(0xe07a2c, 40), blackF = phong(0x22282c, 40), pipe = new THREE.TorusGeometry(5, .16, 8, 40), rail = new THREE.TorusGeometry(4.8, .05, 6, 40), ball = new THREE.SphereGeometry(.26, 12, 8);
+  for (const [to, x, z] of [[2, -178, 60], [2, -165, 54], [2, -180, 47], [4, -6, 200], [4, 6, 196], [4, 0, 210]]) {
+    const g = new THREE.Group(); g.position.set(x, 0, z); seaside[to].add(g); bobbing.push({ g, ph: rnd(0, 6), calm: .25 });
+    add(pipe, blackF, 0, .1, 0, g).rotation.x = Math.PI / 2; add(rail, blackF, 0, .95, 0, g).rotation.x = Math.PI / 2;
+    for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283, c = Math.cos(a) * 4.9, q = Math.sin(a) * 4.9; add(cylg(.04, .04, .9, 6), blackF, c, .5, q, g); if (i % 2) add(ball, orange, c * 1.09, .14, q * 1.09, g); }
+  }
+  // すれ違う船: 細長い輪の上をゆっくり回る。航路・島・いけす・ほかの船とは十分に離してある
+  // [行き先, 種類, 速さ, 大きさ, 灯火, 航路に近い側の両端, 反対側への幅, 出会うころの航路の位置]
+  for (const [to, type, speed, size, x0, z0, x1, z1, wide, meet] of LANES) {
+    addShip(type, 0, 0, 1, speed, size); const s = ships.pop(); seaside[to].add(s.g);
+    const dx = x1 - x0, dz = z1 - z0, d = Math.hypot(dx, dz), nx = -dz / d * wide, nz = dx / d * wide, at = (u, w) => V(x0 + dx * u + nx * w, 0, z0 + dz * u + nz * w);
+    const c = new THREE.CatmullRomCurve3([at(0, 0), at(.33, 0), at(.67, 0), at(1, 0), at(1 + Math.abs(wide) / d * .5, .5), at(1, 1), at(.67, 1), at(.33, 1), at(0, 1), at(-Math.abs(wide) / d * .5, .5)], true, 'centripetal');
+    traffic.push(Object.assign(s, { to, c, k: 0, len: c.getLength(), meet, mid: .5 * d }));
+  }
+}
+function sailTraffic(dt) {                                                   // 島の明るさも時間帯に合わせる
+  const l = sun.light * (1 - .45 * nightDeep.value); for (const m of seaIsles) m.material.color.setRGB(sun.tint.x * l, sun.tint.y * l, sun.tint.z * l);
+  for (const s of traffic) {
+    s.k = (s.k + s.speed * dt / s.len) % 1;
+    const p = s.c.getPointAt(s.k), t = s.c.getTangentAt(s.k);
+    s.g.position.set(p.x, s.type === 'fishing' ? Math.sin(T * 1.6 + s.len) * .1 : 0, p.z); s.g.rotation.y = Math.atan2(-t.z, t.x);
+    updateNavLights(s);
+  }
+}
+// とても遠い物(山並み・カモメの群れ)は、船と一緒に付いて来させる。沖には山が無いので、近づくにつれて霞ませる。水平線を行く船は、乗っている間は出さない(すれ違う船にまかせる)
+const far = new THREE.Group(); scene.add(far); const horizon = new THREE.Group(); scene.add(horizon); for (const s of ships) horizon.add(s.g); for (const g of gulls) far.add(g.g);
+function haze(list, k) {                                                     // k: 1 はっきり 〜 0 見えない
+  for (const o of list) {
+    const m = o.material; if (!m.userData.solid) m.userData.solid = { o: m.opacity, t: m.transparent };
+    m.transparent = m.userData.solid.t || k < 1; m.opacity = m.userData.solid.o * k; o.visible = k > .004;
+  }
+}
+let ghostQuay = null;
+function layOut() {                                                          // 出発地と行き先と途中の海を、一つの海に並べる
+  const [A, B] = ride.ends.map(e => e.at), off = ride.off;
+  harbor.ready(A, B); scenery[B].visible = true; scenery[B].position.copy(off);
+  if (!LOOK[B].beach) {                                                       // 岸壁は場所どうしで共用なので、行き先の分は写しを置く
+    const paint = harbor.quayMat.clone(); paint.color.set(LOOK[B].quay);
+    ghostQuay = harbor.quay.clone(); ghostQuay.visible = true; ghostQuay.position.copy(off); ghostQuay.traverse(o => { o.userData = {}; if (o.material === harbor.quayMat) o.material = paint; }); scene.add(ghostQuay);
+  }
+  if (A === 4 || B === 4) harbor.southRange(4);
+  harbor.seaside(); const sea = seaside[A === 3 ? B : A]; if (B === 3) sea.position.copy(off); else sea.position.set(0, 0, 0);
+  for (const s of traffic) s.k = ((s.mid - s.speed * s.meet * ride.total / 18) / s.len % 1 + 1) % 1;   // ちょうど途中で出会うように
+  horizon.visible = false; harbor.hills.visible = true; scene.userData.fresh = true;
+}
+function tidyUp() {                                                          // 元の並べ方に戻す
+  for (const g of scenery) g.position.set(0, 0, 0);
+  if (ghostQuay) { scene.remove(ghostQuay); ghostQuay = null; }
+  for (const o of [far, harbor.hills, water, sky, wideBed]) { o.position.x = o.position.z = 0; }
+  horizon.visible = true; harbor.clear = 1; haze(harbor.hills.children, 1); haze(harbor.isles, 1); if (harbor.upstream) haze(harbor.upstream, 1);
+  camera.rotation.z = 0;
+}
+const ease01 = k => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
+function blendSea(p) {                                                       // 船の進みに合わせて、海と霞みの色、遠くの物を少しずつ移す
+  const [A, B] = ride.ends.map(e => e.at), u = ride.s / ride.total, k = ease01(u), a = ride.c.points[0], z = ride.c.points[ride.c.points.length - 1];
+  const sx = p.x - (a.x + (z.x - ride.off.x - a.x) * k), sz = p.z - (a.z + (z.z - ride.off.z - a.z) * k);
+  for (const o of [far, harbor.hills]) { o.position.x = sx; o.position.z = sz; }
+  for (const o of [water, sky, wideBed]) { o.position.x = p.x; o.position.z = p.z; }
+  waterMat.uniforms.deep.value.set(...POINTS[A].water).lerp(V(...POINTS[B].water), k);
+  fogBase.set(LOOK[A].fog).lerp(new THREE.Color(LOOK[B].fog), k);
+  const out = B === 3 ? u : 1 - u, hills = 1 - ease01((out - .35) / .4);      // out: 沖の消波ブロックに近いほど 1
+  harbor.clear = hills; haze(harbor.hills.children.filter(o => !harbor.clouds.some(c => c.s === o)), hills); haze(harbor.isles, ease01((out - .7) / .28)); if (harbor.upstream) haze(harbor.upstream, hills);
+}
+harbor.seaside = () => { cape.visible = !!ride; for (const k in seaside) { const g = seaside[k]; g.visible = ride ? ride.ends.some(e => e.at === +k) : walking && inv.point === 3; if (!ride) g.position.set(0, 0, 0); } };   // 沖の船着き場からも見える
+
 // 沖を走る間と、沖の船着き場では、海底を広く敷く(途切れ目が見えないように)
 const wideBed = add(box(1200, .1, 1200), lam(0x34463a), 0, -4.2, 0); wideBed.visible = false;
-function seaBed() { wideBed.visible = !!ride || (walking && inv.point === 3); }
+function seaBed() { harbor.seaside(); wideBed.visible = !!ride || (walking && inv.point === 3); }
 // 航跡: 船尾から広がって消える白い泡と、舳先の波
 const wakeTex = canvasTex(128, 256, c => {
   c.clearRect(0, 0, 128, 256);
@@ -23,13 +151,14 @@ const wakeGeo = new THREE.PlaneGeometry(1, 1, 1, 12);
 const wake = new THREE.Mesh(wakeGeo, new THREE.MeshBasicMaterial({ map: wakeTex, transparent: true, depthWrite: false, side: THREE.DoubleSide })); wake.renderOrder = 3; wake.frustumCulled = false; scene.add(wake); wake.visible = false;
 
 const gearBox = document.body.appendChild(document.createElement('div')); gearBox.id = 'gears';
-gearBox.innerHTML = '<div id="ridegoal"></div>' + GEARS.map(([n], i) => `<button data-g="${i}">${n}</button>`).join('') + '<button id="rideskip">すぐ着く</button>';
+gearBox.innerHTML = '<div id="ridegoal"></div><div id="ridelook"><button data-look="1">◀ 左</button><button data-look="0">前</button><button data-look="-1">右 ▶</button></div>' + GEARS.map(([n], i) => `<button data-g="${i}">${n}</button>`).join('') + '<button id="rideskip">すぐ着く</button>';
 function setGear(i) {
   if (!ride) return;
   ride.gear = clamp(i, 0, GEARS.length - 1);
   for (const b of gearBox.querySelectorAll('[data-g]')) b.classList.toggle('now', +b.dataset.g === ride.gear);
 }
 for (const b of gearBox.querySelectorAll('[data-g]')) b.onclick = () => { b.blur(); setGear(+b.dataset.g); };
+for (const b of gearBox.querySelectorAll('[data-look]')) b.onclick = () => { b.blur(); if (ride) ride.look = +b.dataset.look * 1.45; };   // 左右の景色を見る
 $('rideskip').onclick = () => { $('rideskip').blur(); if (ride && !ride.fade) leaveShip(true); };
 addEventListener('keydown', e => {
   if (!ride || e.repeat) return;
@@ -47,47 +176,50 @@ function engineSound(v) {
     const o = engine.o = c.createOscillator(), f = c.createBiquadFilter(), g = engine.g = c.createGain();
     o.type = 'sawtooth'; f.type = 'lowpass'; f.frequency.value = 260; g.gain.value = 0; o.connect(f).connect(g).connect(c.destination); o.start();
   }
-  engine.o.frequency.setTargetAtTime(38 + Math.abs(v) * 3.4, t, .2); engine.g.gain.setTargetAtTime(.04 + Math.abs(v) * .003, t, .2);
+  engine.o.frequency.setTargetAtTime(38 + Math.abs(v) * 2.4, t, .2); engine.g.gain.setTargetAtTime(.04 + Math.abs(v) * .002, t, .2);
 }
 
-const routeOf = k => ROUTES[ride.ends[k].at][ride.ends[k].exit];
 // 乗り場の船は、乗っている間は消しておく
 function hideMoored() { for (const d of harbor.ferries) d.g.visible = !(ride && ride.ends.some(e => e.at === d.at && e.exit === d.exit)); }
 function board(from, exit) {                                                 // 乗りこむ(画面を暗くしてから)
   if (ride || voyage) return;
   const e = EXITS[from][exit];
-  ride = { ends: [{ at: from, exit }, { at: e.to, exit: e.out }], side: 0, s: 0, v: 0, gear: 2, t: 0, h: null, fade: { t: 0, next: 'start' } };
+  ride = { ends: [{ at: from, exit }, { at: e.to, exit: e.out }], s: 0, lean: 0, look: null, v: 0, gear: 2, t: 0, h: null, fade: { t: 0, next: 'start' } };
   veil.textContent = `ボートで${POINTS[e.to].name}へ`; veil.classList.add('on'); Snd.swing();
 }
 function beginRide() {
-  ride.len = [routeOf(0).len, routeOf(1).len]; ride.total = ride.len[0] + ride.len[1];
+  const { c, off, len } = joinRoute(ride.ends); Object.assign(ride, { c, off, total: len }); layOut();
   document.body.classList.add('sailing'); boatG.visible = wake.visible = true; hideMoored(); seaBed(); setGear(2); pitch = -.12; placeShip(0); yaw = ride.h;
 }
 function leaveShip(ahead) { ride.fade = { t: 0, next: 'land', end: ahead ? 1 : 0 }; veil.textContent = `${POINTS[ride.ends[ahead ? 1 : 0].at].name}へ`; veil.classList.add('on'); }
 function landShip(k) {                                                       // k: 0 元の乗り場 / 1 行き先
   const { at, exit } = ride.ends[k]; closeRide(); arrive({ to: at, start: EXITS[at][exit].start });
 }
-function closeRide() { ride = null; boatG.visible = wake.visible = false; document.body.classList.remove('sailing'); engineSound(null); hideMoored(); seaBed(); }
+function closeRide() { tidyUp(); ride = null; boatG.visible = wake.visible = false; document.body.classList.remove('sailing'); engineSound(null); hideMoored(); seaBed(); }
 function placeShip(dt) {
-  const first = ride.side === 0, c = routeOf(ride.side), d = first ? ride.s : ride.total - ride.s, u = clamp(d / c.len, 0, 1);
-  const p = c.getPointAt(u), t = c.getTangentAt(u).multiplyScalar(first ? 1 : -1), head = Math.atan2(-t.x, -t.z);   // 後進でも、舳先は行き先を向いたまま
-  if (ride.h !== null) yaw += Math.atan2(Math.sin(head - ride.h), Math.cos(head - ride.h)); ride.h = head;            // 向きを変える船と一緒に回る
-  const speed = Math.abs(ride.v) / TOP, bob = Math.sin(T * 1.3) * .045 + Math.sin(T * 2.3) * .02 * (1 + speed), roll = Math.sin(T * .9) * .025, rise = .06 * ride.v / TOP + Math.sin(T * 1.5) * .012;
+  const c = ride.c, u = clamp(ride.s / ride.total, 0, 1), p = c.getPointAt(u), t = c.getTangentAt(u), head = Math.atan2(-t.x, -t.z);   // 後進でも、舳先は行き先を向いたまま
+  const turn = ride.h === null ? 0 : Math.atan2(Math.sin(head - ride.h), Math.cos(head - ride.h)); ride.h = head; yaw += turn;            // 向きを変える船と一緒に回る
+  const speed = Math.abs(ride.v) / TOP, fast = .6 + .8 * speed;
+  ride.lean += (clamp(dt ? turn / dt * -.16 : 0, -.09, .09) - ride.lean) * Math.min(1, dt * 2.5);                                          // 曲がる時は内側へ傾く
+  // うねりと、波を越える細かな揺れ。速いほど大きい
+  const bob = Math.sin(T * 1.3) * .07 + (Math.sin(T * 2.7) * .035 + Math.sin(T * 4.3 + 1) * .018) * fast;
+  const roll = Math.sin(T * .95) * .045 + Math.sin(T * 2.1 + .7) * .016 * fast + ride.lean, rise = .07 * ride.v / TOP + Math.sin(T * 1.5) * .022 + Math.sin(T * 3.1 + .4) * .016 * speed;
   boatG.position.set(p.x, bob, p.z); boatG.rotation.set(roll, head + Math.PI / 2, rise, 'YXZ'); boatG.updateMatrixWorld(true);
-  wake.position.set(p.x, 0, p.z); wake.rotation.y = head + Math.PI / 2; wake.scale.set(.35 + .75 * speed, 1, .8 + .3 * speed); wake.material.opacity = ride.v > 0 ? clamp(speed * 2, 0, .85) * (.45 + .55 * sun.light) : 0;
+  wake.position.set(p.x, 0, p.z); wake.rotation.y = head + Math.PI / 2; wake.scale.set(.35 + .85 * speed, 1, .8 + .35 * speed); wake.material.opacity = ride.v > 0 ? clamp(speed * 2.4, 0, .85) * (.45 + .55 * sun.light) : 0;
   wakeTex.offset.y = (wakeTex.offset.y + ride.v * dt / 30) % 1;
-  const eye = boatG.localToWorld(V(-1.15, 1.12, 0)); spot.x = eye.x; spot.z = eye.z;
-  camera.position.copy(eye); camera.rotation.set(pitch, yaw, roll * .4); camera.updateMatrixWorld();
+  blendSea(p); sailTraffic(dt); if (ride.s > 70 && !ride.alone) { ride.alone = true; for (const P of pets) P.a.g.visible = false; }   // 出発地に残した生き物は、離れたら描かない
+  const eye = boatG.localToWorld(V(-1.15, 1.12, 0)), side = yaw - head; spot.x = eye.x; spot.z = eye.z;
+  camera.position.copy(eye); camera.rotation.set(pitch + .4 * (rise * Math.cos(side) - roll * Math.sin(side)), yaw, -.38 * (roll * Math.cos(side) + rise * Math.sin(side))); camera.updateMatrixWorld();   // 見ている向きに応じて、縦揺れと横揺れが入れ替わる
+  skiffNav();
 }
 function rideStep(dt) {                                                      // 船の上にいる間は true
-  if (!ride) return false;
+  if (!ride) { if (seaside[2].visible) sailTraffic(dt); return false; }
   const F = ride.fade;
   if (F) {                                                                   // 暗くなってから、乗る・場所を切り替える・降りる
     F.t += dt;
     if (!F.done && F.t > .5) {
       F.done = true;
       if (F.next === 'start') beginRide();
-      else if (F.next === 'cross') { ride.side = F.side; clearPets(); setPoint(ride.ends[ride.side].at, true); hideMoored(); ride.h = null; const look = yaw - F.h; placeShip(0); yaw = ride.h + look; placeShip(0); }
       else { landShip(F.end); veil.classList.remove('on'); return true; }
     }
     if (F.t > .85) { veil.classList.remove('on'); ride.fade = null; }
@@ -95,15 +227,15 @@ function rideStep(dt) {                                                      // 
   }
   const go = k => keys[k] ? 1 : 0;
   yaw += (go('KeyQ') + go('KeyA') + go('ArrowLeft') - go('KeyE') - go('KeyD') - go('ArrowRight')) * 1.5 * dt;
+  if (drag && drag.moved || go('KeyQ') + go('KeyA') + go('ArrowLeft') + go('KeyE') + go('KeyD') + go('ArrowRight')) ride.look = null;   // 自分で見回したら、ボタンの向きはやめる
+  if (ride.look !== null) { const d = ride.h + ride.look - yaw, e = Math.atan2(Math.sin(d), Math.cos(d)); yaw += e * Math.min(1, dt * 4); if (Math.abs(e) < .01) ride.look = null; }
   let want = ride.fade ? 0 : GEARS[ride.gear][1];
-  const left = want >= 0 ? ride.total - ride.s : ride.s; want = clamp(want, -2 - left * .45, 2 + left * .45);   // 乗り場の手前でゆるめる
-  if (!ride.fade) { ride.v += clamp(want - ride.v, -9 * dt, 6 * dt); ride.s = clamp(ride.s + ride.v * dt, 0, ride.total); }
+  const left = want >= 0 ? ride.total - ride.s : ride.s; want = clamp(want, -2 - left * .5, 2 + left * .5);   // 乗り場の手前でゆるめる
+  if (!ride.fade) { ride.v += clamp(want - ride.v, -14 * dt, 8 * dt); ride.s = clamp(ride.s + ride.v * dt, 0, ride.total); }
   placeShip(dt); engineSound(ride.v);
   if (!ride.fade) {
-    const side = ride.s < ride.len[0] ? 0 : 1;
     if (ride.s >= ride.total - .3 && ride.v > 0) leaveShip(true);
     else if (ride.s <= .3 && ride.v < 0) leaveShip(false);
-    else if (side !== ride.side) { ride.fade = { t: 0, next: 'cross', side, h: ride.h }; veil.textContent = ''; veil.classList.add('on'); }
   }
   if (!ride.goal || (ride.t -= dt) <= 0) {
     ride.t = .5; const back = ride.v < -.1, m = Math.ceil((back ? ride.s : ride.total - ride.s) / 10) * 10; ride.goal = true;
@@ -111,4 +243,4 @@ function rideStep(dt) {                                                      // 
   }
   return true;
 }
-function endRide() { if (ride) { const k = ride.total && ride.s > ride.len[0] ? 1 : 0; if (ride.total) landShip(k); else ride = null; veil.classList.remove('on'); } }   // 途中でやめた時は、近い方の乗り場へ
+function endRide() { if (ride) { const k = ride.total && ride.s > ride.total / 2 ? 1 : 0; if (ride.total) landShip(k); else ride = null; veil.classList.remove('on'); } }   // 途中でやめた時は、近い方の乗り場へ
