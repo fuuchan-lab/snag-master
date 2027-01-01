@@ -1,14 +1,14 @@
 // 5つの場所をつなぐ: 海沿いの道、渡船、案内板、地図。どの場所も正面が北なので、左が西、右が東
 'use strict';
 // 湾を囲む輪: 砂浜(西) ― 河口の橋 ― 漁港(南) ― 火力発電所(東) は道で、発電所 ― 沖の消波ブロック(北東) ― 砂浜 は渡船でつながる
-// at: 足を踏み入れると移る範囲 [x0, x1, z0, z1]、start: その口から出てきた時に立つ所 [x, z, 向き]
+// at: 足を踏み入れると船に乗る範囲 [x0, x1, z0, z1]。陸の道は、乗り場からセグウェイで行く(trail.js): seam は林道・海岸の道につながる所の x、road は道の中央の z、lat は左側を走る時の中央からのずれ。start: その口から出てきた時に立つ所 [x, z, 向き]
 const WEST = Math.PI / 2, EAST = -Math.PI / 2, SOUTH = Math.PI;
 const EXITS = [
-  { west: { to: 1, out: 'east', at: [-70, -62, 20, 30], start: [-58, 26.6, EAST] }, east: { to: 4, out: 'west', at: [62, 70, 20, 30], start: [58, 26.6, WEST] } },
-  { west: { to: 2, out: 'east', at: [-60, -44.5, 0, 5], start: [-40, 2.5, EAST] }, east: { to: 0, out: 'west', at: [44.5, 60, 0, 5], start: [40, 2.5, WEST] } },
-  { east: { to: 1, out: 'west', at: [46.5, 60, 18, 28], start: [42, 23, WEST] }, ferry: { to: 3, out: 'ferryWest', at: [-23, -18, -12, -9.9], start: [-21.5, -6.5, SOUTH] } },
+  { west: { to: 1, out: 'east', seam: -210, road: 26.6, lat: 1, start: [-58, 26.6, EAST] }, east: { to: 4, out: 'west', seam: 225, road: 26.6, lat: 1, start: [58, 26.6, WEST] } },
+  { west: { to: 2, out: 'east', seam: -200, road: 2.5, lat: .6, start: [-38, 2.5, EAST] }, east: { to: 0, out: 'west', seam: 200, road: 2.5, lat: .6, start: [38, 2.5, WEST] } },
+  { east: { to: 1, out: 'west', seam: 200, road: 23, lat: 0, start: [37.5, 23, WEST] }, ferry: { to: 3, out: 'ferryWest', at: [-23, -18, -12, -9.9], start: [-21.5, -6.5, SOUTH] } },
   { ferryEast: { to: 4, out: 'ferry', at: [10.9, 13.1, 28.5, 30], start: [12, 26, 0] }, ferryWest: { to: 2, out: 'ferry', at: [-13.1, -10.9, 28.5, 30], start: [-12, 26, 0] } },
-  { west: { to: 0, out: 'east', at: [-60, -44.5, 2, 14], start: [-40, 8, EAST] }, ferry: { to: 3, out: 'ferryEast', at: [-30, -27, -1.6, -.2], start: [-26, -.9, EAST] } }
+  { west: { to: 0, out: 'east', seam: -215, road: 8, lat: 1, start: [-37, 8, EAST] }, ferry: { to: 3, out: 'ferryEast', at: [-30, -27, -1.6, -.2], start: [-26, -.9, EAST] } }
 ];
 
 // ---------------- 渡しのボート ----------------
@@ -181,8 +181,12 @@ function skiff(g) {
   };
 
   // 漁港: 倉庫の裏を通る道。岸壁の両端から先は、陸の上を西は河口へ、東は発電所へ続く
-  for (const s of [-1, 1]) { const a = s < 0 ? -300 : 56, b = s < 0 ? -56 : 300; land(port, a, b, 17, 30); shore(port, Math.max(a, -170), Math.min(b, 170), 17); }
-  land(port, -300, 300, 30, 232); road(port, -300, 300, 26.6, 2.2);
+  // 海岸の道につながる所から先の陸は、別のまとまりにして、その道を走る間は消す(山や砂浜の地形と重なるため)
+  const beyond = harbor.beyond = {}, apart = (i, make) => { const g = beyond[i] = new THREE.Group(); scenery[i].add(g); make(g); };
+  const E0 = EXITS[0].east.seam, W4 = EXITS[4].west.seam;
+  land(port, -300, -56, 17, 30); shore(port, -225, -56, 17); land(port, 56, E0, 17, 30); shore(port, 56, E0, 17);
+  land(port, -300, E0, 30, 232); land(port, E0, 300, 125, 232); road(port, -300, E0, 26.6, 2.2);
+  apart(0, g => { land(g, E0, 300, 17, 30); land(g, E0, 300, 30, 125); road(g, E0, 300, 26.6, 2.2); });
   woods(port, 48, (x, z) => (z > 32 || Math.abs(x) > 58) && z > 19.5 && Math.abs(z - 26.6) > (z < 26.6 ? 3.4 : 4.5) && Math.hypot(Math.abs(x) - 59.4, z - 23) > 4);   // セグウェイのポートの所はあける
   for (const x of [-74, -48, -25, 1, 28, 50, 76]) harbor.mercury(port, x, DECK, 29.25, 0, -1, .8);
   sign(port, 1.5, 11, Math.PI, [['←', '火力発電所', 'Power Plant'], ['→', '河口の橋・砂浜', 'River Bridge / Beach']]);
@@ -204,8 +208,8 @@ function skiff(g) {
   sign(river, 41, 5.9, EAST, [['↑', '漁港・火力発電所', 'Harbor / Power Plant']]);
 
   // 砂浜: 東の松林を抜ける小道
-  { const g = new THREE.PlaneGeometry(1, 1, 60, 8), P = g.attributes.position, U = g.attributes.uv, color = [];
-    for (let i = 0; i < P.count; i++) { const u = P.getX(i) + .5, v = P.getY(i), x = 19 + u * 62, z = 23 - v * 3.6 + Math.sin(x * .21) * .35, e = Math.min(1, u * 5) * (1 - Math.pow(Math.abs(v) * 2, 4));
+  { const g = new THREE.PlaneGeometry(1, 1, 150, 8), P = g.attributes.position, U = g.attributes.uv, color = [];
+    for (let i = 0; i < P.count; i++) { const u = P.getX(i) + .5, v = P.getY(i), x = 19 + u * 184, z = 23 - v * 3.6 + Math.sin(x * .21) * .35, e = Math.min(1, u * 15) * (1 - Math.pow(Math.abs(v) * 2, 4));
       P.setXYZ(i, x, coastH(x, z) + .025, z); U.setXY(i, x / 3, z / 3); color.push(1, 1, 1, e); }
     g.setAttribute('color', new THREE.Float32BufferAttribute(color, 4)); g.computeVertexNormals();
     add(g, new THREE.MeshLambertMaterial({ map: canvasTex(256, 256, speckle('#b79f74'), 1, 1), vertexColors: true, transparent: true, depthWrite: false }), 0, 0, 0, beach).renderOrder = 2;
@@ -230,8 +234,9 @@ function skiff(g) {
   for (const x of [-16, -8, 8, 16]) add(cylg(.16, .2, .5, 14), lam(0x23272b), x, DECK + .25, 29.3, offshore);
 
   // 発電所: 西は漁港へ続く道、南は陸。送電線と構内の道路も、この陸を通る
-  land(plant, -300, -30, 3, 30); shore(plant, -170, -30, 3); land(plant, 66, 300, 6, 30); shore(plant, 66, 170, 6); land(plant, -300, 300, 30, 232);
-  road(plant, -300, -25, 8, 2.2); put(7, .05, 204, asphalt(7, 204), 40, DECK + .002, 130, plant);
+  land(plant, W4, -30, 3, 30); shore(plant, W4, -30, 3); land(plant, 66, 300, 6, 30); shore(plant, 66, 170, 6); land(plant, W4, 300, 30, 232); land(plant, -300, W4, 125, 232);
+  apart(4, g => { land(g, -300, W4, 3, 30); land(g, -300, W4, 30, 125); road(g, -300, W4, 8, 2.2); });
+  road(plant, W4, -25, 8, 2.2); put(7, .05, 204, asphalt(7, 204), 40, DECK + .002, 130, plant);
   woods(plant, 48, (x, z) => (z > 32 || x < -32 || x > 69) && Math.abs(x - 40) > 7 && (x > 0 || Math.abs(z - 8) > 4.5) && Math.hypot(x - 55, z - 11) > 6 && Math.hypot(x - 56, z - 70) > 7);
   { // 西の端の船着場: 岸壁から海ぎわの低い床へ、コンクリートの階段で下りる
     const { top, foot, y } = QUAY, up = DECK + .13, steps = 7, soft = m => { m.userData.soft = true; return m; }, rail = phong(0xd9b23a, 50), w = 1.6, z = -.85, tread = lam(0xffffff, { map: canvasTex(128, 128, speckle('#a9a79d'), 1, 1) });
@@ -249,6 +254,14 @@ function skiff(g) {
   for (const x of [-60, -42, -27]) harbor.mercury(plant, x, DECK, 10.9, 0, -1, .8);
   sign(plant, -2.5, 11.5, Math.PI, [['→', '漁港・河口・砂浜', 'Harbor / River / Beach'], ['→', 'ボートのりば 沖行き', 'Boat to Offshore']]);
   sign(plant, -25.5, 4.6, WEST, [['↑', '漁港・河口・砂浜', 'Harbor / River / Beach']]);
+}
+// 乗り場から林道・海岸の道までの間: 道の両側に、先へ行くほど木が増える
+for (const [i, name] of [[0, 'west'], [0, 'east'], [1, 'west'], [1, 'east'], [2, 'east'], [4, 'west']]) {
+  const e = EXITS[i][name], d = Math.sign(e.seam), far = Math.abs(e.seam), coastal = i === 4 || i === 0 && name === 'east', from = i === 2 ? 74 : i === 1 ? 60 : 132;
+  const y = (x, z) => i === 2 ? (z > 29.5 ? DECK + Math.max(0, z - 34) * .16 : coastH(x, z)) : DECK, ok = p => Math.abs(p.z - e.road) > 4.6 && (i === 1 || p.z > (i === 0 ? 20 : i === 4 ? 6 : -4));
+  const spots = (n, reach) => Array.from({ length: n }, () => { const x = d * (from + (far - 6 - from) * Math.pow(Math.random(), .6)), side = Math.random() < (i === 1 ? .5 : .15) ? -1 : 1, z = e.road + side * rnd(5, reach); return { x, z, y: y(x, z) - .1 }; }).filter(ok);
+  Foliage.plant(scenery[i], i === 2 ? 'pine' : 'oak', spots(coastal ? 14 : 26, 40).map(p => ({ ...p, h: rnd(4, 7.5) }))); Foliage.plant(scenery[i], 'pine', spots(coastal ? 12 : 22, 34).map(p => ({ ...p, h: rnd(3.5, 7) })));
+  Foliage.grass(scenery[i], spots(260, 14).map(p => ({ x: p.x, y: p.y + .08, z: p.z, s: rnd(.3, .7) })));
 }
 // 南の山並みは、漁港・河口・発電所で同じ物を使う。釣りの間は背中側で見えないので、歩く時だけ出す
 harbor.southRange = at => {                                                  // at: 船で行く間、発電所の側に出しておく
@@ -294,8 +307,8 @@ function voyageStep(dt) {                                                    // 
 function endVoyage() { endRide(); endTrail(); if (!voyage) return; if (!voyage.done) arrive(voyage); voyage = null; veil.classList.remove('on'); }
 function checkExits() {
   for (const [name, e] of Object.entries(EXITS[inv.point])) {
-    const [x0, x1, z0, z1] = e.at;
-    if (spot.x > x0 && spot.x < x1 && spot.z > z0 && spot.z < z1) { if (name.startsWith('ferry')) board(inv.point, name); else hike(inv.point, name); return; }
+    if (!e.at) continue; const [x0, x1, z0, z1] = e.at;
+    if (spot.x > x0 && spot.x < x1 && spot.z > z0 && spot.z < z1) { board(inv.point, name); return; }
   }
 }
 
@@ -335,7 +348,7 @@ function showMap(on) {
   mapBox.style.display = on ? 'flex' : 'none'; if (!on) return;
   for (const k of Object.keys(pad)) pad[k] = false;
   charge = null; drawPower();
-  mapBox.innerHTML = `<div><h2>地図</h2>${mapSvg()}<p>セグウェイとボートで、ぐるりと一周できる。道の端のポートや桟橋まで歩くと、となりの場所へ。<br>場所の名前を押すと、そこへ移動する</p><button>閉じる</button></div>`;
+  mapBox.innerHTML = `<div><h2>地図</h2>${mapSvg()}<p>セグウェイとボートで、ぐるりと一周できる。道の端のポートや桟橋で乗ると、となりの場所へ。<br>場所の名前を押すと、そこへ移動する</p><button>閉じる</button></div>`;
   mapBox.querySelector('button').onclick = () => showMap(false);
   bindMap(mapBox, i => {
     showMap(false); if (i === inv.point) return;

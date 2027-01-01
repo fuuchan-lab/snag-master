@@ -7,13 +7,22 @@ const woodland = new THREE.Scene();
 woodland.fog = new THREE.Fog(0xb7cbb0, 22, 165);
 const wHemi = new THREE.HemisphereLight(0xe4f2ff, 0x46562f, .8), wSun = new THREE.DirectionalLight(0xfff1d8, .8), wLamp = new THREE.SpotLight(0xfff3d6, 0, 66, .52, .75, .8), wNear = new THREE.PointLight(0xfff0cf, 0, 9, 1.6);   // 前照灯と、足元へこぼれる光
 wSun.position.set(-40, 80, 30); woodland.add(wHemi, wSun, wLamp, wLamp.target, wNear);
-const wSky = new THREE.Mesh(sky.geometry, sky.material); wSky.frustumCulled = false; wSky.renderOrder = -1; woodland.add(wSky);
+// 釣り場と道は、別々に作った景色をぴったり並べて、同じ画面に重ねて描く(暗転なしで走り続けられる)。空と海と釣り場が先、道が後
+const woodCam = new THREE.PerspectiveCamera();
+const inWoods = () => !!(trail && trail.road && !trail.road.coast && trail.s > -5 && trail.s < TRAIL_LEN + 5);
+function drawWorld() {
+  sky.position.set(trail ? camera.position.x : 0, 0, trail ? camera.position.z : 0); if (trail || water.userData.moved) { water.position.x = sky.position.x; water.userData.moved = !!trail; }   // 空と海は、どこまで走っても続く
+  renderer.render(scene, camera);
+  if (trail && trail.road) { renderer.autoClear = false; renderer.render(woodland, woodCam); renderer.autoClear = true; }
+}
+const easeRoad = k => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); }, rim = (s, d) => easeRoad(Math.min(s, TRAIL_LEN - s) / d);   // rim: 道の両端で 0、d m 入ると 1。端の地形をなだらかに釣り場へつなぐ
+const LIFT = .3;                                                            // 林道の地面を、釣り場の地面より少し高くして重ねる
 
 // 道のでこぼこ: わだちはへこみ、中央は盛り上がり、全体が波打つ。わだちは左右に少しくねる。揺れや、生き物の足元の高さにも使う
 const roadWander = s => Math.sin(s * .31) * .11 + Math.sin(s * .87 + 1) * .06;
 const roadBump = (s, w) => {
-  const e = clamp((2.5 - Math.abs(w)) / .7, 0, 1); if (!e) return 0; const v = w + roadWander(s), a = (Math.abs(v) - .9) / .3, b = v / .42;
-  return e * (.045 * Math.exp(-b * b) - .06 * Math.exp(-a * a) + .024 * Math.sin(s * .63 + v * 1.1) + .02 * Math.sin(s * 1.9 + v * 2.3 + 1) * Math.sin(s * .17) + .013 * Math.sin(s * 3.7 - v * 3.1));
+  const e = clamp((2.5 - Math.abs(w)) / .7, 0, 1); if (!e) return -(LIFT - .05) * (1 - rim(s, 9)); const v = w + roadWander(s), a = (Math.abs(v) - .9) / .3, b = v / .42;
+  return e * rim(s, 9) * (.045 * Math.exp(-b * b) - .06 * Math.exp(-a * a) + .024 * Math.sin(s * .63 + v * 1.1) + .02 * Math.sin(s * 1.9 + v * 2.3 + 1) * Math.sin(s * .17) + .013 * Math.sin(s * 3.7 - v * 3.1)) - (LIFT - .05) * (1 - rim(s, 9));
 };
 const roads = {}, trailKit = (() => {
   const leafTex = canvasTex(64, 64, c => { c.clearRect(0, 0, 64, 64); c.fillStyle = '#fff'; c.beginPath(); c.moveTo(3, 32); c.quadraticCurveTo(24, 4, 61, 32); c.quadraticCurveTo(24, 60, 3, 32); c.fill(); c.strokeStyle = '#c9d6b0'; c.lineWidth = 2; c.beginPath(); c.moveTo(3, 32); c.lineTo(58, 32); for (let x = 14; x < 50; x += 9) { c.moveTo(x, 32); c.lineTo(x + 8, 19); c.moveTo(x, 32); c.lineTo(x + 8, 45); } c.stroke(); }, 1, 1);
@@ -90,23 +99,59 @@ function pathKit(points) {
   return { total, lead, at, ribbon, inst };
 }
 
+// 道のつなぎ目。釣り場の道の端に少し重ねる: 林道は、舗装の上に土がだんだん載ってくる。海岸の道は、舗装の幅が広がる
+function seams(G, at, coast, K) {
+  for (const end of [0, 1]) {
+    const S = end ? TRAIL_LEN : 0, d = end ? 1 : -1, c = at(S, 0), reach = coast ? 26 : 13, n = 14, W = coast ? [-2.95, 0, 2.95] : [-3.4, -2.3, -1.2, 0, 1.2, 2.3, 3.4], m = W.length, pos = [], uv = [], col = [], idx = [];
+    for (let i = 0; i <= n; i++) { const k = i / n, q = easeRoad(1 - k), o = -reach * k * -d; W.forEach((w, j) => {
+      const u = coast ? w * (.72 + .3 * q) : w, edge = !coast && (j === 0 || j === m - 1), y = coast ? .012 : -LIFT + .06; pos.push(c.x + c.tx * o - c.tz * u, y, c.z + c.tz * o + c.tx * u);
+      uv.push(coast ? (w + 3.1) / 6.2 : clamp((w + 2.3) / 4.6, .01, .99), (S + o) / (coast ? 12.4 : 9)); const a = coast ? clamp((1 - k) * 3, 0, 1) : clamp((1 - k) * 1.5 + (i && i < n ? rnd(-.25, .25) : 0), 0, 1) * (i === n || edge ? 0 : 1); col.push(.95, .94, .9, a); }); }
+    for (let i = 0; i < n; i++) for (let j = 0; j < m - 1; j++) { const a = i * m + j; end ? idx.push(a, a + 1, a + m, a + 1, a + m + 1, a + m) : idx.push(a, a + m, a + 1, a + 1, a + m, a + m + 1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx); g.computeVertexNormals();
+    const N = g.attributes.normal; for (let i = 0; i < N.count; i++) N.setXYZ(i, 0, 1, 0);
+    const o = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: coast ? coast.map : K.road, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); o.renderOrder = -2; G.add(o);
+  }
+}
+
+// つなぎ目の両わきの草地。道の側の草が、釣り場の草へだんだん薄れていく
+function verge(parent, at, end, w0, w1, y, map) {
+  const S = end ? TRAIL_LEN : 0, d = end ? 1 : -1, c = at(S, 0), n = 9, m = 13, pos = [], uv = [], col = [], nor = [], idx = [];
+  for (let i = 0; i <= n; i++) for (let j = 0; j < m; j++) { const o = d * 20 * i / n, w = w0 + (w1 - w0) * j / (m - 1), a = i ? i === n ? 0 : clamp(1 - i / n + rnd(-.3, .3), 0, 1) : 1; pos.push(c.x + c.tx * o - c.tz * w, y, c.z + c.tz * o + c.tx * w); uv.push(w / 5, (S + o) / 5); col.push(1, 1, 1, a); nor.push(0, 1, 0); }
+  for (let i = 0; i < n; i++) for (let j = 0; j < m - 1; j++) { const a = i * m + j; end ? idx.push(a, a + 1, a + m, a + 1, a + m + 1, a + m) : idx.push(a, a + m, a + 1, a + 1, a + m, a + m + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx);
+  const o = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); o.renderOrder = -3; parent.add(o);
+}
+
 // 道の形。場所の組ごとに一度だけ作る
 function buildRoad(key) {
   if (roads[key]) return roads[key];
   const K = trailKit, G = new THREE.Group(); G.visible = false; woodland.add(G);
-  const bend = key === '1-2' ? [0, 14, -10, -24, 6, 26, 4, -12, 0] : key === '0-1' ? [0, -16, -6, 20, 24, -4, -22, -8, 0] : [0, 8, 28, 10, -20, -14, 12, 22, 0];
-  const { total, lead, at, ribbon, inst } = pathKit(bend.map((x, i) => V(x, 0, -i * (TRAIL_LEN + 160) / 8 + 80)));
+  const bend = key === '1-2' ? [0, 0, -14, -26, 4, 26, 10, 0, 0] : [0, 0, -8, 20, 26, -4, -20, 0, 0];
+  const lead = 0, { at, ribbon, inst } = pathKit(bend.map((x, i) => V(x, 0, -i * (TRAIL_LEN + 160) / 8 + 80)));
   const meadow = s => s > TRAIL_LEN * .58 && s < TRAIL_LEN * .74;            // 途中で右手が開けて、草原と山が見える
   const wide = s => { const e = (a, b) => { const q = clamp((s / TRAIL_LEN - a) / (b - a), 0, 1); return q * q * (3 - 2 * q); }; return e(.55, .6) * (1 - e(.73, .79)); };   // 開け具合 0〜1
-  const rise = (s, w) => Math.pow(clamp(Math.abs(w) - 6, 0, 30), 1.25) * .09 * (w > 0 ? 1 - wide(s) : 1);
+  const rise = (s, w) => rim(s, 60) * Math.pow(clamp(Math.abs(w) - 6, 0, 30), 1.25) * .09 * (w > 0 ? 1 - wide(s) : 1);
   const groundM = new THREE.MeshLambertMaterial({ map: K.ground, side: THREE.DoubleSide }), roadM = new THREE.MeshLambertMaterial({ map: K.road, side: THREE.DoubleSide, vertexColors: true, transparent: true, depthWrite: false });
   const wallM = new THREE.MeshBasicMaterial({ map: K.wall, side: THREE.DoubleSide, alphaTest: .5 }), mountM = new THREE.MeshBasicMaterial({ map: K.mountain, side: THREE.DoubleSide, alphaTest: .5, fog: false });
-  G.add(ribbon(-lead, TRAIL_LEN + lead, [-60, -34, -18, -10, -6, -2.9, -2.2, 0, 2.2, 2.9, 6, 10, 18, 34, 60, 125], (s, w) => rise(s, w) - (Math.abs(w) < 2.5 ? .16 : .02), (s, w) => [w / 5, s / 5], groundM));
+  G.add(ribbon(-lead, TRAIL_LEN + lead, [-60, -34, -18, -10, -6, -2.9, -2.2, 0, 2.2, 2.9, 6, 10, 18, 34, 60, 125], (s, w) => rise(s, w) - (Math.abs(w) < 2.5 ? .02 + .14 * rim(s, 9) : .02) - (LIFT - .04) * (1 - rim(s, 9)) - 3 * clamp((Math.abs(w) - 18) / 16, 0, 1) * (1 - rim(s, 60)), (s, w) => [w / 5, s / 5], groundM));
+  seams(G, at, false, K);
   { const W = [-2.6, -2.25, -1.7, -1.25, -.95, -.65, -.3, 0, .3, .65, .95, 1.25, 1.7, 2.25, 2.6], o = ribbon(-lead, TRAIL_LEN + lead, W, (s, w) => roadBump(s, w) + .012, (s, w) => [clamp((w + roadWander(s) + 2.3) / 4.6, .01, .99), s / 9], roadM, -1, 0, .5), P = o.geometry.attributes.position, C = [];
-    for (let i = 0; i < P.count; i++) { const s = Math.floor(i / 15) * .5, w = W[i % 15], k = .86 + .1 * Math.sin(s * .43 + w) + .08 * Math.sin(s * 1.3 - w * 2) + rnd(-.07, .07) + roadBump(s, w) * 1.6, edge = Math.abs(w) > 2.5 ? 0 : Math.abs(w) > 2 ? clamp(.55 + Math.sin(s * 1.1 + w) * .35 + rnd(-.35, .35), 0, 1) : 1; C.push(k, k * .985, k * .95, edge); }   // 明るさのむらと、草にまぎれる縁
+    for (let i = 0; i < P.count; i++) { const s = Math.floor(i / 15) * .5, w = W[i % 15], k = .86 + .1 * Math.sin(s * .43 + w) + .08 * Math.sin(s * 1.3 - w * 2) + rnd(-.07, .07) + (roadBump(s, w) + (LIFT - .05) * (1 - rim(s, 9))) * 1.6, edge = Math.abs(w) > 2.5 ? 0 : Math.abs(w) > 2 ? clamp(.55 + Math.sin(s * 1.1 + w) * .35 + rnd(-.35, .35), 0, 1) : 1; C.push(k, k * .985, k * .95, edge); }   // 明るさのむらと、草にまぎれる縁
     o.geometry.setAttribute('color', new THREE.Float32BufferAttribute(C, 4)); G.add(o); }
   for (const [w, y0, h] of [[-27, 0, 13], [-38, 3, 17], [27, 0, 13], [38, 3, 17]]) {
-    G.add(ribbon(-lead, TRAIL_LEN + lead, [w, w + .01], (s, q, j) => rise(s, w) + y0 * (w > 0 ? 1 - wide(s) : 1) + j * h * (w > 0 ? 1 - .35 * wide(s) : 1) - 1, (s, q, j) => [s / 46 + w * .13, .005 + j * .97], wallM, 0, w > 0 ? s => 72 * wide(s) : 0));   // 開けた所では、森の縁が遠くへ下がる
+    G.add(ribbon(-lead, TRAIL_LEN + lead, [w, w + .01], (s, q, j) => rise(s, w) + y0 * rim(s, 60) * (w > 0 ? 1 - wide(s) : 1) + j * h * (w > 0 ? 1 - .35 * wide(s) : 1) * (.1 + .9 * rim(s, 70)) - 1, (s, q, j) => [s / 46 + w * .13, .005 + j * .97], wallM, 0, w > 0 ? s => 72 * wide(s) : 0));   // 開けた所では、森の縁が遠くへ下がる
+  }
+  // 森の入口: 道の左右に続く木立の面。海のある側は低くして、岸に岩を並べる(sea: 海のある側 -1 / 0 / 1。場所に合わせて出すものを選ぶ)
+  const caps = [], boulder = new THREE.DodecahedronGeometry(1, 0);
+  for (const end of [0, 1]) for (const sea of key === '0-1' ? [-1, 0, 1] : [0]) {
+    const g0 = new THREE.Group(), s = end ? TRAIL_LEN - 11 : 11; g0.visible = false; G.add(g0); caps.push({ end, sea, g: g0 });
+    for (const side of [-1, 1]) { const wet = side === sea, w1 = wet ? 46 : 75, pos = [], uv = [], idx = []; for (let i = 0; i <= 12; i++) { const w = side * (11 + (w1 - 11) * i / 12), p = at(s + (end ? -1 : 1) * i * (wet ? 1.6 : .5), w), h = (11 + 2 * Math.sin(i * 1.7)) * (wet ? Math.sqrt(1 - i / 12.4) : 1); pos.push(p.x, -.6, p.z, p.x, h, p.z); uv.push(w / 46, .005, w / 46, .97); if (i < 12) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); g0.add(new THREE.Mesh(g, wallM));
+      verge(g0, at, end, side * 2.2, side * (wet ? 9 : 62), -LIFT + .03, K.ground);
+      const out = (n, w0, w2, make) => Array.from({ length: n }, () => { const w = side * rnd(w0, w2), q = at(end ? TRAIL_LEN - .1 : .1, w), o = (end ? 1 : -1) * rnd(-3, wet ? 1.5 : 7); return make(q.x + q.tx * o, q.z + q.tz * o); });
+      if (wet) inst(g0, boulder, K.stone, out(90, 9.5, 58, (x, z) => { const k = rnd(.6, 1.7); return [x, rnd(-1.5, -.3), z, k, k * rnd(.6, 1), .8]; }), .06);
+      inst(g0, K.puff, K.leaf, out(wet ? 46 : 34, wet ? 10 : 6, wet ? 50 : 60, (x, z) => { const k = rnd(.7, 1.8); return [x, k * .25 - .2, z, k, k * .75, .3]; }), .08);
+    }
   }
   G.add(ribbon(TRAIL_LEN * .45, TRAIL_LEN * .87, [150, 150.01], (s, q, j) => j * 42 - 3, (s, q, j) => [s / 150, .005 + j * .97], mountM));
   // 木と下草。区切りごとにまとめて、近くの区切りだけ描く
@@ -160,7 +205,7 @@ function buildRoad(key) {
     const p = at(hawk.s, 0), g = hawk.a.g; g.position.set(p.x + Math.cos(hawk.ph) * 13, 17 + Math.sin(T * .3) * 1.5, p.z + Math.sin(hawk.ph) * 13); g.rotation.set(0, Math.atan2(-Math.sin(hawk.ph), Math.cos(hawk.ph)), .32); hawk.a.pose(T, Math.sin(T * .37) > .93 ? 1 : 0);
     if (playing && (hawk.cry -= dt) <= 0) { hawk.cry = rnd(14, 30); if (g.visible) Snd.kite(.05); } g.visible = sun.light > .66;
   };
-  return roads[key] = { G, at, chunks, live, lane: 0, far: 170, tint: [wallM, mountM], bump: roadBump, ground: (s, w) => Math.abs(w) > 6 ? Math.pow(Math.abs(w) - 6, 1.25) * .09 : roadBump(s, w) };
+  return roads[key] = { G, at, chunks, caps, live, lane: 0, far: 170, mid: TRAIL_LEN / 2, lift: LIFT, tint: [wallM, mountM], bump: roadBump, ground: (s, w) => Math.abs(w) > 6 ? Math.pow(Math.abs(w) - 6, 1.25) * .09 : roadBump(s, w) };
 }
 
 // ---------------- 海岸の道 ----------------
@@ -168,15 +213,15 @@ function buildRoad(key) {
 function buildCoast(east) {
   const key = east ? '0-4' : '4-0'; if (roads[key]) return roads[key];
   const K = trailKit, G = new THREE.Group(); G.visible = false; woodland.add(G);
-  const pts = [0, -26, 16, 40, -2, -40, -8, 30, 0].map((z, i) => V(i * (TRAIL_LEN + 160) / 8 - 80, 0, z)), { lead, at, ribbon, inst } = pathKit(east ? pts : pts.reverse());
-  const m = east ? 1 : -1, SEA = -2.6, L = TRAIL_LEN, by = (s, u, y) => at(s, u * m, y);      // u: 道の真ん中から山の方へ何mか。海の方は負
+  const lead = 0, pts = [0, 0, 20, 38, -4, -38, -14, 0, 0].map((z, i) => V(i * (TRAIL_LEN + 160) / 8 - 80, 0, z)), { at, ribbon, inst } = pathKit(east ? pts : pts.reverse());
+  const m = east ? 1 : -1, SEA = -1.53, L = TRAIL_LEN, TUN = [396, 436], inTun = (s, d = 0) => s > TUN[0] - d && s < TUN[1] + d, by = (s, u, y) => at(s, u * m, y);      // u: 道の真ん中から山の方へ何mか。海の方は負
   const strip = (us, yOf, uvOf, mat, order, gap, slide) => { const o = ribbon(-lead, L + lead, us.map(u => u * m), (s, w, j) => yOf(s, w * m, j), (s, w, j) => uvOf(s, w * m, j), mat, order, slide && (s => slide(s) * m), gap); mat.side = THREE.DoubleSide; G.add(o); return o; };
   const shade = (o, us, gap, f) => { const P = o.geometry.attributes.position, n = us.length, rows = P.count / n, C = []; for (let k = 0; k < rows; k++) for (const u of us) C.push(...f(-lead + (L + 2 * lead) * k / (rows - 1), u)); o.geometry.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); o.material.vertexColors = true; };
   // 土地の形
-  const shore = s => 21 + 4.5 * Math.sin(s * .017 + 1) + 2.5 * Math.sin(s * .043);              // 道から波打ち際まで
-  const beachY = (s, v) => v < 3.7 ? 0 : v < 7.5 ? -1.2 * (v - 3.7) / 3.8 : v < shore(s) ? -1.2 + (SEA + 1.2) * (v - 7.5) / (shore(s) - 7.5) : SEA - (v - shore(s)) * .075;
+  const shore = s => 9.6 + (11.4 + 4.5 * Math.sin(s * .017 + 1) + 2.5 * Math.sin(s * .043)) * rim(s, 70);              // 道から波打ち際まで
+  const beachY = (s, v) => v < 3.7 ? 0 : v < 7.5 ? -.72 * (v - 3.7) / 3.8 : v < shore(s) ? -.72 + (SEA + .72) * (v - 7.5) / (shore(s) - 7.5) : SEA - (v - shore(s)) * .075;
   const PROFILE = [[4.2, 0], [6, .9], [9, 3], [14, 7], [24, 15], [40, 25], [70, 34], [95, 36]];
-  const slope = (s, u) => { let y = 36; for (let i = 1; i < PROFILE.length; i++) if (u <= PROFILE[i][0]) { const [a, p] = PROFILE[i - 1], [b, q] = PROFILE[i]; y = p + (q - p) * clamp((u - a) / (b - a), 0, 1); break; } return y * (.84 + .2 * Math.sin(s * .021 + 1) + .1 * Math.sin(s * .057 + u * .1)); };
+  const slope = (s, u) => { let y = 36; for (let i = 1; i < PROFILE.length; i++) if (u <= PROFILE[i][0]) { const [a, p] = PROFILE[i - 1], [b, q] = PROFILE[i]; y = p + (q - p) * clamp((u - a) / (b - a), 0, 1); break; } return y * (.84 + .2 * Math.sin(s * .021 + 1) + .1 * Math.sin(s * .057 + u * .1)) * rim(s, 80); };
   const bump = (s, w) => Math.abs(w) > 3.1 ? 0 : .01 * Math.sin(s * .9 + w) + .007 * Math.sin(s * 2.7 - w * 2) * Math.sin(s * .13);
   const ground = (s, w) => { const u = w * m; return u > 4.2 ? slope(s, u) : u < -3.7 ? beachY(s, -u) : bump(s, w); };
   // 舗装: 濃い色のアスファルト、真ん中の二重線と、両端の線
@@ -189,34 +234,36 @@ function buildCoast(east) {
   const grit = c => { c.fillStyle = '#9a8e76'; c.fillRect(0, 0, 256, 256); for (let i = 0; i < 6000; i++) { c.fillStyle = ['#b3a78d', '#7c715b', '#8d8168', '#a69a7f', '#6a6a44'][i % 5]; c.fillRect(rnd(0, 256), rnd(0, 256), rnd(1, 4), rnd(1, 4)); } };
   const sandT = c => { c.fillStyle = '#e6d3a8'; c.fillRect(0, 0, 256, 256); for (let i = 0; i < 9000; i++) { c.fillStyle = ['#f0dfb8', '#d8c292', '#e2cda0', '#cdb585'][i % 4]; c.fillRect(rnd(0, 256), rnd(0, 256), rnd(1, 2.5), rnd(1, 2.5)); } };
   strip([-3.1, -1.5, 0, 1.5, 3.1], (s, u) => bump(s, u * m), (s, u) => [(u * m + 3.1) / 6.2, s / 12.4], paveM, 0, 1);
-  const gritM = lam(0xffffff, { map: canvasTex(256, 256, grit, 1, 1) });
+  seams(G, at, paveM, K); for (const end of [0, 1]) { verge(G, at, end, m * 2.9, m * 62, .006, K.ground); verge(G, at, end, -m * 2.9, -m * 9.3, .006, K.ground);
+    inst(G, K.puff, K.leaf, Array.from({ length: 40 }, () => { const p = by(end ? L - .1 : .1, rnd(4.6, 46)), o = (end ? 1 : -1) * rnd(-5, 5), k = rnd(.35, 1.3); return [p.x + p.tx * o, k * .2, p.z + p.tz * o, k, k * .7, .3]; }), .08); }
+  const gritM = lam(0xffffff, { map: canvasTex(256, 256, grit, 1, 1) }); for (const end of [0, 1]) for (const k of [-1, 1]) verge(G, at, end, k * 2.95, k * 3.9, .009, gritM.map);
   strip([-3.9, -3.05], () => -.02, (s, u) => [u / 3, s / 3], gritM); strip([3.05, 4.3], () => -.02, (s, u) => [u / 3, s / 3], gritM.clone());
   { const us = [-8.6, -7.2, -5.8, -4.6, -3.7], o = strip(us, (s, u) => beachY(s, -u) - .01, (s, u) => [u / 4, s / 4], lam(0xffffff, { map: K.ground }), 0, 2);                       // 草の土手。枯れ草の色がまじる
-    shade(o, us, 2, (s, u) => { const k = .5 + .5 * Math.sin(s * .19 + u * .8) * Math.sin(s * .047); return [1.25 + k * .75, 1.3 + k * .25, .95 + k * .1]; }); }
+    shade(o, us, 2, (s, u) => { const k = .5 + .5 * Math.sin(s * .19 + u * .8) * Math.sin(s * .047); const f = rim(s, 60); return [1 + (.25 + k * .75) * f, 1.1 + (.2 + k * .25) * f, 1 - (.05 - k * .1) * f]; }); }
   { const us = [-95, -60, -42, -34, -30, -27.5, -25, -23, -21, -19, -17, -15, -12.5, -10, -7.9], o = strip(us, (s, u) => beachY(s, -u) + .02, (s, u) => [u / 4, s / 4], lam(0xc9c0ac, { map: canvasTex(256, 256, sandT, 1, 1) }), 0, 2);   // 砂浜と、浅い海の底
     shade(o, us, 2, (s, u) => { const d = shore(s) + u, wet = clamp(1 - d / 3.2, 0, 1), deep = clamp(-d / 30, 0, 1), k = (1 - wet * .34) * (1 - deep * .6) * (1 + .05 * Math.sin(s * .3 + u)); return [k, k * (1 - wet * .02), k * (1 - wet * .06)]; }); }
-  { const us = [4.15, 5, 6, 7.5, 9, 11.5, 14, 19, 24, 32, 40, 55, 70, 95], o = strip(us, (s, u) => slope(s, u) - .01, (s, u) => [u / 5, s / 5], lam(0xffffff, { map: K.ground }), 0, 3); shade(o, us, 3, (s, u) => { const k = .5 + .5 * Math.sin(s * .11 + u * .5) * Math.sin(s * .031 + u * .2); return [1.15 + k * .5, 1.4 + k * .3, .95]; }); }
+  { const us = [4.15, 5, 6, 7.5, 9, 11.5, 14, 19, 24, 32, 40, 55, 70, 95], o = strip(us, (s, u) => slope(s, u) - .01, (s, u) => [u / 5, s / 5], lam(0xffffff, { map: K.ground }), 0, 3); shade(o, us, 3, (s, u) => { const k = .5 + .5 * Math.sin(s * .11 + u * .5) * Math.sin(s * .031 + u * .2); const f = rim(s, 60); return [1 + (.15 + k * .5) * f, 1.1 + (.3 + k * .3) * f, 1 - .05 * f]; }); }
   const ridgeM = new THREE.MeshBasicMaterial({ map: K.wall, alphaTest: .5 }); for (const [u, h] of [[34, 9], [62, 13]]) strip([u, u + .01], (s, v, j) => slope(s, u) + j * h - 1.5, (s, v, j) => [s / 46 + u * .1, .005 + j * .97], ridgeM);   // 稜線の森
   // 寄せ波: 波打ち際を行き来する薄い水と、沖に並ぶ白い波頭
   const foamT = dense => canvasTex(512, 128, c => { c.clearRect(0, 0, 512, 128); for (let i = 0; i < (dense ? 3600 : 2300); i++) { const x = rnd(0, 512), q = Math.pow(Math.random(), dense ? 2.2 : 1), y = 34 + Math.sin(x / 512 * 12.57) * 9 + Math.sin(x / 512 * 31.4) * 5 + q * 62, a = rnd(.8, 4.5) * (1 - q * .5); c.fillStyle = `rgba(255,255,255,${rnd(.25, .8) * (1 - q * .6)})`; for (const o of [-512, 0, 512]) { c.beginPath(); c.arc(x + o, y, a, 0, 7); c.fill(); } } }, 1, 1);
   const foams = [[-1.6, 2.8, 1], [6.5, 9.5, .95], [13, 17, .8], [22, 27, .55]].map(([a, b, k], i) => {
-    const M = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: foamT(i) }), o = strip([-20 - a, -20 - b], (s, u, j) => SEA + (i ? (j ? .15 + .24 * (4 - i) * (.7 + .3 * Math.sin(s * .07 + i * 2)) : .06) : j ? .05 : .13), (s, u, j) => [s / 22 + i * .37, j ? 0 : 1], M, 3, 2, s => 20 - shore(s)); return { o, k, ph: i * 1.9 }; });
+    const M = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: foamT(i) }), o = strip([-20 - a, -20 - b], (s, u, j) => SEA + (i ? (j ? .15 + .24 * (4 - i) * (.7 + .3 * Math.sin(s * .07 + i * 2)) : .06) : j ? .05 : .13), (s, u, j) => [s / 22 + i * .37, j ? 0 : 1], M, 3, 2, s => 20 - shore(s)); { const P = o.geometry.attributes.position, C = [], rows = P.count / 2; for (let q = 0; q < rows; q++) { const f = rim(L * q / (rows - 1), 40); C.push(1, 1, 1, f, 1, 1, 1, f); } o.geometry.setAttribute('color', new THREE.Float32BufferAttribute(C, 4)); M.vertexColors = true; } return { o, k, ph: i * 1.9 }; });
   const shoalM = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, vertexColors: true });                                // 浅瀬の明るい青緑
-  { const us = [-19.5, -23, -30, -44, -62, -90], o = strip(us, () => SEA + .03, () => [0, 0], shoalM, 3, 4, s => 20 - shore(s)), C = [], A = [.12, .42, .6, .5, .28, 0]; o.renderOrder = 2.5; for (let i = 0; i < o.geometry.attributes.position.count; i++) { const j = i % 6; C.push(.12 - j * .016, .66 - j * .05, .64 - j * .02, A[j]); } o.geometry.setAttribute('color', new THREE.Float32BufferAttribute(C, 4)); }
-  const seaM = new THREE.Mesh(water.geometry, water.material); seaM.rotation.x = -Math.PI / 2; seaM.position.set(L / 2, SEA, -530); seaM.scale.set(2, 1, 1); seaM.renderOrder = 2; G.add(seaM);
+  { const us = [-19.5, -23, -30, -44, -62, -90], o = strip(us, () => SEA + .03, () => [0, 0], shoalM, 3, 4, s => 20 - shore(s)), C = [], A = [.12, .42, .6, .5, .28, 0]; o.renderOrder = 2.5; const cnt = o.geometry.attributes.position.count; for (let i = 0; i < cnt; i++) { const j = i % 6; C.push(.12 - j * .016, .66 - j * .05, .64 - j * .02, A[j] * rim(L * Math.floor(i / 6) / (cnt / 6 - 1), 60)); } o.geometry.setAttribute('color', new THREE.Float32BufferAttribute(C, 4)); }
+  const seaM = new THREE.Mesh(water.geometry, water.material); seaM.rotation.x = -Math.PI / 2; seaM.scale.set(1.06, 1, 1); seaM.position.set(L / 2, SEA, -600 - 8); seaM.renderOrder = 2; G.add(seaM); seaM.visible = true;
   { const sea = new THREE.Group(); sea.position.y = SEA; G.add(sea);                          // 沖の島
     island(sea, 130, -250, 40, 16, [[-.42, 9, .3], [.12, 17, .26], [.5, 10, .2]], [[1.1, 4.5, 1.5], [1.2, 2.2, 1.1]], [[-.14, .2]], 4.1, true); island(sea, 540, -330, 52, 19, [[-.6, 9, .22], [-.18, 21, .24], [.24, 14, .2]], [[-1.07, 6.5, 2], [1.1, 4, 1.8]], [[-.42, .12]], 15.7, true); }
   // 岩、低木、草
   const rocky = s => Math.max(0, Math.sin(s * .031 + .6)), chunks = [], tube = cylg(1, 1, 1, 8), deer = s => [.2, .5, .78].some(k => s > k * L - 9 && s < k * L + (k > .7 ? 42 : 9)); tube.translate(0, .5, 0);
   for (let s0 = -lead; s0 < L + lead; s0 += CHUNK) {
     const g = new THREE.Group(); G.add(g); chunks.push({ g, s: s0 });
-    const hills = (n, a, b) => Array.from({ length: n }, () => { const s = s0 + rnd(0, CHUNK), u = rnd(a, b), p = by(s, u, slope(s, u)); p.s = s; p.u = u; return p; }).filter(p => p.u > 11 || !deer(p.s));
-    const shoreside = (n, a, b) => Array.from({ length: n }, () => { const s = s0 + rnd(0, CHUNK), v = rnd(a, b), p = by(s, -v, beachY(s, v)); p.s = s; p.v = v; return p; });
+    const hills = (n, a, b) => Array.from({ length: n }, () => { const s = s0 + rnd(0, CHUNK), u = rnd(a, b), p = by(s, u, slope(s, u)); p.s = s; p.u = u; return p; }).filter(p => (p.u > 11 || !deer(p.s)) && (p.u > 10 || !inTun(p.s, 3)));
+    const shoreside = (n, a, b) => Array.from({ length: n }, () => { const s = s0 + rnd(0, CHUNK), v = rnd(a, b), p = by(s, -v, beachY(s, v)); p.s = s; p.v = v; return p; }).filter(p => p.v > 10 || !inTun(p.s, 3));
     const k = rocky(s0 + 20), stone = (p, y, s) => ({ x: p.x, y: p.y + y, z: p.z, s });
     Foliage.scatter(g, 'rock', [
       ...shoreside(Math.round(5 + 26 * k), 9, 27).map(p => stone(p, .05, rnd(.25, Math.random() < .25 ? 2.3 : .9))),            // 浜と浅瀬の岩
       ...hills(Math.round(5 + 24 * k), 4.9, 15).map(p => stone(p, .1, Math.min(rnd(.6, 2.2), .25 + (p.u - 4.5) * .45))),                                         // 山肌の岩
-      ...(k > .55 ? Array.from({ length: 36 }, (_, i) => { const p = by(s0 + i * 1.11 + rnd(-.2, .2), -3.75 - rnd(0, .2), -.02); return stone(p, .05, rnd(.34, .52)); }) : [])   // 曲がりの縁に並べた石
+      ...(k > .55 ? Array.from({ length: 36 }, (_, i) => s0 + i * 1.11 + rnd(-.2, .2)).filter(s => !inTun(s, 2) && rim(s, 40) > .8).map(s => { const p = by(s, -3.75 - rnd(0, .2), -.02); return stone(p, .05, rnd(.34, .52)); }) : [])   // 曲がりの縁に並べた石
     ]);
     Foliage.plant(g, 'pine', hills(4, 12, 34).map(p => ({ x: p.x, y: p.y - .3, z: p.z, h: rnd(4, 7.5) }))); Foliage.plant(g, 'oak', hills(4, 13, 34).map(p => ({ x: p.x, y: p.y - .3, z: p.z, h: rnd(3.5, 6.5) })));
     const leaves = []; for (const p of hills(86, 5.2, 26)) leaves.push([p.x, p.y + rnd(.1, .6), p.z, rnd(.9, 2.2), rnd(.6, 1.4), .15]);
@@ -229,9 +276,25 @@ function buildCoast(east) {
   // 急な曲がりの矢印の板と、路肩の反射ポール
   const solid = (w, h, d, mat, p, y, yaw) => { const o = new THREE.Mesh(box(w, h, d), mat); o.position.set(p.x, y, p.z); o.rotation.y = Math.atan2(-p.tx, -p.tz) + (yaw || 0); G.add(o); return o; };
   const glow = new THREE.MeshBasicMaterial({ color: 0xff9a3a }), white = lam(0xeeeee8), grey = lam(0x8c9296);
-  for (let s = 12; s < L; s += 26) for (const u of [-3.5, 3.6]) { if (u < 0 && rocky(s) > .4) continue; const p = by(s, u); solid(.09, .95, .05, white, p, .45); solid(.07, .11, .06, glow, p, .8); }
+  for (let s = 12; s < L; s += 26) for (const u of [-3.5, 3.6]) { if (u < 0 && rocky(s) > .4 || inTun(s, 2)) continue; const p = by(s, u); solid(.09, .95, .05, white, p, .45); solid(.07, .11, .06, glow, p, .8); }
   const arrow = dir => lam(0xffffff, { map: canvasTex(128, 128, c => { c.fillStyle = '#f2c21a'; c.fillRect(0, 0, 128, 128); c.strokeStyle = '#17181a'; c.lineWidth = 24; c.lineJoin = 'miter'; c.beginPath(); c.moveTo(64 - dir * 22, 18); c.lineTo(64 + dir * 24, 64); c.lineTo(64 - dir * 22, 110); c.stroke(); }, 1, 1) }), arrows = { 1: arrow(1), '-1': arrow(-1) };
-  for (let s = 40; s < L - 20; s += 20) { const a = at(s - 12, 0), b = at(s + 12, 0), turn = a.tx * b.tz - a.tz * b.tx, side = turn > 0 ? -1 : 1; if (Math.abs(turn) < .2 || side * m > 0 && deer(s)) continue; const w = side * (side * m > 0 ? 4.05 : 4.9), p = at(s, w, ground(s, w)); solid(.07, 1.3, .07, grey, p, p.y + .6); solid(.62, .62, .03, arrows[-side], p, p.y + 1.4, 0); }   // 曲がりの外側に立て、曲がる向きをさす
+  for (let s = 40; s < L - 20; s += 20) { const a = at(s - 12, 0), b = at(s + 12, 0), turn = a.tx * b.tz - a.tz * b.tx, side = turn > 0 ? -1 : 1; if (Math.abs(turn) < .2 || side * m > 0 && deer(s) || inTun(s, 14)) continue; const w = side * (side * m > 0 ? 4.05 : 4.9), p = at(s, w, ground(s, w)); solid(.07, 1.3, .07, grey, p, p.y + .6); solid(.62, .62, .03, arrows[-side], p, p.y + 1.4, 0); }   // 曲がりの外側に立て、曲がる向きをさす
+  // 山すそのトンネル。中で、遠くの景色を行き先の側のものに入れ替える
+  {
+    const [T0, T1] = TUN, arch = [[-3.95, -.1], [-3.95, 2.9], [-3.5, 4.1], [-2.5, 5], [-1.2, 5.5], [0, 5.65], [1.2, 5.5], [2.5, 5], [3.5, 4.1], [3.95, 2.9], [3.95, -.1]], dome = Array.from({ length: 13 }, (_, i) => { const a = Math.PI * i / 12; return [-Math.cos(a) * 11, Math.sin(a) * 8.2 - 1.6]; });
+    const wallT = canvasTex(256, 256, c => { c.fillStyle = '#8b8a84'; c.fillRect(0, 0, 256, 256); for (let i = 0; i < 3500; i++) { c.fillStyle = i % 2 ? 'rgba(50,48,44,.1)' : 'rgba(210,208,200,.1)'; c.fillRect(rnd(0, 256), rnd(0, 256), rnd(1, 4), rnd(1, 14)); } c.fillStyle = 'rgba(40,38,35,.45)'; c.fillRect(0, 0, 256, 3); for (let i = 0; i < 9; i++) { const x = rnd(0, 256); c.fillStyle = 'rgba(45,42,36,.2)'; c.fillRect(x, 0, rnd(3, 9), rnd(80, 256)); } }, 1, 1);
+    const tube = (P, mat, uvOf) => { const o = ribbon(T0, T1, P.map(p => p[0] * m), (s, w, j) => P[j][1], uvOf, mat, 0, 0, 2); mat.side = THREE.DoubleSide; G.add(o); return o; };
+    const inner = lam(0x7f7d76, { map: wallT }); tube(arch, inner, (s, w, j) => [j / 3, s / 5]);
+    const mound = tube(dome, lam(0xffffff, { map: K.ground }), (s, w, j) => [j / 1.6, s / 5]); mound.geometry.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: mound.geometry.attributes.position.count }, () => [1.3, 1.5, .95]).flat(), 3)); mound.material.vertexColors = true;
+    for (const u of [-1.5, 1.5]) for (let s = T0 + 3; s < T1; s += 6) { const p = by(s, u); const o = new THREE.Mesh(box(.28, .08, 1.5), new THREE.MeshBasicMaterial({ color: 0xffdf9e })); o.position.set(p.x, 5.28, p.z); o.rotation.y = Math.atan2(-p.tx, -p.tz); G.add(o); }   // 天井の灯り
+    for (const [s, d] of [[T0, -1], [T1, 1]]) {                               // 坑口: 山の形に合わせたコンクリートの壁
+      const S = new THREE.Shape(), H = new THREE.Path(); dome.forEach(([x, y], i) => i ? S.lineTo(x * 1.06, y * 1.07 + .25) : S.moveTo(x * 1.06, y - 1)); S.lineTo(11.6, -2.6); S.lineTo(-11.6, -2.6);
+      arch.forEach(([x, y], i) => i ? H.lineTo(x, y) : H.moveTo(x, -.1)); S.holes.push(H); const p = at(s, 0), g = new THREE.ExtrudeGeometry(S, { depth: .7, bevelEnabled: false }), o = new THREE.Mesh(g, lam(0xa9a79f)); g.translate(0, 0, -.35); o.position.set(p.x, 0, p.z); o.rotation.y = Math.atan2(-p.tx, -p.tz); G.add(o);
+      const plate = new THREE.Mesh(new THREE.PlaneGeometry(3.6, .62), lam(0xffffff, { map: canvasTex(512, 90, c => { c.fillStyle = '#3a4a4c'; c.fillRect(0, 0, 512, 90); c.strokeStyle = '#d8d4c4'; c.lineWidth = 4; c.strokeRect(5, 5, 502, 80); c.fillStyle = '#efe9d6'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 48px serif'; c.fillText('磯 浜 隧 道', 256, 48); }, 1, 1) }));
+      const q = at(s + d * .37, 0); plate.position.set(q.x, 6.2, q.z); plate.rotation.y = Math.atan2(-p.tx, -p.tz) + (d > 0 ? Math.PI : 0); G.add(plate);
+    }
+    const green = []; for (let i = 0; i < 90; i++) { const a = rnd(.12, 3.02), p = by(rnd(T0 + .8, T1 - .8), -Math.cos(a) * 11, Math.sin(a) * 8.2 - 1.5); green.push([p.x, p.y, p.z, rnd(.8, 1.9), rnd(.5, 1.1), .2]); } inst(G, K.puff, K.leaf, green);
+  }
   // 海の上を舞うカモメ
   const birds = Array.from({ length: 6 }, (_, i) => { const a = Animals.gull(); a.g.scale.setScalar(1.5); G.add(a.g); return { a, off: rnd(20, 90), u: -rnd(12, 36), h: rnd(2.5, 9), r: rnd(5, 12), sp: rnd(.25, .5) * (i % 2 ? 1 : -1), ph: rnd(0, 6) }; });
   const live = dt => {
@@ -239,7 +302,7 @@ function buildCoast(east) {
     for (const b of birds) { b.ph += b.sp * dt; if (b.off < trail.s - 25 || b.off > trail.s + 190) b.off = trail.s + rnd(50, 130); const p = by(b.off, b.u), d = Math.sign(b.sp); b.a.g.position.set(p.x + Math.cos(b.ph) * b.r, b.h + Math.sin(T * .7 + b.r) * .5, p.z + Math.sin(b.ph) * b.r); b.a.g.rotation.set(0, Math.atan2(-Math.sin(b.ph) * d, Math.cos(b.ph) * d), d * .3, 'YXZ'); b.a.g.visible = sun.light > .66;
       const glide = Math.sin(T * .6 + b.r) > .2; b.a.wings.forEach((w, i) => { w.rotation.z = (i ? 1 : -1) * (glide ? .08 : Math.sin(T * 7 + b.r) * .4); }); }
   };
-  return roads[key] = { G, at, chunks, lane: -1.55, far: 300, tint: [ridgeM, shoalM], bump, ground, flip: -m, coast: true, live };
+  return roads[key] = { G, at, chunks, lane: -1.55, far: 300, mid: 416, lift: .02, tint: [ridgeM, shoalM], bump, ground, flip: -m, coast: true, live };
 }
 
 // ---------------- 乗り物 ----------------
@@ -279,12 +342,16 @@ const segway = makeSegway(woodland); segway.g.visible = false; segway.lens.mater
     c.lineCap = 'round'; c.lineWidth = 18; c.beginPath(); c.arc(176, 250, 50, 0, 7); c.stroke(); c.beginPath(); c.moveTo(128, 196); c.lineTo(236, 196); c.moveTo(228, 196); c.lineTo(254, 74); c.moveTo(222, 78); c.lineTo(282, 66); c.stroke();   // 乗り物の絵
     c.fillStyle = '#f4f6f4'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 50px sans-serif'; c.fillText('セグウェイ', 192, 372, 330); c.fillText('のりば', 192, 430, 330); c.font = '600 46px sans-serif'; c.fillText('Segway Port', 192, 498, 330); }, 1, 1);
   const face = new THREE.MeshLambertMaterial({ map: logo, emissive: 0x3a3a3a, emissiveMap: logo }), pale = lam(0xd6dad7), metal = phong(0x99a2a6, 70), dark = lam(0x2b3236), lamp = new THREE.MeshBasicMaterial({ color: 0x74e08a });
+  const only = lam(0xffffff, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, map: canvasTex(1024, 256, c => { c.clearRect(0, 0, 1024, 256); c.fillStyle = 'rgba(240,242,236,.92)'; c.fillRect(0, 0, 1024, 22); c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 92px sans-serif'; c.fillText('セグウェイ専用', 512, 96, 980); c.font = '700 74px sans-serif'; c.fillText('SEGWAY ONLY', 512, 194, 980); }, 1, 1) });   // 歩いて行けるのは、ここまで
+  harbor.docked = []; harbor.ports = {};
   const port = (i, x, z, yaw, gap, y = DECK) => {                            // yaw: 0 で、道は南側。gap: 貸し出し中で空いている所
     const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = yaw; scenery[i].add(g);
+    const turn = yaw ? -1 : 1, name = x < 0 ? 'west' : 'east', e = EXITS[i][name], slots = []; harbor.ports[i + name] = { x, z, yaw, back: turn, y: y + .06, slots };
+    if (i !== 2) { const d = x < 0 ? -1 : 1, mark = add(new THREE.PlaneGeometry(3.4, .95), only, x + d * (i === 0 ? 4.3 : 4), DECK + .055, e.road, scenery[i]); mark.rotation.set(-Math.PI / 2, 0, d > 0 ? -Math.PI / 2 : Math.PI / 2); mark.renderOrder = 3; }
     const put = (w, h, d, m, a, b, c) => add(box(w, h, d), m, a, b, c, g);
     put(4.9, .5, 1.95, pale, 0, -.2, 0); const top = add(new THREE.PlaneGeometry(4.8, 1.87), floor, 0, .056, 0, g); top.rotation.x = -Math.PI / 2;
     put(4.5, .09, .13, metal, 0, .42, -.72); for (const s of [-2.15, 0, 2.15]) put(.08, .4, .08, metal, s, .22, -.72);
-    for (let k = 0; k < 5; k++) { const a = (k - 2) * .923; put(.17, .3, .17, dark, a, .56, -.72); put(.05, .03, .006, lamp, a, .65, -.632); if (k !== gap) { const S = makeSegway(g); S.g.position.set(a, .06, -.13); S.g.rotation.y = rnd(-.05, .05); } }
+    for (let k = 0; k < 5; k++) { const a = (k - 2) * .923; put(.17, .3, .17, dark, a, .56, -.72); put(.05, .03, .006, lamp, a, .65, -.632); const S = makeSegway(g); S.g.position.set(a, .06, -.13); S.g.visible = k !== gap; harbor.docked.push(S.g); slots.push({ x: x + turn * a, z: z - turn * .13, S: S.g }); }
     const px = 2.72; add(cylg(.045, .045, 2.75, 10), metal, px, 1.3, -.6, g); put(.72, 1.05, .11, dark, px, 2.15, -.6);
     for (const s of [0, 1]) { const f = add(new THREE.PlaneGeometry(.68, .99), face, px, 2.15, s ? -.658 : -.542, g); f.rotation.y = s * Math.PI; }
   };
@@ -376,7 +443,7 @@ function stageShows(dt) {
         else { mode = i === 2 ? 'graze' : 'stand'; put3(a, road, 0, 0); }
       } else if (S.kind === 'family2') { mode = 'walk'; rate = i ? 3 : 1.5; go(a, road, dt, a.s, 16, 1.6); if (a.w >= 15) a.A.g.visible = false; }
       else if (S.kind === 'bear') ({ mode, rate } = bearAct(S, a, dt, gap));
-      if (a.A.g.visible) { a.A.pose(mode, dt, rate); away = false; const g2 = a.s - R.s; if (Math.abs(a.w) < 2.6 && g2 > 0 && g2 < R.block) { R.block = g2; R.blocker = S.kind; } }
+      if (a.A.g.visible) { a.A.pose(mode, dt, rate); away = false; const g2 = a.s - R.s; if ((Math.abs(a.w) < 2.6 || S.kind === 'bear' && S.state === 'out') && g2 > 0 && g2 < R.block) { R.block = g2; R.blocker = S.kind; } }
     }
     if (away) { S.on = false; S.done = true; }
     if (R.s - S.at > 60) { S.on = false; S.done = true; for (const a of S.list) a.A.g.visible = false; }
@@ -409,7 +476,7 @@ function throwFish() {
   let i = 0; inv.bag.forEach((e, k) => { if (e.len < inv.bag[i].len) i = k; });        // いちばん小さい魚から投げる
   const e = inv.bag.splice(i, 1)[0]; if (trophy && trophy.catch.entry === e) endTrophy();
   const m = fishModel(e.sp, e.len); woodland.add(m); const a = S.list[0];
-  S.fish = { m, t: 0, s: a.s - 2.3, w: rnd(-.5, .5), from: camera.position.clone(), held: false };
+  S.fish = { m, t: 0, s: a.s - 2.3, w: rnd(-.5, .5), from: woodCam.position.clone(), held: false };
   Snd.swing(); save(); renderUI(); showGears(false);
 }
 bearBtn.onclick = () => { bearBtn.blur(); throwFish(); };
@@ -449,68 +516,155 @@ function trailSound(v) {                                                     // 
 document.addEventListener('visibilitychange', () => { if (document.hidden) trailSound(null); });
 
 // ---------------- 乗る・走る・降りる ----------------
-function hike(from, exit) {                                                  // 道の端まで歩いたら、乗りこむ(画面を暗くしてから)
-  if (trail || ride || voyage || !playing) return;
-  const e = EXITS[from][exit];
-  trail = { ends: [{ at: from, exit }, { at: e.to, exit: e.out }], s: 0, v: 0, gear: 1, look: null, h: null, t: 0, road: null, chirp: 1, fade: { t: 0, next: 'start' } };
-  veil.textContent = `セグウェイで${POINTS[e.to].name}へ`; veil.classList.add('on'); Snd.swing();
+// 位置 s は、林道(海岸の道)の入口が 0、出口が TRAIL_LEN。その前後の、乗り場までの道は、負の値と TRAIL_LEN より先で表す。
+// 道の座標と、釣り場の座標の対応は frame に入れておく(k: 0 出発した場所 / 1 行き先)。画面を暗くせず、途中の見通せない所で釣り場を入れ替える
+const groundAt = (i, x, z) => i === 2 ? coastH(x, z) + .03 : i === 1 ? DECK : DECK + .03;
+const near0 = a => Math.atan2(Math.sin(a), Math.cos(a));
+function frameOf(road, k, at, exit) {
+  const e = EXITS[at][exit], p = road.at(k ? TRAIL_LEN : 0, 0), dir = Math.sign(e.seam) * (k ? -1 : 1), turn = near0(-dir * Math.PI / 2 - Math.atan2(-p.tx, -p.tz));
+  return { at, e, p, turn, cos: Math.cos(turn), sin: Math.sin(turn), x: e.seam, y: groundAt(at, e.seam, e.road) + road.lift, z: e.road, dir, port: harbor.ports[at + exit] };
 }
-function beginTrail() {
-  const [A, B] = trail.ends.map(e => e.at), coast = A + B === 4 && A * B === 0, road = coast ? buildCoast(A === 0) : buildRoad([A, B].sort().join('-'));
+const toWorld = (F, x, y, z) => { const a = x - F.p.x, b = z - F.p.z; return { x: F.x + a * F.cos + b * F.sin, y: y + F.y, z: F.z - a * F.sin + b * F.cos }; };
+const toRoad = (F, x, y, z) => { const a = x - F.x, b = z - F.z; return { x: F.p.x + a * F.cos - b * F.sin, y: y - F.y, z: F.p.z + a * F.sin + b * F.cos }; };
+// 道の上の一点(道の座標)
+function spotOn(R, s, side = 0) {
+  const L = TRAIL_LEN, road = R.road, out = s < 0 ? 0 : s > L ? 1 : -1, o = out < 0 ? 0 : out ? s - L : s, c = road.at(clamp(s, 0, L), 0), end = s < L / 2 ? R.frames[0] : R.frames[1], k = s < L / 2 ? easeRoad((s + 22) / 22) : easeRoad((L + 22 - s) / 22);
+  const w = -end.e.lat * (1 - k) + road.lane * k + side, x = c.x + c.tx * o - c.tz * w, z = c.z + c.tz * o + c.tx * w; let y;
+  if (out < 0) y = road.bump(s, w);
+  else { const q = toWorld(end, x, 0, z), g = groundAt(end.at, q.x, q.z) - end.y; y = g + (road.bump(out ? L : 0, w) - g) * easeRoad(1 - Math.abs(o) / 12); }
+  return { x, y, z, head: Math.atan2(-c.tx, -c.tz) };
+}
+const rideBtn = document.body.appendChild(document.createElement('button')); rideBtn.id = 'ridebtn'; rideBtn.textContent = 'セグウェイに乗る';
+// 乗り場の正面に立っている時の、目の前の一台
+function portAhead() {
+  if (!walking || trail || ride || voyage || !playing) return null;
+  for (const name of ['west', 'east']) {
+    const P = harbor.ports[inv.point + name]; if (!P || !EXITS[inv.point][name]) continue;
+    const d = (spot.z - P.z) * P.back; if (Math.abs(spot.x - P.x) > 2.7 || d < .6 || d > 4.2 || Math.abs(near0(yaw - P.yaw)) > .85) continue;
+    const list = P.slots.filter(q => q.S.visible), ahead = spot.x - Math.tan(near0(yaw - P.yaw)) * d * P.back; if (!list.length) continue;
+    return { name, d, slot: list.reduce((a, b) => Math.abs(b.x - ahead) < Math.abs(a.x - ahead) ? b : a) };
+  }
+  return null;
+}
+let rideHold = false;                                                       // 降りた直後に、押したままの前進で乗り直さないように
+function askRide(push) {
+  const A = mapBox.style.display === 'flex' ? null : portAhead(), on = !!A; if (!push) rideHold = false;
+  if (on !== (rideBtn.style.display === 'block')) rideBtn.style.display = on ? 'block' : 'none';
+  if (A && push && !rideHold && A.d < 2.1) hike(inv.point, A.name, A.slot);
+}
+const rideNow = () => { const A = portAhead(); if (A) hike(inv.point, A.name, A.slot); };
+rideBtn.onclick = () => { rideBtn.blur(); rideNow(); };
+addEventListener('keydown', e => { if (e.code === 'Space' && !e.repeat && walking && !trail) rideNow(); });
+let portSaid = -1e9;
+function pushPort(x, z) {                                                    // 乗り場より先へ、歩いて行こうとした時
+  if (T - portSaid < 6) return;
+  for (const name of ['west', 'east']) { const P = harbor.ports[inv.point + name]; if (P && Math.abs(z - EXITS[inv.point][name].road) < 2.6 && (x - P.x) * Math.sign(P.x) > 2.9) { portSaid = T; toast('この先は、セグウェイに乗って行こう', '#bfe9ff'); } }
+}
+function hike(from, exit, slot) {                                            // 乗り場の一台に乗る
+  if (trail || ride || voyage || !playing) return;
+  const e = EXITS[from][exit], ends = [{ at: from, exit }, { at: e.to, exit: e.out }], coast = from + e.to === 4 && from * e.to === 0, road = coast ? buildCoast(from === 0) : buildRoad([from, e.to].sort().join('-'));
+  const frames = ends.map((q, k) => frameOf(road, k, q.at, q.exit)), A = frames[0].port, B = frames[1].port, L = TRAIL_LEN;
+  slot = slot || A.slots.find(q => q.S.visible) || A.slots[2];
+  const free = B.slots.filter(q => !q.S.visible), goal = free[0] || B.slots[3]; goal.S.visible = false; slot.S.visible = false;      // 行き先に空きがなければ、一台ゆずってもらう
+  const s0 = -Math.abs(e.seam - slot.x), s1 = L + Math.abs(frames[1].e.seam - goal.x);
+  trail = { ends, frames, slots: [slot, goal], road, k: 0, s: s0, s0, s1, v: 0, gear: 1, look: null, h: null, t: 0, chirp: 1, phase: 'on', pt: 0, near: true, fade: null, eye: { x: camera.position.x, y: camera.position.y, z: camera.position.z } };
+  if (harbor.prepare) harbor.prepare(e.to);
   for (const k in roads) roads[k].G.visible = roads[k] === road;
   for (const k in wildlife) wildlife[k].g.visible = false;
-  trail.road = road; trail.shows = coast ? makeShows(false, true) : makeShows(trailTrips++ % 2 === 0); woodland.fog.near = coast ? 50 : 22; woodland.fog.far = coast ? 480 : 165; if (coast) waterMat.uniforms.deep.value.set(.02, .3, .33);          // クマは、はじめの回と、その後は2回に1回
-  document.body.classList.add('sailing'); segway.g.visible = true; setGear(1); showGears(true); pitch = -.2; trailStepView(0); yaw = trail.h;
+  trail.shows = coast ? makeShows(false, true) : makeShows(trailTrips++ % 2 === 0);          // クマは、はじめの回と、その後は2回に1回
+  for (const c of road.caps || []) c.g.visible = c.sea === (frames[c.end].at === 0 ? -frames[c.end].dir : 0);
+  for (const k in harbor.beyond) harbor.beyond[k].visible = !coast;
+  document.body.classList.add('sailing'); rideBtn.style.display = 'none'; segway.g.visible = true; setGear(1); showGears(false); Snd.swing(); trailStepView(0);
 }
-function leaveTrail(ahead) { trail.fade = { t: 0, next: 'land', end: ahead ? 1 : 0 }; veil.textContent = `${POINTS[trail.ends[ahead ? 1 : 0].at].name}へ`; veil.classList.add('on'); }
+function swapPlace(k) {                                                      // 林の中やトンネルの中で、釣り場の側の景色を入れ替える
+  const R = trail; if (R.k === k) return;
+  const d = R.frames[k].turn - R.frames[R.k].turn; R.k = k; yaw += d; if (R.h !== null) R.h += d;
+  const to = R.frames[k].at; clearPets(); [spot.x, spot.z] = EXITS[to][R.ends[k].exit].start; setPoint(to, true);
+}
+function leaveTrail(ahead) { trail.fade = { t: 0, end: ahead ? 1 : 0 }; veil.textContent = `${POINTS[trail.ends[ahead ? 1 : 0].at].name}へ`; veil.classList.add('on'); }   // すぐ着く: 乗り場の手前まで進める
 function closeTrail() {
-  for (const S of trail.shows || []) if (S.fish) S.fish.m.parent.remove(S.fish.m);
-  trail = null; camera.rotation.z = 0; segway.g.visible = false; for (const k in wildlife) for (const E of wildlife[k].eyes) E.glow.visible = false; bearBtn.style.display = 'none'; document.body.classList.remove('sailing'); trailSound(null);
+  const R = trail, F = R.frames[R.k];
+  for (const S of R.shows || []) if (S.fish) S.fish.m.parent.remove(S.fish.m);
+  trail = null; camera.rotation.z = 0; segway.g.visible = false; R.road.G.visible = false; for (const k in wildlife) for (const E of wildlife[k].eyes) E.glow.visible = false; bearBtn.style.display = 'none'; document.body.classList.remove('sailing'); trailSound(null);
+  for (const k in harbor.beyond) harbor.beyond[k].visible = true;
+  waterMat.uniforms.deep.value.set(...point.water);
+  const s = R.slots[R.k]; s.S.visible = true; spot.x = s.x; spot.z = s.z + F.port.back * 2; rideHold = true; standClear();
 }
-function landTrail(k) { const { at, exit } = trail.ends[k]; closeTrail(); arrive({ to: at, start: EXITS[at][exit].start }); }
-function endTrail() { if (!trail) return; if (trail.road) landTrail(trail.s > TRAIL_LEN / 2 ? 1 : 0); else trail = null; veil.classList.remove('on'); }
+function endTrail() {                                                        // 途中でやめた時は、近い方の乗り場へ
+  if (!trail) return; const k = trail.s > TRAIL_LEN / 2 ? 1 : 0; swapPlace(k); veil.classList.remove('on'); closeTrail(); yaw = harbor.ports[inv.point + (spot.x < 0 ? 'west' : 'east')].yaw; pitch = -.12;
+}
+// 夜、釣り場の道を照らす前照灯の光(林道の中は、本物の灯りで照らす)
+const beam = new THREE.Mesh(new THREE.PlaneGeometry(7, 17), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, map: canvasTex(128, 256, c => { c.fillStyle = '#000'; c.fillRect(0, 0, 128, 256); for (let y = 0; y < 256; y += 2) for (let x = 0; x < 128; x += 2) { const k = 1 - y / 256, half = 12 + 46 * k, u = (x - 64) / half, f = Math.exp(-u * u * 3.2) * clamp(k * 9, 0, 1) * Math.pow(clamp((1 - k) * 1.15, 0, 1), 1.3) * clamp(1.15 - Math.abs(x - 64) / 58, 0, 1); c.fillStyle = `rgb(${255 * f | 0},${240 * f | 0},${205 * f | 0})`; c.fillRect(x, y, 2, 2); } }, 1, 1) }));
+beam.rotation.x = -Math.PI / 2; beam.position.set(0, .06, -9.6); beam.renderOrder = 4; segway.g.add(beam);
+
+const PHASE = { on: .8, back: 1.5, turn: .9, face: .9, park: 1.6, off: .8 };    // 乗りこむ、後ろへ出る、道の方を向く / 乗り場を向く、枠に入れる、降りる
 function trailStepView(dt) {                                                 // 乗り物・目・景色を、今の位置に合わせる
-  const R = trail, road = R.road, p = road.at(R.s, road.lane), head = Math.atan2(-p.tx, -p.tz);
-  const turn = R.h === null ? 0 : Math.atan2(Math.sin(head - R.h), Math.cos(head - R.h)); R.h = head; yaw += turn;
-  const speed = Math.abs(R.v) / 12, l = road.bump(R.s, road.lane - .34), m = road.bump(R.s, road.lane + .34), high = (l + m) / 2, roll = Math.atan2(m - l, .68), nod = (road.bump(R.s + .3, road.lane) - road.bump(R.s - .3, road.lane)) / .6;   // 道のでこぼこを拾って揺れる
-  const shake = (Math.sin(T * 51) * .5 + Math.sin(T * 83) * .5) * (road.coast ? .003 : .006) * speed;                                                        // 砂利の細かい振動
-  segway.g.position.set(p.x, high + shake, p.z); segway.g.rotation.set(nod * .5 + shake * .8, head, roll); segway.wheels.forEach(w => { w.rotation.x -= R.v * dt / .24; });
-  camera.position.set(p.x - p.tx * .05, 1.64 + high * .7 + shake * .6, p.z - p.tz * .05); camera.rotation.set(pitch + nod * .12 * speed + shake * .25, yaw, roll * .3 * Math.cos(yaw - head)); camera.updateMatrixWorld();
-  for (const C of road.chunks) C.g.visible = C.s + CHUNK > R.s - 60 && C.s < R.s + road.far;
+  const R = trail, road = R.road, F = R.frames[R.k], L = TRAIL_LEN, p = spotOn(R, R.s); let head = p.head, roll = 0, nod = 0, x = p.x, y = p.y, z = p.z, seat = 1;
+  const speed = Math.abs(R.v) / 12, inside = R.s > 0 && R.s < L;
+  const shake = (Math.sin(T * 51) * .5 + Math.sin(T * 83) * .5) * (road.coast || !inside ? .003 : .006) * speed;        // 路面の細かい振動
+  if (R.phase === 'ride') {                                                  // 道のでこぼこを拾って揺れる
+    const l = spotOn(R, R.s, -.34).y, m = spotOn(R, R.s, .34).y; y = (l + m) / 2; roll = Math.atan2(m - l, .68); nod = (spotOn(R, R.s + .3).y - spotOn(R, R.s - .3).y) / .6;
+  } else {                                                                   // 乗り場での出し入れ
+    const q = easeRoad(R.pt / PHASE[R.phase]), slot = R.slots[R.k], P = F.port, dock = P.yaw - F.turn, S = toRoad(F, slot.x, P.y, slot.z), to = f => { x = S.x + (p.x - S.x) * f; z = S.z + (p.z - S.z) * f; y = f > .38 ? p.y : S.y + (p.y - S.y) * easeRoad((f - .2) / .18); };
+    const swing = near0(p.head - dock);
+    if (R.phase === 'on') { to(0); head = dock; seat = q; } else if (R.phase === 'back') { to(q); head = dock; } else if (R.phase === 'turn') head = dock + swing * q;
+    else if (R.phase === 'face') head = dock + swing * (1 - q); else if (R.phase === 'park') { to(1 - q); head = dock; } else { to(0); head = dock; seat = 1 - q; }
+  }
+  const wh = head + F.turn, turn = R.h === null ? 0 : near0(wh - R.h); R.h = wh;
+  if (R.phase === 'on' || R.phase === 'face' || R.phase === 'park') { const k = Math.min(1, dt * 5); yaw += near0(wh - yaw) * k; pitch += ((R.phase === 'on' ? -.2 : -.16) - pitch) * k; } else yaw += turn;
+  segway.g.position.set(x, y + shake, z); segway.g.rotation.set(nod * .5 + shake * .8, head, roll); const roll2 = R.phase === 'back' ? .9 : R.phase === 'park' ? -.9 : -R.v; segway.wheels.forEach(w => { w.rotation.x += roll2 * dt / .24; });
+  const fx = -Math.sin(head), fz = -Math.cos(head), e = toWorld(F, x - fx * .05, y + 1.64 + shake * .6, z - fz * .05);
+  if (seat < 1) { const s = R.slots[R.k], f = R.phase === 'on' ? R.eye : { x: s.x, y: EYE, z: s.z + F.port.back * 2 }; for (const a of ['x', 'y', 'z']) e[a] = f[a] + (e[a] - f[a]) * seat; }   // 立っている所と、足元の台の間
+  camera.position.set(e.x, e.y, e.z); camera.rotation.set(pitch + nod * .12 * speed + shake * .25, yaw, roll * .3 * Math.cos(yaw - wh)); camera.updateMatrixWorld();
+  const c = toRoad(F, e.x, e.y, e.z); woodCam.copy(camera, false); woodCam.position.set(c.x, c.y, c.z); woodCam.rotation.set(camera.rotation.x, yaw - F.turn, camera.rotation.z); woodCam.updateMatrixWorld();
+  const from = Math.min(R.s, L - 50), till = Math.max(R.s, 20); for (const C of road.chunks) C.g.visible = C.s + CHUNK > from - 60 && C.s < (R.s < 0 ? Math.max(70, R.s + road.far) : till + road.far);
   if (road.live) road.live(dt);
-  // 時間帯の明るさ
-  const dim = 1 - .45 * nightDeep.value, night = clamp((.82 - sun.light) * 4, 0, 1);
+  // 時間帯の明るさ。霧は、釣り場の側では釣り場と同じにして、入口からだんだん森の霧に変える
+  const dim = 1 - .45 * nightDeep.value, night = clamp((.82 - sun.light) * 4, 0, 1), deep = clamp(Math.min(R.s, L - R.s) / 70, 0, 1), fog = woodland.fog;
   wHemi.intensity = .85 * sun.light * (1 - .38 * night); wSun.intensity = .8 * sun.light; wSun.color.setRGB(sun.tint.x, sun.tint.y, sun.tint.z);
-  woodland.fog.color.setRGB(.72 * sun.tint.x * dim, .8 * sun.tint.y * dim, (road.coast ? .85 : .69) * sun.tint.z * dim).multiplyScalar(.35 + .65 * sun.light);
+  fog.color.setRGB(.72 * sun.tint.x * dim, .8 * sun.tint.y * dim, (road.coast ? .85 : .69) * sun.tint.z * dim).multiplyScalar(.35 + .65 * sun.light).lerp(scene.fog.color, 1 - deep);
+  fog.near = scene.fog.near + ((road.coast ? 50 : 22) - scene.fog.near) * deep; fog.far = scene.fog.far + ((road.coast ? 480 : 165) - scene.fog.far) * deep;
+  if (road.coast) waterMat.uniforms.deep.value.set(...point.water.map((v, i) => v + ([.02, .3, .33][i] - v) * deep));
   const bright = dim * (.25 + .75 * sun.light); for (const m of road.tint) m.color.setRGB(sun.tint.x * bright, sun.tint.y * bright, sun.tint.z * bright);
-  wLamp.intensity = night * 2.3; wLamp.position.set(p.x + p.tx * .65, 1.1 + high, p.z + p.tz * .65); wLamp.target.position.set(p.x + p.tx * 15, .15 + shake * 12, p.z + p.tz * 15); wLamp.target.updateMatrixWorld();   // 日が沈むと前照灯をともす
-  wNear.intensity = night * .85; wNear.position.set(p.x + p.tx * 2.5, 1.3, p.z + p.tz * 2.5); segway.lens.material.emissive.setRGB(.16 + night * .84, .17 + night * .8, .17 + night * .62); shineEyes(night);
-  wSky.position.copy(camera.position);
+  wLamp.intensity = night * 2.3; wLamp.position.set(x + fx * .65, 1.1 + y, z + fz * .65); wLamp.target.position.set(x + fx * 15, y + .15 + shake * 12, z + fz * 15); wLamp.target.updateMatrixWorld();   // 日が沈むと前照灯をともす
+  wNear.intensity = night * .85; wNear.position.set(x + fx * 2.5, y + 1.3, z + fz * 2.5); segway.lens.material.emissive.setRGB(.16 + night * .84, .17 + night * .8, .17 + night * .62); shineEyes(night);
+  const plain = clamp(Math.max(-R.s, R.s - L) / 14, 0, 1) * (R.phase === 'ride' || R.phase === 'turn' ? 1 : 0); beam.visible = night * plain > .02; beam.material.opacity = night * plain * .5;
+  spot.x = e.x; spot.z = e.z; R.near = R.s < R.s0 + 50 && R.k === 0 || R.s > R.s1 - 50 && R.k === 1;
 }
-function trailStep(dt) {                                                     // 森の道にいる間は true
+function trailStep(dt) {                                                     // 道にいる間は true
   if (!trail) return false;
   const R = trail, F = R.fade;
   if (F) {
     F.t += dt;
-    if (!F.done && F.t > .5) { F.done = true; if (F.next === 'start') beginTrail(); else { landTrail(F.end); veil.classList.remove('on'); return true; } }
+    if (!F.done && F.t > .5) { F.done = true; swapPlace(F.end); R.phase = 'ride'; R.h = null; R.s = F.end ? R.s1 - 16 : R.s0 + 16; R.v = F.end ? 4 : -4; R.look = null; for (const S of R.shows) { S.done = true; S.on = false; for (const a of S.list) a.A.g.visible = false; if (S.fish) { S.fish.m.parent.remove(S.fish.m); S.fish = null; } } setGear(F.end ? 1 : GEARS.length - 1); yaw = spotOn(R, R.s).head + R.frames[R.k].turn; pitch = -.2; }
     if (F.t > .85) { veil.classList.remove('on'); R.fade = null; }
-    if (!R.road) return true;
+    if (!F.done) { R.v *= 1 - Math.min(1, dt * 4); trailSound(R.v); return true; }
+  }
+  if (R.phase !== 'ride') {
+    R.pt += dt; trailStepView(dt); trailSound(R.phase === 'back' || R.phase === 'park' ? 1.2 : 0);
+    if (R.pt >= PHASE[R.phase]) {
+      R.pt = 0; const next = { on: 'back', back: 'turn', turn: 'ride', face: 'park', park: 'off' }[R.phase];
+      if (!next) { const name = POINTS[R.frames[R.k].at].name; closeTrail(); if (R.k) toast(`${name}に着いた`); renderUI(); return true; }
+      R.phase = next; if (next === 'ride') { setGear(1); showGears(true); }
+    }
+    return true;
   }
   const key = k => keys[k] ? 1 : 0;
   yaw += (key('KeyQ') + key('KeyA') + key('ArrowLeft') - key('KeyE') - key('KeyD') - key('ArrowRight')) * 1.5 * dt;
   if (drag && drag.moved || key('KeyQ') + key('KeyA') + key('ArrowLeft') + key('KeyE') + key('KeyD') + key('ArrowRight')) R.look = null;
-  if (R.look !== null) { const d = R.h + R.look - yaw, e = Math.atan2(Math.sin(d), Math.cos(d)); yaw += e * Math.min(1, dt * 4); if (Math.abs(e) < .01) R.look = null; }
+  if (R.look !== null) { const e = near0(R.h + R.look - yaw); yaw += e * Math.min(1, dt * 4); if (Math.abs(e) < .01) R.look = null; }
   stageShows(dt); flyFish(dt);
-  let want = R.fade ? 0 : TRAIL_SPEED[R.gear];
-  const left = want >= 0 ? TRAIL_LEN - R.s : R.s; want = clamp(want, -1.5 - left * .5, 1.5 + left * .5);
+  let want = TRAIL_SPEED[R.gear];
+  const left = want >= 0 ? R.s1 - R.s : R.s - R.s0; want = clamp(want, -.7 - left * .5, .7 + left * .5);
   if (want > 0) {                                                            // 生き物が道にいる時は、手前で止まる
     const room = R.block - (R.blocker === 'bear' ? 6.5 : 7), limit = Math.max(0, room * .7);
     if (limit < want) { if (limit < .3 && R.blocker !== 'bear' && !R.waiting) { R.waiting = true; toast('道を横切るので、待とう', '#ffe27a'); } want = limit; } else R.waiting = false;
   }
-  if (!R.fade) { R.v += clamp(want - R.v, -9 * dt, 4.5 * dt); R.s = clamp(R.s + R.v * dt, 0, TRAIL_LEN); }
+  R.v += clamp(want - R.v, -9 * dt, 4.5 * dt); R.s = clamp(R.s + R.v * dt, R.s0, R.s1);
+  if (R.k === 0 && R.s > R.road.mid + 4) swapPlace(1); else if (R.k === 1 && R.s < R.road.mid - 4) swapPlace(0);
   trailStepView(dt); askFish(); trailSound(R.v);
-  if ((R.chirp -= dt) <= 0) { R.chirp = rnd(1.5, 6); if (sun.light > .6 && !(R.road.coast && Math.random() < .6)) chirp(); }
-  if (!R.fade) { if (R.s >= TRAIL_LEN - .3 && R.v > 0) leaveTrail(true); else if (R.s <= .3 && R.v < 0) leaveTrail(false); }
-  if ((R.t -= dt) <= 0) { R.t = .4; const back = R.v < -.1, m = Math.ceil((back ? R.s : TRAIL_LEN - R.s) / 10) * 10, text = `${POINTS[R.ends[back ? 0 : 1].at].name}まで ${m}m`; if (text !== R.text) $('ridegoal').textContent = R.text = text; }
+  if ((R.chirp -= dt) <= 0) { R.chirp = rnd(1.5, 6); if (sun.light > .6 && inWoods() || sun.light > .6 && Math.random() < .4) chirp(); }
+  if (R.s >= R.s1 - .02 && R.v > 0 || R.s <= R.s0 + .02 && R.v < 0) { R.v = 0; R.phase = 'face'; R.pt = 0; R.look = null; showGears(false); bearBtn.style.display = 'none'; }
+  if ((R.t -= dt) <= 0) { R.t = .4; const back = R.v < -.1, m = Math.ceil((back ? R.s - R.s0 : R.s1 - R.s) / 10) * 10, text = `${POINTS[R.ends[back ? 0 : 1].at].name}まで ${m}m`; if (text !== R.text) $('ridegoal').textContent = R.text = text; }
   return true;
 }

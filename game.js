@@ -1390,12 +1390,12 @@ function step(dt) {
     if (trophy && camera.aspect < 1) yaw += (clamp(yaw, -1.1, 1.1) - yaw) * Math.min(1, dt * 8);   // 縦長の画面では、吊るした魚が画面から出ない所まで
     camera.position.set(px, EYE, .9); camera.rotation.set(pitch, yaw, 0); camera.updateMatrixWorld();
   }
-  if (!trail) updatePets(dt); walkUI(); updateClock(dt); updateEvents(dt);                 // 道を走る間は、釣り場の鳥や猫は動かさない(林道で鳴き声もしない)
+  if (!trail || trail.near) updatePets(dt); walkUI(); updateClock(dt); updateEvents(dt);                 // 道を走る間は、釣り場の鳥や猫は動かさない(林道で鳴き声もしない)
   moveRod(dt);
   updateFish(dt); updateRig(dt, T); if (!rig) bendRod(dt); updateTrophy(dt); updateThief(dt); updateSplash(dt); shoal(); drawPower(); drawLayers();
   if (playing) updateFever(dt);
-  if (playing && !(trail && !(trail.road && trail.road.coast)) && (waveT -= dt) <= 0) { waveT = rnd(2.5, 4.5); Snd.wave(); }
-  if (playing && !(trail && !(trail.road && trail.road.coast)) && (gullT -= dt) <= 0) {                                     // 鳴いた向き（左右）は飛んでいるカモメに合わせる
+  if (playing && !inWoods() && (waveT -= dt) <= 0) { waveT = rnd(2.5, 4.5); Snd.wave(); }
+  if (playing && !inWoods() && (gullT -= dt) <= 0) {                                     // 鳴いた向き（左右）は飛んでいるカモメに合わせる
     gullT = rnd(4, 10);
     const b = gulls[Math.floor(Math.random() * gulls.length)].g.position, dx = b.x - px, dz = b.z - .9, d = Math.hypot(dx, dz) || 1;
     Snd.gull(clamp((dx * Math.cos(yaw) - dz * Math.sin(yaw)) / d, -1, 1), clamp(2.5 / d, .05, .16));
@@ -1413,6 +1413,6 @@ function step(dt) {
 function loop(now) {
   const dt = clamp((now - last) / 1000, 0, .05); last = now;               // 最初のコマは時刻が前後することがある
   requestAnimationFrame(loop);                                             // 途中で失敗しても次のコマは続ける
-  step(dt); renderer.render(trail && trail.road ? woodland : scene, camera); tuneQuality(now);
+  step(dt); drawWorld(); tuneQuality(now);
 }
 holdRod(); renderUI();                                                     // 毎コマの開始は、全部の部品を読み込んだ後（events.js の最後）

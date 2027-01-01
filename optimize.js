@@ -9,6 +9,7 @@
   for (const b of bobbing) live.add(b.g);
   for (const m of moorings) { live.add(m.boat); m.parts.forEach(p => live.add(p)); }
   for (const g of gulls) { live.add(g.g); g.wings.forEach(w => live.add(w)); }
+  for (const g of [...harbor.docked, ...Object.values(harbor.beyond)]) live.add(g);                       // 貸し出しの乗り物は、出たり戻ったりする
   for (const s of [...ships, ...traffic]) live.add(s.g);
   for (const l of lamps) { live.add(l.bulb); live.add(l.glow); live.add(l.pool); }
   const painted = new Set([harbor.quayMat, ...plantNight.mats.map(e => e.m)]);   // 後から色が変わる材料は、他の材料と混ぜない
@@ -78,7 +79,7 @@
     const prune = o => { for (const c of o.children.slice()) if (!live.has(c)) prune(c); if (o !== root && o.type === 'Group' && !o.children.length && o.parent) o.parent.remove(o); };
     prune(root);
   }
-  for (const r of [harbor.boats, harbor.wall, harbor.slab, harbor.quay, harbor.decor, ...bobbing.map(b => b.g), ...gulls.flatMap(g => [g.g, ...g.wings]), ...ships.map(s => s.g), ...traffic.map(s => s.g), boatG]) merge(r);
+  for (const r of [...harbor.docked, ...Object.values(harbor.beyond), harbor.boats, harbor.wall, harbor.slab, harbor.quay, harbor.decor, ...bobbing.map(b => b.g), ...gulls.flatMap(g => [g.g, ...g.wings]), ...ships.map(s => s.g), ...traffic.map(s => s.g), boatG]) merge(r);
   // 場所ごとの景色は、初めて行く時に仕上げる(起動を速くするため)
   const done = new Set();
   harbor.ready = (i, also) => {                                              // also: 船で行く間は、行き先も一緒に出しておく
@@ -92,6 +93,7 @@
     if (i === 1) { if (!harbor.upstream) harbor.buildUpstream(); harbor.upstream.forEach(m => { live.add(m); scenery[1].add(m); }); }
     merge(scenery[i]);
   };
+  harbor.prepare = finish;                                                   // 乗り場で乗った時に、行き先を先に仕上げておく(trail.js)
   harbor.ready(inv.point);
 }
 

@@ -77,6 +77,11 @@
   body.touch #bearbtn{bottom:150px}
   @media (max-height:500px){body #bearbtn,body.touch #bearbtn{bottom:24px;left:54%;font-size:15px;padding:11px 16px}}
   #gears.open~#bearbtn{visibility:hidden}
+  #ridebtn{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);display:none;z-index:1;font-size:17px;padding:12px 26px;white-space:nowrap}
+  body:not(.touch) #ridebtn::after{content:"Space";margin-left:10px;font-size:10px;opacity:.8;border:1px solid currentColor;border-radius:3px;padding:0 4px;vertical-align:middle}
+  body.touch #ridebtn{bottom:200px}
+  @media (max-height:500px){body #ridebtn,body.touch #ridebtn{bottom:24px;font-size:15px;padding:11px 20px}}
+  body.sailing #ridebtn{display:none!important}
   body.sailing #pad,body.sailing #mapbtn,body.sailing #stop,body.sailing #side,body.sailing #help{display:none!important}
   #map{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(5,14,22,.6);z-index:4}
   #map>div{background:rgba(8,18,26,.95);border-radius:14px;padding:12px;width:min(780px,96vw);max-height:96vh;overflow:auto;text-align:center}
@@ -162,9 +167,9 @@
   #pad button{border-radius:var(--r)}
   #gears #geartab{background:transparent;border:0;box-shadow:none}#geartab b{font-weight:600;letter-spacing:.14em}#ridegoal{color:var(--sub);letter-spacing:0}
   #gears button.now,#points button.now{outline:0;color:#fff;background:linear-gradient(90deg,rgba(111,227,220,.36),rgba(111,227,220,.1));border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
-  #start,#bearbtn{color:#1c1204;font-weight:700;background:linear-gradient(180deg,#ffca72,#f59f2c);border-color:#ffdc9c;box-shadow:0 4px 18px rgba(255,160,50,.3),inset 0 1px 0 rgba(255,255,255,.5)}
-  @media (hover:hover){#start:not(:disabled):hover,#bearbtn:not(:disabled):hover{color:#1c1204;border-color:#fff;box-shadow:0 4px 24px rgba(255,170,60,.5)}}
-  #start:not(:disabled):active,#bearbtn:not(:disabled):active{background:#f0962a;border-color:#fff}
+  #start,#bearbtn,#ridebtn{color:#1c1204;font-weight:700;background:linear-gradient(180deg,#ffca72,#f59f2c);border-color:#ffdc9c;box-shadow:0 4px 18px rgba(255,160,50,.3),inset 0 1px 0 rgba(255,255,255,.5)}
+  @media (hover:hover){#start:not(:disabled):hover,#bearbtn:not(:disabled):hover,#ridebtn:not(:disabled):hover{color:#1c1204;border-color:#fff;box-shadow:0 4px 24px rgba(255,170,60,.5)}}
+  #start:not(:disabled):active,#bearbtn:not(:disabled):active,#ridebtn:not(:disabled):active{background:#f0962a;border-color:#fff}
   #bearbtn.none{color:var(--ink);font-weight:500;background:var(--glass);border-color:var(--hot);box-shadow:none}
   #points,#map,#title{background:radial-gradient(ellipse at center,rgba(4,12,18,.5),rgba(3,9,14,.78))}
   #points>div,#map>div,#title>div{background:var(--sheet);border:1px solid var(--line);border-top:2px solid var(--accent);border-radius:var(--r);box-shadow:0 20px 60px rgba(0,0,0,.5)}
@@ -241,7 +246,7 @@ addEventListener('error', e => {
 <script src="events.js"></script>
 <script src="shadows.js"></script>
 <div data-appver style="position:fixed;left:0;right:0;bottom:env(safe-area-inset-bottom,0px);z-index:40;color:#fff;text-shadow:0 0 3px #000"></div>
-<script src="appver.js" data-version="2027.01.01.3" data-mode="game" defer></script>
+<script src="appver.js" data-version="2027.01.01.4" data-mode="game" defer></script>
 <script>
 // 2回目からは端末に置いたファイルで始める(sw.js)。最初の読み込みのじゃまをしないように、始まってから登録する
 if (navigator.serviceWorker) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { /* 使えない環境では、ふつうに読み込む */ }));

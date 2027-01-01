@@ -345,7 +345,7 @@ function rowBoat(parent, x, z) {                                             // 
       } };
       sow(1600, -45, 45, 19, 36, .35, .75); sow(1200, 27, 58, -12, 26, .4, .8, true);
       sow(700, -60, 60, 36, 55, .55, 1); sow(600, 38, 62, -65, -10, .6, 1, true);
-      Foliage.grass(beach, list);
+      Foliage.grass(beach, list.filter(p => p.x < 36 || Math.abs(p.z - 23) > 1.7));   // 東の小道には生やさない
     }
     Foliage.plant(beach, 'pine', Array.from({ length: 190 }, () => { const x = rnd(-60, 60), z = rnd(33, 66); return { x, y: backY(z) - .15, z, h: rnd(3.2, 5.6) }; }));   // 浜の奥(陸側)の松林
     Foliage.scatter(beach, 'drift', Array.from({ length: 4 }, (_, i) => ({ x: (i % 2 ? 1 : -1) * rnd(3.5, 11), y: 0, z: rnd(2.3, 4), s: rnd(.6, .95) })).map(t => Object.assign(t, { y: coastH(t.x, t.z) - .02 })));
