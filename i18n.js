@@ -80,6 +80,7 @@
     [/(.+?)に(.+?) ([\d.]+)cmをあげた/, 'You gave $2 $3cm to $1'],
     [/(.+?)に移動した/, 'Moved to $1'],
     [/(.+?)になった（(.+?)）/, 'It is now $1 ($2)'],
+    [/^(.+?)になった$/, 'It is now $1'],
     [/(.+?)にした（(.+?)）/, 'Switched to $1 ($2)'],
     ['スナメリが現れた！', 'A finless porpoise appeared!'],
     ['スナメリは沖へ帰っていった', 'The porpoise swam back offshore'],

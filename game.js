@@ -793,7 +793,9 @@ function startFever() {
   fever = { s, t: FEVER_TIME };
   toast('大型フィーバー！', '#ff9a3c'); Snd.splash(1); [784, 988, 1175, 1568].forEach((n, i) => Snd.tone(n, i * .12, .18));
 }
+const strolling = () => !!(walking || ride || trail);                       // 散策・船・セグウェイの間は、釣りのお知らせを出さない
 function updateFever(dt) {
+  if (strolling()) { $('fever').style.display = 'none'; return; }           // 大型の群れも時間を止めて待ち、釣りに戻ったら続きから
   if (!fever) { if ((feverWait -= dt) <= 0) startFever(); }
   else if ((fever.t -= dt) <= 0) { fever.s.over = true; schools.splice(schools.indexOf(fever.s), 1); fever = null; feverWait = rnd(120, 360); toast('大型の群れは去った…', '#cfe0ff'); }
   $('fever').style.display = fever ? 'block' : 'none';

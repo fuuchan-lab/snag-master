@@ -1159,7 +1159,7 @@ let stale = [], swapT = 0, shownHour = -1;
 function changeCond(announce) {                                            // 時間帯か日が変わった: 魚を少しずつ入れ替える
   computeCond(); Object.assign(COUNT, cond.count); applySky(DUSK_FADE);
   stale = fish.filter(f => !f.school.fever && !f.school.over);
-  if (announce) toast(`${cond.period.name}になった（${cond.period.note}）`, '#ffd8a0');
+  if (announce) toast(strolling() ? `${cond.period.name}になった` : `${cond.period.name}になった（${cond.period.note}）`, '#ffd8a0');
 }
 function advance(hours) {
   const before = periodNow(), day = clock.day;
