@@ -159,6 +159,15 @@ function lightRock(to, m, w) {                                               // 
   rockSkin(to, x, z, .4, 48, 18, (u, v) => { const q = u * 6.2832, c = Math.cos(q), s = Math.sin(q), R = 8.5 * (1 + .16 * bump(c * 2, s * 2, 4)), e = v < .72 ? 1 - .42 * (v / .72) ** 1.4 : .58 * (1 - (v - .72) / .28); return [c * R * e, v < .72 ? -.7 + v / .72 * 4.2 + .25 * bump(c * 3, v * 6 + s, 2) : 3.5, s * R * .8 * e, v > .6 && v < .9 ? .55 * (bump(c * 4, s * 4, 1) > 0 ? 1 : .2) : 0]; });
   lighthouse(seaside[to], x, 3.3, z, 12.6, 1.25, '#ecebe4'); addBeacon(x, 12.6, z + 1.1, seaside[to], '255,240,200', 5, 2.2);
 }
+// 船の時刻表: 輪のどこを何秒に通るか。曲がる速さ(1秒の角度)に上限を設け、手前からゆっくり減速し、回り終えてから元の速さへ戻る
+function timetable(c, speed, [turn, brake]) {
+  const N = 1200, step = c.getLength() / N, v = new Float32Array(N), dirs = Array.from({ length: N }, (_, i) => c.getTangentAt(i / N)), time = new Float32Array(N + 1);
+  for (let i = 0; i < N; i++) { const a = dirs[(i + N - 2) % N], b = dirs[(i + 2) % N], w = Math.abs(Math.atan2(a.x * b.z - a.z * b.x, a.x * b.x + a.z * b.z)) / (4 * step); v[i] = Math.min(speed, turn / Math.max(w, 1e-5)); }
+  for (let i = 0; i < N * 2; i++) { const q = i % N, n = (q + 1) % N; v[n] = Math.min(v[n], Math.sqrt(v[q] * v[q] + 2 * brake * step)); }
+  for (let i = N * 2; i > 0; i--) { const q = i % N, n = (q + N - 1) % N; v[n] = Math.min(v[n], Math.sqrt(v[q] * v[q] + 2 * brake * step)); }
+  for (let i = 0; i < N; i++) time[i + 1] = time[i] + 2 * step / (v[i] + v[(i + 1) % N]);
+  return { time, lap: time[N] };
+}
 const traffic = [], seaIsles = [], cape = new THREE.Group(); seaside[2].add(cape); cape.position.copy(SEAWAY[2].off);   // cape: 砂浜の岬の木。砂浜の陸が出ている、船の上からだけ見せる
 {
   isle(2, -245, 58, 34, 15, [[-.4, 9, .28], [.1, 15, .24], [.52, 8, .2]], [[1.14, 3.4, 1.6], [-1.16, 4.4, 1.8]], [[.2, .22]], 5.3);
@@ -186,15 +195,17 @@ const traffic = [], seaIsles = [], cape = new THREE.Group(); seaside[2].add(cape
   for (const [to, type, speed, size, [x0, z0], [x1, z1], wide] of LANES) {
     addShip(type, 0, 0, 1, speed, size); const s = ships.pop(); seaside[to].add(s.g);
     const dx = x1 - x0, dz = z1 - z0, d = Math.hypot(dx, dz), nx = -dz / d * wide, nz = dx / d * wide, at = (u, w) => V(x0 + dx * u + nx * w, 0, z0 + dz * u + nz * w);
-    const c = new THREE.CatmullRomCurve3([at(0, 0), at(.33, 0), at(.67, 0), at(1, 0), at(1 + Math.abs(wide) / d * .5, .5), at(1, 1), at(.67, 1), at(.33, 1), at(0, 1), at(-Math.abs(wide) / d * .5, .5)], true, 'centripetal');
-    traffic.push(Object.assign(s, { to, c, k: 0, len: c.getLength(), mid: .5 * d, near: at(.5, 0) }));
+    const r = Math.abs(wide) / d * .5, bend = (u, out) => [0, .25, .5, .75, 1].map(k => at(u + out * r * Math.sin(Math.PI * k), .5 - .5 * out * Math.cos(Math.PI * k)));   // 端は半円で回る
+    const c = new THREE.CatmullRomCurve3([at(.33, 0), at(.67, 0), ...bend(1, 1), at(.67, 1), at(.33, 1), ...bend(0, -1)], true, 'centripetal'); c.arcLengthDivisions = 800;
+    traffic.push(Object.assign(s, { to, c, t: 0, len: c.getLength(), near: at(.5, 0) }, timetable(c, speed, type === 'fishing' ? [.2, .5] : [.032, .22])));
+    const q = V(0, 0, 0); let best = 1e9; for (let i = 0; i <= 200; i++) { const e = c.getPointAt(i / 200, q).distanceTo(s.near); if (e < best) { best = e; s.mid = s.time[i * s.time.length / 201 | 0]; } }
   }
 }
 function sailTraffic(dt) {                                                   // 島の明るさも時間帯に合わせる
   const l = sun.light * (1 - .45 * nightDeep.value); for (const m of seaIsles) m.material.color.setRGB(sun.tint.x * l, sun.tint.y * l, sun.tint.z * l);
   for (const s of traffic) {
-    s.k = (s.k + s.speed * dt / s.len) % 1;
-    const p = s.c.getPointAt(s.k), t = s.c.getTangentAt(s.k);
+    s.t = (s.t + dt) % s.lap; const n = s.time.length - 1; let a = 0, b = n; while (b - a > 1) { const m = a + b >> 1; if (s.time[m] <= s.t) a = m; else b = m; }
+    const k = (a + (s.t - s.time[a]) / (s.time[b] - s.time[a])) / n, p = s.c.getPointAt(k), t = s.c.getTangentAt(k);
     s.g.position.set(p.x, s.type === 'fishing' ? Math.sin(T * 1.6 + s.len) * .1 : 0, p.z); s.g.rotation.y = Math.atan2(-t.z, t.x);
     updateNavLights(s);
   }
@@ -241,7 +252,7 @@ function layOut() {                                                          // 
   const to = A === 3 ? B : A, spots = ride.c.getSpacedPoints(100), q = V(0, 0, 0); openSea(to);
   for (const s of traffic) if (s.to === to) {                                // すれ違う所に、船が着くころ一緒に来るように
     q.copy(s.near).add(sea.position); let best = 0; spots.forEach((p, i) => { if (p.distanceToSquared(q) < spots[best].distanceToSquared(q)) best = i; });
-    s.k = ((s.mid - s.speed * best / 100 * ride.total / 18) / s.len % 1 + 1) % 1;
+    s.t = ((s.mid - best / 100 * ride.total / 18) % s.lap + s.lap) % s.lap;
   }
   horizon.visible = false; harbor.hills.visible = true; scene.userData.fresh = true;
 }

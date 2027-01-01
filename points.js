@@ -985,7 +985,7 @@ function updateSurf(dt) {
 
 // ---------------- 沖を行く船 ----------------
 // 大きな船はゆっくり、小型の漁船は少し速く。端まで行ったら反対側からまた現れる
-const SEA = 430;                                                            // 船が折り返す左右の端
+const SEA = 480;                                                            // 船が折り返す左右の端
 const ships = [];
 // 夜の大型船は、霞も含めて暗い影にする(灯りは別の粒なので明るいまま)
 const hullDim = { value: 1 };
@@ -1077,6 +1077,7 @@ function updateShips(dt) {
     s.g.visible = inv.point !== 1;                                          // 河口は水門の先なので船は見えない
     let x = s.g.position.x + s.dir * s.speed * dt;
     if (x * s.dir > SEA) x = -SEA * s.dir;
+    const show = clamp((SEA - Math.abs(x)) / 80, 0, 1); if (show < 1 || s.faint) { s.faint = show < 1; if (!s.paints) { s.paints = new Set(); s.g.traverse(o => { if (o.isMesh) s.paints.add(o.material); }); } for (const m of s.paints) { m.transparent = show < 1; m.opacity = show; } }   // 端では、霞んで消え、霞んで現れる
     s.g.position.x = x; s.g.position.y = s.type === 'fishing' ? Math.sin(x * .9 + s.speed) * .08 : 0;
     updateNavLights(s);
   }
