@@ -175,11 +175,22 @@ const Beasts = (() => {
     // 爪: 1本の足に5本
     const claw = new THREE.MeshPhongMaterial({ color: 0xb9ab92, shininess: 60 }), cone = new THREE.ConeGeometry(.0085, .05, 7); cone.rotateZ(-2.1);
     for (const L of legs) for (let i = 0; i < 5; i++) { const m = mesh(L.low, cone, claw, (L.front ? .158 : .188) - (i - 2) ** 2 * .005, L.front ? -.282 : -.26, (i - 2) * .024); m.rotation.y = -(i - 2) * .13; }
-    // 胸の三日月: 毛先がぎざぎざの、細いV字
-    const tex = canvasTex(256, 64, c => { c.clearRect(0, 0, 256, 64); for (let i = 0; i < 1500; i++) { const x = Math.random() * 256, a = x / 128 - 1, w = 21 * (1 - a * a * .75), y = 30 + rnd(-1, 1) * w; c.strokeStyle = ['#cdbb98', '#bfa67c', '#d6c8aa', '#a98a5e'][i % 4]; c.lineWidth = rnd(1, 2.2); c.beginPath(); c.moveTo(x, y); c.lineTo(x + a * 5, y + rnd(4, 10)); c.stroke(); } }, 1, 1);
-    const pos = [], uv = [], idx = []; for (let i = 0; i <= 24; i++) { const a = i / 12 - 1, z = a * .15, y0 = -.075 + Math.abs(a) ** 1.5 * .1; for (const q of [-1, 1]) { const y = y0 + q * .034; pos.push(.963 + .11 * Math.sqrt(Math.max(0, 1 - (z / .235) ** 2)) - (y + .02) * .2, y, z); uv.push(i / 24, q > 0 ? 1 : 0); } }
-    for (let i = 0; i < 24; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); mesh(trunk, g, new THREE.MeshPhongMaterial({ map: tex, alphaTest: .4, shininess: 6, side: THREE.DoubleSide }));
+    // 胸の三日月: 毛先がぎざぎざの、細いV字。胸と首の毛並みの面に貼り付ける。首を曲げると面の形が変わるので、曲げ具合ごとに貼り直した形を用意して移り変わらせる
+    const tex = canvasTex(256, 64, c => { c.clearRect(0, 0, 256, 64); for (let i = 0; i < 1900; i++) { const x = Math.random() * 256, a = x / 128 - 1, w = 21 * (1 - a * a * .75), y = 30 + rnd(-1, 1) * w; c.strokeStyle = ['#cdbb98', '#bfa67c', '#d6c8aa', '#a98a5e'][i % 4]; c.lineWidth = rnd(1, 2.2); c.beginPath(); c.moveTo(x, y); c.lineTo(x + a * 5, y + rnd(4, 10)); c.stroke(); } }, 1, 1);
+    const NX = 20, NY = 3, LAYERS = 5, TILT = .6, co = Math.cos(TILT), si = Math.sin(TILT), ray = new THREE.Raycaster(), dir = V(-co, si, 0), skins = [first(trunk), first(neck)], ix = [], uv0 = [], uv = [], idx = []; trunk.parent.remove(trunk); const put = trunk.position.clone(), keep = neck.rotation.clone(); trunk.position.set(0, 0, 0); trunk.rotation.set(0, 0, 0);
+    for (let i = 0; i <= NX; i++) for (let j = 0; j <= NY; j++) { uv0.push(i / NX, j / NY); if (i < NX && j < NY) { const k = i * (NY + 1) + j; ix.push(k, k + 1, k + NY + 1, k + 1, k + NY + 2, k + NY + 1); } }
+    const wrap = bend => {                                                   // 首を bend だけ曲げた時の面に、斜め前の下から当てて写し取る
+      neck.rotation.set(0, 0, bend); trunk.updateMatrixWorld(true); const at = [], out = [], nor = [];
+      for (let i = 0; i <= NX; i++) for (let j = 0; j <= NY; j++) { const a = i / NX * 2 - 1, v = -.045 + Math.abs(a) ** 1.5 * .1 + (j / NY * 2 - 1) * .033, o = V(.9 + si * v + co, -.1 + co * v - si, a * .15); ray.set(o, dir); const hit = ray.intersectObjects(skins)[0]; at.push(...(hit ? hit.point : o.addScaledVector(dir, 1)).toArray()); }
+      const g0 = new THREE.BufferGeometry(); g0.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g0.setIndex(ix); g0.computeVertexNormals(); const N = g0.attributes.normal, flip = N.getX(NX / 2 * (NY + 1)) < 0 ? -1 : 1;
+      for (let k = 0; k < LAYERS; k++) { const h = .4 + .6 * k / (LAYERS - 1), L = .039 * h; for (let i = 0; i < N.count; i++) { const x = N.getX(i) * flip, y = N.getY(i) * flip, z = N.getZ(i) * flip; out.push(at[i * 3] + x * L - L * h * .5, at[i * 3 + 1] + y * L - L * h * .45, at[i * 3 + 2] + z * L); nor.push(x, y, z); } }
+      return [new THREE.Float32BufferAttribute(out, 3), new THREE.Float32BufferAttribute(nor, 3)];
+    };
+    const [flatP, flatN] = wrap(0), g = new THREE.BufferGeometry(); g.setAttribute('position', flatP); g.setAttribute('normal', flatN); g.morphAttributes.position = [wrap(-.38)[0], wrap(-.76)[0]];
+    for (let k = 0; k < LAYERS; k++) { uv.push(...uv0); for (const q of ix) idx.push(q + k * uv0.length / 2); } g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+    trunk.position.copy(put); neck.rotation.copy(keep); A.body.add(trunk);
+    const moon = mesh(trunk, g, new THREE.MeshPhongMaterial({ map: tex, alphaTest: .4, shininess: 6, side: THREE.DoubleSide, morphTargets: true })), pose = A.pose; moon.name = 'moon'; A.moon = moon;
+    A.pose = (...q) => { pose(...q); const b = clamp(-neck.rotation.z / .38, 0, 2); moon.morphTargetInfluences[0] = b < 1 ? b : 2 - b; moon.morphTargetInfluences[1] = Math.max(0, b - 1); };
     A.pose('stand', .01, 0); return A;
   }
   function boar(young) {
