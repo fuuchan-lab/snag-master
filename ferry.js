@@ -166,18 +166,67 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyS' || e.code === 'ArrowDown') setGear(ride.gear + 1);
 });
 
-// エンジンの音: 速いほど高く、大きく
-const engine = { o: null };
-function engineSound(v) {
-  if (!Snd.ctx) return;
-  const c = Snd.ctx, t = c.currentTime;
-  if (v === null) { if (engine.o) { engine.g.gain.setTargetAtTime(0, t, .15); engine.o.stop(t + .8); engine.o = null; } return; }
-  if (!engine.o) {
-    const o = engine.o = c.createOscillator(), f = c.createBiquadFilter(), g = engine.g = c.createGain();
-    o.type = 'sawtooth'; f.type = 'lowpass'; f.frequency.value = 260; g.gain.value = 0; o.connect(f).connect(g).connect(c.destination); o.start();
+// ---------------- エンジンの音 ----------------
+// 2気筒4ストロークの船外機。1回転に1度ずつ爆発する音を、止まっている時・中くらい・全速の3通り作っておき、回転数に合わせて混ぜる。
+// 遅い時は一発ずつ聞こえる「ポコポコ」、速い時はつながった「ブーン」になる。水を切る音も速さで変わる
+const ENGINE = [                                                            // 回転数, 爆発の数, ばらつき, 音の大きさ, [響きの高さ(Hz), 強さ, 消えるまでの秒], 排気のざらつき
+  { rpm: 950, fires: 32, rough: .34, level: .62, rings: [[92, 1, .05], [178, .9, .038], [340, 1, .022], [690, 1, .013], [1350, .6, .006]], hiss: .3, tail: .016 },
+  { rpm: 2700, fires: 64, rough: .14, level: .85, rings: [[118, .8, .03], [236, 1, .022], [465, 1, .014], [980, .8, .008], [1800, .4, .004]], hiss: .3, tail: .008 },
+  { rpm: 5200, fires: 128, rough: .06, level: 1, rings: [[172, .8, .018], [345, 1, .013], [760, .75, .008], [1650, .4, .005]], hiss: .24, tail: .004 }
+];
+const engine = { on: false, rpm: 950, wait: 0 };
+const rpmOf = v => Math.abs(v) < .5 ? 950 : 1450 + Math.abs(v) / TOP * 3900;  // 停止 950・微速 約2400・中速 約3700・全速 約5350
+function engineLoop(c, E) {                                                 // 継ぎ目なく繰り返せる音を一つ作る
+  const sr = c.sampleRate, n = Math.round(E.fires * 60 / E.rpm * sr), b = c.createBuffer(1, n, sr), d = b.getChannelData(0), gap = n / E.fires;
+  for (let k = 0; k < E.fires; k++) {
+    const at = Math.round((k + rnd(-.1, .1) * E.rough) * gap), hit = (k % 2 ? .82 : 1) * (1 + rnd(-E.rough, E.rough)), bend = 1 + rnd(-.05, .05) * E.rough * 3;   // 二つの気筒は少し音が違う
+    for (const [f, a, t] of E.rings) { const w = 6.2832 * f * bend / sr, fall = Math.exp(-1 / (t * sr)); let e = a * hit; for (let i = 0, m = Math.round(t * 6 * sr); i < m; i++, e *= fall) d[(at + i + n) % n] += e * Math.sin(w * i) * Math.min(1, i / 24); }
+    { let e = E.hiss * hit, soft = 0; const fall = Math.exp(-1 / (E.tail * sr)); for (let i = 0, m = Math.round(E.tail * 6 * sr); i < m; i++, e *= fall) { soft += (Math.random() * 2 - 1 - soft) * .35; d[(at + i + n) % n] += soft * e * 2; } }
   }
-  engine.o.frequency.setTargetAtTime(38 + Math.abs(v) * 2.4, t, .2); engine.g.gain.setTargetAtTime(.04 + Math.abs(v) * .002, t, .2);
+  let sum = 0; for (let i = 0; i < n; i++) sum += d[i] * d[i];
+  const k = .2 / Math.sqrt(sum / n); for (let i = 0; i < n; i++) d[i] = Math.tanh(d[i] * k * 1.6) / 1.6;   // 大きさをそろえ、とがりを丸める
+  return b;
 }
+function engineStart() {
+  const c = Snd.ctx, t = c.currentTime, E = engine, gain = (v, to) => { const g = c.createGain(); g.gain.value = v; g.connect(to); return g; }, filter = (type, f, to) => { const q = c.createBiquadFilter(); q.type = type; q.frequency.value = f; q.connect(to); return q; };
+  if (!E.loops || E.made !== c) { E.loops = ENGINE.map(e => engineLoop(c, e)); E.made = c; }
+  E.pan = c.createStereoPanner ? c.createStereoPanner() : c.createGain(); E.pan.connect(c.destination);
+  E.out = gain(0, E.pan); E.out.gain.setTargetAtTime(1, t, .12);
+  E.tone = filter('lowpass', 1200, E.out); const low = filter('highpass', 55, E.tone);
+  E.parts = E.loops.map(b => { const s = c.createBufferSource(), g = gain(0, low); s.buffer = b; s.loop = true; s.connect(g); s.start(t); return { s, g }; });
+  // 波を切る音: 船べりを流れる低い水音と、舳先が割る白波の「シャー」
+  const water = (type, f, q, from) => { const g = gain(0, E.pan), b = filter(type, f, g), w = c.createBufferSource(); b.Q.value = q; w.buffer = Snd.buf; w.loop = true; w.connect(b); w.start(t, from); E.parts.push({ s: w }); return { g, f: b }; };
+  E.flow = water('bandpass', 420, .6, .4); E.spray = water('bandpass', 2400, .45, 1.7); E.slap = 1;
+  E.on = true; E.rpm = 2000; E.way = 0; E.wait = 0;                           // かけた直後は少し吹け上がってから落ち着く
+}
+function engineSound(want, v, dt) {                                          // want: レバーの速さ, v: 今の速さ。want が null なら止める
+  const c = Snd.ctx, E = engine; if (!c) return;
+  if (want === null) { if (E.on) { const t = c.currentTime; for (const g of [E.out, E.flow.g, E.spray.g]) { g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, .14); } for (const p of E.parts) p.s.stop(t + .9); E.on = false; } return; }
+  if (document.hidden) return;
+  if (!E.on) engineStart();
+  const way = Math.abs(want) < .5 ? 0 : Math.sign(want);
+  if (way !== E.way) { E.way = way; Snd.noise(520, .16, .09); }                // 前進・停止・後進の切り替わりで「ガコン」
+  const goal = rpmOf(want); E.rpm += (goal - E.rpm) * (1 - Math.exp(-dt / (goal > E.rpm ? .55 : .38)));
+  if ((E.wait -= dt) > 0) return; E.wait = .05;
+  const t = c.currentTime, r = E.rpm * (1 + Math.sin(T * 2.7) * .012 * (v / TOP)), set = (p, x, s) => p.setTargetAtTime(x, t, s || .06), power = clamp((r - 950) / 4400, 0, 1), fast = clamp(Math.abs(v) / TOP, 0, 1);
+  const u = r < 2700 ? clamp((r - 1250) / 1100, 0, 1) : 1 + clamp((r - 3000) / 1500, 0, 1), vol = .3 + .24 * power;   // u: 0 低い音 〜 1 中くらい 〜 2 高い音
+  ENGINE.forEach((e, i) => { set(E.parts[i].s.playbackRate, r / e.rpm); set(E.parts[i].g.gain, vol * e.level * Math.sqrt(clamp(1 - Math.abs(u - i), 0, 1))); });
+  set(E.tone.frequency, 1300 + 3600 * power);
+  const swell = Math.sin(T * 4.3 + 1);                                        // 船の縦揺れと同じ波(placeShip)
+  set(E.flow.f.frequency, 320 + 420 * fast); set(E.flow.g.gain, (.035 + .2 * fast) * (1 + .3 * Math.sin(T * 2.7)));
+  set(E.spray.f.frequency, 1700 + 1700 * fast); set(E.spray.g.gain, .17 * fast ** 1.5 * (1 - .45 * swell));
+  if (swell < -.6 && E.slap > -.6 && fast > .12) waterSlap(fast * rnd(.6, 1.15));   // 舳先が波に落ちて「ザッ」
+  E.slap = swell;
+  if (E.pan.pan) set(E.pan.pan, -.35 * Math.sin(yaw - ride.h));               // 船尾で鳴っているので、横を向くと片側から聞こえる
+}
+function waterSlap(k) {
+  const c = Snd.ctx, t = c.currentTime;
+  for (const [type, f, vol, up, down] of [['bandpass', 260, .3, .02, .1], ['bandpass', 1900, .2, .045, .2]]) {
+    const s = c.createBufferSource(), q = c.createBiquadFilter(), g = c.createGain(); s.buffer = Snd.buf; q.type = type; q.frequency.value = f * rnd(.85, 1.2); q.Q.value = .6;
+    g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(vol * k, t + up); g.gain.setTargetAtTime(0, t + up, down / 2.5); s.connect(q).connect(g).connect(engine.pan); s.start(t, Math.random() * 2); s.stop(t + up + down * 3);
+  }
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) engineSound(null); });
 
 // 乗り場の船は、乗っている間は消しておく
 function hideMoored() { for (const d of harbor.ferries) d.g.visible = !(ride && ride.ends.some(e => e.at === d.at && e.exit === d.exit)); }
@@ -232,7 +281,7 @@ function rideStep(dt) {                                                      // 
   let want = ride.fade ? 0 : GEARS[ride.gear][1];
   const left = want >= 0 ? ride.total - ride.s : ride.s; want = clamp(want, -2 - left * .5, 2 + left * .5);   // 乗り場の手前でゆるめる
   if (!ride.fade) { ride.v += clamp(want - ride.v, -14 * dt, 8 * dt); ride.s = clamp(ride.s + ride.v * dt, 0, ride.total); }
-  placeShip(dt); engineSound(ride.v);
+  placeShip(dt); engineSound(want, ride.v, dt);
   if (!ride.fade) {
     if (ride.s >= ride.total - .3 && ride.v > 0) leaveShip(true);
     else if (ride.s <= .3 && ride.v < 0) leaveShip(false);
