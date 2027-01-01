@@ -106,6 +106,7 @@
   #title{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(5,14,22,.55)}
   #title div{background:rgba(8,18,26,.92);border-radius:14px;padding:22px 30px;max-width:440px;text-align:center;line-height:1.8}
   #title h1{margin:0 0 6px;font-size:30px}
+  #mark{display:block;width:96px;height:96px;margin:0 auto 8px;filter:drop-shadow(0 6px 14px rgba(0,0,0,.5))}@media (max-height:500px){#mark{width:56px;height:56px;margin-bottom:2px}}
   #title button{font-size:18px;padding:8px 36px;margin-top:8px}
   #lang{background:transparent;border:1px solid rgba(255,255,255,.45)}
   #title #lang{font-size:13px;padding:4px 14px}
@@ -213,6 +214,7 @@
 <div id="redflash"></div>
 <div id="meter"><div id="pips"></div><div id="bar"><div id="zone"></div><div id="needle"></div></div></div>
 <div id="title"><div>
+  <img id="mark" src="icons/icon-192.png" alt="" width="96" height="96" onerror="this.remove()">
   <h1>スナッグ・マスター</h1>
   港に集まるボラの群れへ仕掛けを投げ込み、<br>針の上を通った瞬間にシャクってひっかけよう。<br>
   <button id="start">はじめる</button>
