@@ -51,6 +51,30 @@
   #points .times button{text-align:center;padding:6px 2px}
   #points button.now{outline:2px solid #ffd23c}
   #points button[data-i=close]{text-align:center;background:#46545c}
+  #veil{position:fixed;inset:0;z-index:3;display:flex;align-items:center;justify-content:center;background:#071219;font-size:24px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .4s}
+  #veil.on{opacity:1;pointer-events:auto}
+  #mapbtn{position:fixed;right:12px;bottom:234px;display:none}
+  body.walking #mapbtn{display:block}
+  #gears{position:fixed;left:12px;bottom:40px;display:none;width:150px;padding:8px;border-radius:12px;background:rgba(8,18,26,.72);z-index:2}
+  #gears button{display:block;width:100%;margin:4px 0;padding:9px 6px;font-size:16px;touch-action:manipulation}
+  #gears button.now{background:#d9571e;outline:2px solid #ffd23c}
+  #gears #rideskip{margin-top:10px;background:#46545c;font-size:13px;padding:7px 6px}
+  #ridegoal{font-size:13px;text-align:center;line-height:1.5}
+  body.sailing #gears{display:block}
+  body.sailing #pad,body.sailing #mapbtn,body.sailing #stop,body.sailing #side,body.sailing #help{display:none!important}
+  #map{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(5,14,22,.6);z-index:4}
+  #map>div{background:rgba(8,18,26,.95);border-radius:14px;padding:12px;width:min(780px,96vw);max-height:96vh;overflow:auto;text-align:center}
+  #map h2{margin:0 0 6px;font-size:20px}
+  .chart{display:block;width:100%;max-height:70vh;border-radius:10px}
+  #map p{margin:8px 0;font-size:13px;line-height:1.6}
+  .chart text{fill:#fff;font-size:25px;font-weight:700;text-anchor:middle;pointer-events:none}
+  .chart text.small{font-size:20px;font-weight:500}
+  .chart .place{cursor:pointer}
+  .chart .place rect{fill:rgba(8,18,26,.72);stroke:rgba(255,255,255,.35)}
+  .chart .place.now rect{stroke:#ffd23c;stroke-width:4}
+  .chart .place circle{fill:#1f6f8b;stroke:#fff;stroke-width:3}
+  .chart .ferry{fill:none;stroke:#fff;stroke-width:4;stroke-dasharray:4 9;stroke-linecap:round}
+  .chart .me{fill:#ff5a3c;stroke:#fff;stroke-width:3}
   #suna{position:fixed;left:50%;top:56px;transform:translateX(-50%);display:none;padding:5px 16px;border-radius:18px;background:rgba(30,110,150,.9);font-weight:700;font-size:14px;white-space:nowrap;pointer-events:none}
   #msg{position:fixed;left:50%;top:22%;transform:translateX(-50%);font-size:24px;font-weight:700;text-shadow:0 2px 6px #000;pointer-events:none;white-space:nowrap;transition:opacity .4s;opacity:0}
   #meter{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);width:300px;display:none;pointer-events:none;text-align:center;color:#ffd24a;font-weight:700;font-size:14px;text-shadow:0 1px 3px #000}
@@ -81,6 +105,7 @@
   body.touch #move{right:6px;bottom:62px}
   body.touch #home{right:6px;bottom:112px;font-size:12px;padding:8px 10px}
   body.touch.walking #home{bottom:62px}
+  body.touch #mapbtn{right:6px;bottom:106px;font-size:13px;padding:10px 18px}
   body.touch #retrieve{right:6px;bottom:112px;font-size:15px;padding:12px 20px}
   body.touch #goleft,body.touch #goright{bottom:12px;width:56px;height:52px;font-size:20px}
   body.touch #goleft{left:6px}
@@ -148,6 +173,8 @@ addEventListener('error', e => {
 <script src="walk.js"></script>
 <script src="foliage.js"></script>
 <script src="points.js"></script>
+<script src="world.js"></script>
+<script src="ferry.js"></script>
 <script src="optimize.js"></script>
 <script src="events.js"></script>
 <script src="shadows.js"></script>

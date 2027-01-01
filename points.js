@@ -324,7 +324,7 @@ function rowBoat(parent, x, z) {                                             // 
       const many = (n, f) => Array.from({ length: n }, f);
       Foliage.scatter(beach, 'grass', many(110, onSide(9, 20, -70, -2, () => rnd(.8, 1.4))));
       Foliage.scatter(beach, 'rock', many(14, onSide(-.6, 1.6, -60, -6, () => rnd(.3, .9))));
-      Foliage.plant(beach, 'pine', many(34, () => { const d = rnd(22, 52), z = rnd(-2, 29); const x = side * (shoreX(z) + d); return { x, y: coastH(x, z) - .15, z, h: rnd(2.8, 5) }; }));   // 左右の端の松林
+      Foliage.plant(beach, 'pine', many(34, () => { const d = rnd(22, 52), z = rnd(-2, 29); const x = side * (shoreX(z) + d); return { x, y: coastH(x, z) - .15, z, h: rnd(2.8, 5) }; }).filter(p => side < 0 || Math.abs(p.z - 23) > 3.6));   // 左右の端の松林(東は、河口へ抜ける小道をあける)
       Foliage.scatter(beach, 'drift', many(9, onSide(2, 8, -55, -3, () => rnd(.9, 1.5))));                      // 打ち上げられた流木
     }
     const backY = z => DECK + Math.max(0, z - 34) * .16;                    // 浜の奥は陸が続き、少しずつ高くなる
@@ -429,7 +429,7 @@ function rowBoat(parent, x, z) {                                             // 
     const put = (px, py, pz) => { for (const d of dirs) { const m = add(leg, tetSkinc0bdb1, px + d.x * .65 * K, py + d.y * .65 * K, pz + d.z * .65 * K, lot); m.scale.setScalar(K); m.quaternion.setFromUnitVectors(up, d); } };
     for (let i = 0; i < rows; i++) for (let j = 0; j < n; j++) { const u = (i - (rows - 1) / 2) * ACROSS, v = (j - (n - 1) / 2) * ALONG; put(u, FOOT, v); if (i < rows - 1 && j < n - 1) put(u + UP[0], FOOT + UP[1], v + UP[2]); }
   };
-  for (const x of [-15.6, 0, 15.6]) yard(x, 19.6, Math.PI / 2, 3, 5);          // 奥
+  for (const x of [-16.6, 16.6]) yard(x, 19.6, Math.PI / 2, 3, 5); for (const s of [-1, 1]) yard(s * 5.1, 19.6, Math.PI / 2, 3, 2);   // 奥。中央は、船着き場への通り道
   for (const s of [-1, 1]) yard(s * 23.6, 7.9, s > 0 ? 0 : Math.PI, 3, 5);     // 左右
   for (let x = -18; x <= 18; x += 3) { if (Math.abs(x) < 4) continue; add(cylg(.04, .04, .9, 8), phong(0xaab2b8, 80), x, DECK + .45, .55, offshore); }
   for (const s of [-1, 1]) add(box(14, .06, .06), phong(0xaab2b8, 80), s * 11, DECK + .9, .55, offshore);
@@ -717,6 +717,7 @@ function updateLand() {
   scenery.forEach((g, i) => { g.visible = i === inv.point; });
   harbor.quay.visible = !look.beach; harbor.decor.visible = inv.point === 0; harbor.slab.visible = inv.point !== 1;
   harbor.boats.visible = look.boats; harbor.wall.visible = look.wall;
+  if (harbor.southRange) { harbor.southRange(); seaBed(); }
   findThings(area, [scenery[inv.point], harbor.quay, harbor.decor]);
   for (const P of pets) {
     P.a.g.visible = !(look.beach && P.type === 'cat');
@@ -761,9 +762,10 @@ function showPoints(on) {
   if (!on) return;
   charge = null; drawPower();
   $('points').innerHTML = `<div><h2>ポイントと時間</h2><p>${window.clockHtml}<br><small>時間帯：${cond.period.note}／今日：${cond.day.note}</small></p><div class="times">` + PERIODS.map((p, i) =>
-    `<button data-t="${i}" ${p === cond.period ? 'class="now"' : ''}><b>${p.name}</b><br><small>${p.from}時〜</small></button>`).join('') + '</div>' + POINTS.map((p, i) =>
+    `<button data-t="${i}" ${p === cond.period ? 'class="now"' : ''}><b>${p.name}</b><br><small>${p.from}時〜</small></button>`).join('') + '</div>' + mapSvg() + POINTS.map((p, i) =>
     `<button data-i="${i}" ${p === point ? 'class="now"' : ''}><b>${p.name}</b>${p === point ? '（今ここ）' : ''}<br>釣れやすさ ${stars(p.ease)}　多いサイズ：${p.many}<br><small>${p.note}</small></button>`).join('') +
     '<button data-i="close">閉じる</button></div>';
+  bindMap($('points'), i => { showPoints(false); if (POINTS[i] !== point) setPoint(i); });
   for (const b of $('points').querySelectorAll('button')) b.onclick = () => {
     const i = b.dataset.i;
     if (b.dataset.t !== undefined) { setTime(+b.dataset.t); showPoints(true); return; }
@@ -1079,6 +1081,7 @@ const lamps = [];
     const pool = add(new THREE.CircleGeometry(3.4, 32), new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), in_ * 1.1, .025, 0, g); pool.rotation.x = -Math.PI / 2;
     lamps.push({ bulb, glow, pool });
   };
+  harbor.mercury = mercury;                                                  // つなぐ道の街灯にも使う(world.js)
   for (const [x, z] of [[-24, 11.6], [-13, 2.3], [-2, 11.6], [13, 2.3], [24, 11.6]]) mercury(harbor.decor, x, DECK, z, Math.sign(-x) || 1, 0);   // 腕は岸壁の中ほどへ
   const [, river, , offshore] = scenery;
   for (let x = -20; x <= 20; x += 8) mercury(river, x, 5.37, -44.6, 0, 1, .6);   // 水門の上の通路

@@ -1395,7 +1395,7 @@ function step(dt) {
     Snd.gull(clamp((dx * Math.cos(yaw) - dz * Math.sin(yaw)) / d, -1, 1), clamp(2.5 / d, .05, .16));
   }
   waterMat.uniforms.time.value = sky.material.uniforms.time.value = T;
-  for (const b of bobbing) { b.g.position.y = Math.sin(T * 1.25 + b.ph) * .15; b.g.rotation.z = Math.sin(T * .95 + b.ph) * .09; b.g.rotation.x = Math.sin(T * 1.45 + b.ph * 1.7) * .045; }
+  for (const b of bobbing) { const k = b.calm || 1; b.g.position.y = Math.sin(T * 1.25 + b.ph) * .15 * k; b.g.rotation.z = Math.sin(T * .95 + b.ph) * .09 * k; b.g.rotation.x = Math.sin(T * 1.45 + b.ph * 1.7) * .045 * k; }
   moorShips();                                                             // 船の揺れに合わせて綱も動く
   for (const g of gulls) {
     g.a += g.sp * dt; g.g.position.set(Math.cos(g.a) * g.r, g.h, g.cz + Math.sin(g.a) * g.r * .6);

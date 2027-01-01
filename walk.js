@@ -2,16 +2,22 @@
 'use strict';
 // 場所ごとの歩ける範囲と建物（solid は x0,x1,z0,z1）
 const AREAS = [
-  { x0: -29, x1: 29, z0: .75, z1: 29, solid: [[-20, -8, 12.2, 19.8], [8, 18, 18, 24], [-6, -2, 9.4, 10.8], [13, 15.4, 5, 6.6]] },   // 漁港: 倉庫・小屋・荷物
-  { x0: -20, x1: 20, z0: .75, z1: 4.25, solid: [] },                                                                                 // 河口: 橋の上
-  { x0: -23, x1: 23, z0: -1.1, z1: 24, solid: [[8, 16, 12, 17], [-12.5, -9, 5, 7]] },                                              // 砂浜: 海の家・舟
-  { x0: -19, x1: 19, z0: .75, z1: 14, solid: [] },                                                             // 消波ブロック
-  { x0: -22, x1: 22, z0: .75, z1: 19.5, solid: [[9, 17, 12, 18], [-16, -9, 13.8, 19]] }                                            // 火力発電所: 変圧器・機器
+  { x0: -55, x1: 55, z0: .75, z1: 29, roam: 28, lanes: [[-70, -50, 24.2, 29], [50, 70, 24.2, 29]], solid: [[-48.4, -35.6, 11.2, 19], [34.6, 49.4, 11.2, 19], [-20, -8, 12.2, 19.8], [8, 18, 18, 24], [-6, -2, 9.4, 10.8], [13, 15.4, 5, 6.6]] },   // 漁港: 倉庫・小屋・荷物
+  { x0: -20, x1: 20, z0: .75, z1: 4.25, lanes: [[-60, -19, .75, 4.25], [19, 60, .75, 4.25]], solid: [] },                                                                                 // 河口: 橋の上
+  { x0: -23, x1: 23, z0: -1.1, z1: 24, lanes: [[22, 60, 21.2, 24.8], [-22.4, -20.6, -12, -1], [-22.4, -19, -12, -8.9]], solid: [[8, 16, 12, 17], [-12.5, -9, 5, 7]] },                                              // 砂浜: 海の家・舟
+  { x0: -19, x1: 19, z0: .75, z1: 14, lanes: [[-1.5, 1.5, 13, 29], [-16, 16, 24.4, 29.6]], solid: [] },                                                             // 消波ブロック
+  { x0: -22, x1: 28, z0: .75, z1: 19.5, roam: 22, lanes: [[-60, -21, 5.9, 10.1], [-22.5, -20.9, -1.45, .8], [-29.2, -22.4, -1.45, -.35]], solid: [[9, 17, 12, 18], [-16, -9, 13.8, 19]] }                                            // 火力発電所: 変圧器・機器
 ];
 let area = AREAS[0];
-const groundY = z => area === AREAS[2] && z < 2.2 ? -.6 + (z + 3.5) / 5.7 * 2.1 : DECK;   // 砂浜は波打ち際へ下る
+const PIER = .9, PIER_X = -21.5;                                                            // 砂浜の桟橋の高さ
+const QUAY = { top: -22.5, foot: -25.5, y: .36 };                              // 発電所の船着場: 岸壁から下りる階段の上と下、床の高さ
+const groundY = (z, x = 0) => area === AREAS[4] && z < .05 && x < -20.5 ? QUAY.y + (DECK + .13 - QUAY.y) * clamp((x - QUAY.foot) / (QUAY.top - QUAY.foot), 0, 1) :
+  area === AREAS[2] && z < .57 && x > PIER_X - 1.1 && x < PIER_X + (z < -8.6 ? 2.7 : 1.1) ? PIER : area === AREAS[2] && z < 2.2 ? -.6 + (z + 3.5) / 5.7 * 2.1 : DECK;   // 砂浜は波打ち際へ下る
 const spot = { x: 0, z: 4 };
-const blocked = (x, z, r = .3) => x < area.x0 || x > area.x1 || z < area.z0 || z > area.z1 ||
+// 歩けるのは、場所の範囲と、となりの場所へ続く道(lanes)の上。生き物は roam(横の幅)の内側で暮らす
+const inside = (x, z) => (x >= area.x0 && x <= area.x1 && z >= area.z0 && z <= area.z1) || area.lanes.some(b => x > b[0] && x < b[1] && z > b[2] && z < b[3]);
+const roam = s => s * Math.min(area.x1, area.roam || 99);
+const blocked = (x, z, r = .3) => !inside(x, z) ||
   area.solid.some(b => x > b[0] - .3 && x < b[1] + .3 && z > b[2] - .3 && z < b[3] + .3) ||
   area.things.some(b => x > b[0] - r && x < b[1] + r && z > b[2] - r && z < b[3] + r);
 const PET_R = .42;                                                          // 生き物の体の大きさ(頭や尾が物に入らないように)
@@ -21,7 +27,7 @@ function findThings(a, roots) {
   const list = [], one = new THREE.Box3(), m = new THREE.Matrix4();
   const take = b => {
     const w = b.max.x - b.min.x, d = b.max.z - b.min.z, x = (b.min.x + b.max.x) / 2, z = (b.min.z + b.max.z) / 2, y = groundY(z);
-    if (b.max.x < a.x0 || b.min.x > a.x1 || b.max.z < a.z0 || b.min.z > a.z1) return;
+    if (b.max.x < -70 || b.min.x > 70 || b.max.z < a.z0 || b.min.z > 30) return;
     if (b.max.y < y + .16 || b.min.y > y + .8) return;                        // 低いものはまたげる。高いものは下をくぐれる
     if (Math.max(w, d) < .07 || Math.min(w, d) > 3) return;                   // 草の茎は通れる。地面や建物は対象外
     list.push([b.min.x, b.max.x, b.min.z, b.max.z]);
@@ -201,7 +207,7 @@ function flyPet(P, dt) {
     if (Y.t > 7) {
       dropFood(Y.F); Y.t = 0;
       let x = Y.x, z = Y.z;
-      for (let k = 0; k < 30; k++) { const a = rnd(area.x0 + 1, area.x1 - 1), b = rnd(1.2, Math.min(12, area.z1 - .3)); if (!blocked(a, b, PET_R)) { x = a; z = b; break; } }
+      for (let k = 0; k < 30; k++) { const a = rnd(roam(-1) + 1, roam(1) - 1), b = rnd(1.2, Math.min(12, area.z1 - .3)); if (!blocked(a, b, PET_R)) { x = a; z = b; break; } }
       Y.back = { x, z, from: { x: P.x, z: P.z, alt: P.alt } };
     }
   } else {
@@ -402,7 +408,7 @@ function shift(P, dx, dz) { if (blocked(P.x + dx, P.z + dz, PET_R)) return false
 function bounce(P, nx, nz) {                                                // nx, nz の方へ跳ねる
   P.kick = { t: 0, x: nx, z: nz }; P.bumpWait = 1.1;
   if (P.food) { P.state = 'walk'; P.food.arrived = false; }                  // 食べている途中なら、あとで魚の所へ戻る
-  else { P.state = 'walk'; P.t = 2.5; P.tx = clamp(P.x + nx * 1.6, area.x0 + .5, area.x1 - .5); P.tz = clamp(P.z + nz * 1.6, area.z0 + .5, area.z1 - .5); }
+  else { P.state = 'walk'; P.t = 2.5; P.tx = clamp(P.x + nx * 1.6, roam(-1) + .5, roam(1) - .5); P.tz = clamp(P.z + nz * 1.6, area.z0 + .5, area.z1 - .5); }
 }
 function collidePets(bumping) {
   const list = pets.filter(P => P.a.g.visible && !P.fly && !(P.food && P.food.held));
@@ -462,13 +468,13 @@ function updatePets(dt) {
       else goTo(P, spot.x, spot.z, 0, dt, 9);
       if ((P.voice -= dt) <= 0) { P.voice = rnd(4, 9); cat ? Snd.meow(.1) : P.type === 'gull' && Snd.gull(0, .08); }
     } else if (P.type === 'gull' && walking && dist < 1.3) {                  // 手ぶらで近づくと逃げる（ウは逃げない）
-      P.state = 'walk'; P.t = 2; P.tx = clamp(P.x * 2 - spot.x * 1 + rnd(-1, 1), area.x0, area.x1); P.tz = clamp(P.z * 2 - spot.z + rnd(-1, 1), area.z0, area.z1);
+      P.state = 'walk'; P.t = 2; P.tx = clamp(P.x * 2 - spot.x * 1 + rnd(-1, 1), roam(-1), roam(1)); P.tz = clamp(P.z * 2 - spot.z + rnd(-1, 1), area.z0, area.z1);
       mode = goTo(P, P.tx, P.tz, 2.2, dt, .1) ? mode : 'walk';
     } else {
       if (cat) catVoice(P, dt);
       if (P.t <= 0) {
         if (P.state === 'walk' || Math.random() < .45) { P.state = 'idle'; P.t = rnd(3, 9); }
-        else { P.state = 'walk'; P.t = rnd(3, 7); P.tx = clamp(P.x + rnd(-5, 5), area.x0 + 1, area.x1 - 1); P.tz = clamp(P.z + rnd(-4, 4), 1.2, Math.min(12, area.z1 - .3)); }
+        else { P.state = 'walk'; P.t = rnd(3, 7); P.tx = clamp(P.x + rnd(-5, 5), roam(-1) + 1, roam(1) - 1); P.tz = clamp(P.z + rnd(-4, 4), 1.2, Math.min(12, area.z1 - .3)); }
       }
       if (P.state === 'walk') mode = goTo(P, P.tx, P.tz, cat ? .65 : .4, dt, .15) ? mode : 'walk';
     }
@@ -479,7 +485,7 @@ function updatePets(dt) {
   collidePets(true);
   for (const P of pets) {
     const hop = P.fly ? P.alt : P.kick ? Math.sin(Math.PI * Math.min(1, P.kick.t / KICK_TIME)) * .32 : 0;
-    P.a.g.position.set(P.x, groundY(P.z) + hop, P.z); P.a.g.rotation.y = P.h;
+    P.a.g.position.set(P.x, groundY(P.z, P.x) + hop, P.z); P.a.g.rotation.y = P.h;
     if (P.a.gape) { const F = P.food || (P.fly && P.fly.F); P.a.gape(...(F && F.open && F.m.parent === P.a.head ? F.open : [0, 0])); }
   }
 }
@@ -511,15 +517,15 @@ function feed(index) {
 let shownNear = null;
 function setWalking(on) {
   if (!playing || walking === on) return;
+  endVoyage(); showMap(false);
   walking = on; document.body.classList.toggle('walking', on); charge = null; drawPower(); clearRig(); updateLand();
   if (thief && thief.mode === 'hand') { thief.mode = 'leave'; thief.t = 0; }
-  if (on) { spot.x = px; spot.z = 1.6; yaw = Math.PI; pitch = -.3;
-    for (let k = 1; blocked(spot.x, spot.z) && k < 60; k++) spot.x = px + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * .25; }   // 物の上に立たない
+  if (on) { spot.x = px; spot.z = 1.6; yaw = Math.PI; pitch = -.3; standClear(); }
   else { px = clamp(spot.x, -12, 12); yaw = 0; pitch = -.38; }
   hand.visible = !on; $('move').style.display = on ? 'none' : ''; showPoints(false); $('layers').style.display = on ? 'none' : ''; $('pad').style.display = on ? 'grid' : 'none';
   $('stop').textContent = on ? '釣りに戻る' : '中止（エリア散策）';
   $('help').innerHTML = on
-    ? 'W A S D / 矢印ボタン：歩く（Shift：走る）　Q E / ドラッグ：向きを変える<br>近くの生き物に、魚籠の魚をあげられる（F：新しい1匹）<br>R / 右下のボタン：釣りに戻る'
+    ? 'W A S D / 矢印ボタン：歩く（Shift：走る）　Q E / ドラッグ：向きを変える<br>近くの生き物に、魚籠の魚をあげられる（F：新しい1匹）<br>道の端まで歩くと、となりの場所へ行ける（M：地図）<br>R / 右下のボタン：釣りに戻る'
     : fishingHelp;
   shownNear = null; renderUI();
 }
@@ -535,8 +541,14 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyR' && !e.repeat && !e.ctrlKey && !e.metaKey) setWalking(!walking);
   if (e.code === 'KeyF' && walking) feed(inv.bag.length - 1);
 });
+function standClear() {                                                      // 物の上に立たない
+  const x = spot.x;
+  for (let k = 1; blocked(spot.x, spot.z) && k < 60; k++) spot.x = x + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * .25;
+}
 function walkStep(dt) {
-  const go = (...c) => c.some(k => keys[k] || pad[k]) ? 1 : 0;
+  if (rideStep(dt)) return;
+  const busy = voyageStep(dt) || mapBox.style.display === 'flex';
+  const go = (...c) => !busy && c.some(k => keys[k] || pad[k]) ? 1 : 0;
   yaw += (go('KeyQ', 'TurnLeft') - go('KeyE', 'TurnRight')) * 1.8 * dt;       // 旋回(Q / E): 1秒で約100度。キーはレイメイと同じ配列
   const f = go('KeyW', 'ArrowUp') - go('KeyS', 'ArrowDown'), s = go('KeyD', 'ArrowRight') - go('KeyA', 'ArrowLeft');
   if (f || s) {
@@ -544,11 +556,12 @@ function walkStep(dt) {
     const nx = spot.x + (fx * f - fz * s) * k, nz = spot.z + (fz * f + fx * s) * k;
     if (!blocked(nx, spot.z)) spot.x = nx;
     if (!blocked(spot.x, nz)) spot.z = nz;
+    checkExits();
   }
-  camera.position.set(spot.x, groundY(spot.z) + EYE - DECK, spot.z); camera.rotation.set(pitch, yaw, 0); camera.updateMatrixWorld();
+  camera.position.set(spot.x, groundY(spot.z, spot.x) + EYE - DECK, spot.z); camera.rotation.set(pitch, yaw, 0); camera.updateMatrixWorld();
 }
 function walkUI() {                                                          // 近くの相手が変わった時だけ描き直す
   if (!walking) return;
-  const P = nearestPet(), key = P ? P.name : '';
+  const P = ride ? null : nearestPet(), key = P ? P.name : '';
   if (key !== shownNear) { shownNear = key; renderUI(); }
 }

@@ -1,0 +1,329 @@
+// 5つの場所をつなぐ: 海沿いの道、渡船、案内板、地図。どの場所も正面が北なので、左が西、右が東
+'use strict';
+// 湾を囲む輪: 砂浜(西) ― 河口の橋 ― 漁港(南) ― 火力発電所(東) は道で、発電所 ― 沖の消波ブロック(北東) ― 砂浜 は渡船でつながる
+// at: 足を踏み入れると移る範囲 [x0, x1, z0, z1]、start: その口から出てきた時に立つ所 [x, z, 向き]
+const WEST = Math.PI / 2, EAST = -Math.PI / 2, SOUTH = Math.PI;
+const EXITS = [
+  { west: { to: 1, out: 'east', at: [-70, -62, 20, 30], start: [-58, 26.6, EAST] }, east: { to: 4, out: 'west', at: [62, 70, 20, 30], start: [58, 26.6, WEST] } },
+  { west: { to: 2, out: 'east', at: [-60, -44.5, 0, 5], start: [-40, 2.5, EAST] }, east: { to: 0, out: 'west', at: [44.5, 60, 0, 5], start: [40, 2.5, WEST] } },
+  { east: { to: 1, out: 'west', at: [46.5, 60, 18, 28], start: [42, 23, WEST] }, ferry: { to: 3, out: 'ferryWest', at: [-23, -18, -12, -9.9], start: [-21.5, -6.5, SOUTH] } },
+  { ferryEast: { to: 4, out: 'ferry', at: [10.9, 13.1, 28.5, 30], start: [12, 26, 0] }, ferryWest: { to: 2, out: 'ferry', at: [-13.1, -10.9, 28.5, 30], start: [-12, 26, 0] } },
+  { west: { to: 0, out: 'east', at: [-60, -44.5, 2, 14], start: [-40, 8, EAST] }, ferry: { to: 3, out: 'ferryEast', at: [-30, -27, -1.6, -.2], start: [-26, -.9, EAST] } }
+];
+
+// ---------------- 渡しのボート ----------------
+// 船外機つきのアルミ艇(長さ約3.9m): 紺の船べり、銀の船底とふち、灰色の内側、腰掛け3つ。舳先は +x
+function skiff(g) {
+  const L = 3.9, N = 36, blue = phong(0x16308c, 110), silver = phong(0xc3c9cd, 110), inner = lam(0xc4c9c8, { side: THREE.DoubleSide }), seat = phong(0xb4baba, 30), dark = phong(0x1c1f22, 50), cowl = phong(0xa3a6a2, 45);
+  inner.userData.noShadow = true;                                            // 薄い板の内側に、外板の影のしま模様を出さない
+  blue.side = silver.side = seat.side = THREE.DoubleSide;
+  const sq = (k, p) => Math.pow(Math.max(0, k), p);
+  const wide = u => .76 * (.93 + .07 * Math.min(1, u * 4)) * Math.sqrt(Math.max(0, 1 - sq((u - .38) / .62, 2.6))), low = u => .62 * Math.sqrt(Math.max(0, 1 - sq((u - .25) / .75, 2)));
+  const top = u => .47 + .2 * u * u, keel = u => -.16 + .5 * sq((u - .62) / .38, 2.4), chine = u => keel(u) + .1 + .05 * u;
+  // k: 0 船底の中央、1 船底の角、2 ふち。inset は板の厚み
+  const at = (u, k, s, inset) => {
+    const x = -L / 2 + L * u - (2 - k) * .2 * sq(u, 5), a = k <= 1 ? [0, keel(u), low(u), chine(u)] : [low(u), chine(u), wide(u), top(u)], t = k <= 1 ? k : k - 1;
+    return [x - (u > .9 ? inset : 0), a[1] + (a[3] - a[1]) * t + (k < 1 ? inset : 0), s * Math.max(0, a[0] + (a[2] - a[0]) * t + (k > 1 ? Math.sin(t * Math.PI) * .03 : 0) - inset)];
+  };
+  const skin = (k0, k1, rows, inset, mat) => { for (const s of [-1, 1]) {
+    const pos = [], idx = [];
+    for (let i = 0; i <= N; i++) for (let j = 0; j <= rows; j++) pos.push(...at(i / N, k0 + (k1 - k0) * j / rows, s, inset));
+    for (let i = 0; i < N; i++) for (let j = 0; j < rows; j++) { const a = i * (rows + 1) + j, b = a + rows + 1; s > 0 ? idx.push(a, b, a + 1, a + 1, b, b + 1) : idx.push(a, a + 1, b, a + 1, b + 1, b); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals(); add(geo, mat, 0, 0, 0, g);
+  } };
+  skin(0, 1, 3, 0, silver); skin(1, 1.16, 1, 0, silver); skin(1.16, 2, 5, 0, blue); skin(1, 2, 5, .025, inner);
+  const line = (k, r, mat, lift) => { for (const s of [-1, 1]) add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 25 }, (_, i) => { const p = at(i / 24, k, s, 0); return V(p[0], p[1] + lift, p[2]); })), 60, r, 6), mat, 0, 0, 0, g); };
+  line(2, .024, silver, .005); line(1.16, .011, silver, 0);                   // ふちと、紺と銀の境のモール
+  // 高さ y での、船の内側の [前後の位置, 幅の半分]
+  const room = (u, y) => {
+    const a = keel(u), b = chine(u), c = top(u), k = y < b ? Math.max(0, (y - a) / (b - a)) : 1 + Math.min(1, (y - b) / (c - b)), w = y < a ? 0 : k < 1 ? low(u) * k : low(u) + (wide(u) - low(u)) * (k - 1);
+    return [-L / 2 + L * u - (2 - k) * .2 * sq(u, 5), Math.max(0, w - .035)];
+  };
+  // 船の内側いっぱいの板。u0〜u1 は前後の範囲、y は高さ(関数なら前後で変わる)
+  const plate = (u0, u1, y, mat, to = g) => {
+    const n = 24, pos = [], uv = [], idx = [], yy = typeof y === 'function' ? y : () => y;
+    for (let i = 0; i <= n; i++) { const u = u0 + (u1 - u0) * i / n, h = yy(u), [x, w] = room(u, h); pos.push(x, h, -w, x, h, w); uv.push(x, -w, x, w); if (i < n) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals(); return add(geo, mat, 0, 0, 0, to);
+  };
+  const wallAt = (u, y0, y1, mat) => {                                        // 船を横切る、縦の板
+    const [x0, a] = room(u, y0), [x1, b] = room(u, y1), x = (x0 + x1) / 2, geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute([x, y0, -a, x, y0, a, x, y1, b, x, y1, -b], 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); geo.setIndex([0, 1, 2, 0, 2, 3]); geo.computeVertexNormals(); add(geo, mat, 0, 0, 0, g);
+  };
+  plate(.01, .86, .02, seat);                                                 // 床
+  const lid = plate(0, .97, .36, new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide })); lid.renderOrder = .5; lid.castShadow = false;   // 見えないふた: 船の中に海の水面を描かせない
+  for (const [inset, mat] of [[0, blue], [.03, inner]]) {                     // 船尾の板
+    const s = new THREE.Shape(), q = [[0, 0], [1, 0], [2, 0]].map(([k]) => at(0, k, 1, 0)); s.moveTo(-q[2][2], q[2][1]); s.lineTo(-q[1][2], q[1][1]); s.lineTo(0, q[0][1]); s.lineTo(q[1][2], q[1][1]); s.lineTo(q[2][2], q[2][1]);
+    const geo = new THREE.ShapeGeometry(s); geo.rotateY(Math.PI / 2); add(geo, mat, -L / 2 + inset, 0, 0, g);
+  }
+  add(box(.05, .05, 1.45), silver, -L / 2, top(0), 0, g);
+  const bench = (u0, u1, open) => {                                           // 腰掛け。後ろの2つは箱、前の1つは板だけ
+    plate(u0, u1, .31, seat); wallAt(u0, open ? .26 : .02, .31, seat); wallAt(u1, open ? .26 : .02, .31, seat);
+    if (!open) for (const s of [-1, 1]) { const u = (u0 + u1) / 2, [x, w] = room(u, .36); for (let i = -4; i <= 4; i++) add(cylg(.014, .014, .17, 6), seat, x + i * .034, .385, s * (w - .02), g).rotation.x = s * .25; }   // 両わきの、ギザギザの当て板
+  };
+  bench(.14, .27); bench(.45, .57); bench(.74, .8, true);
+  for (const u of [.33, .39, .63, .69]) { const [x, w] = room(u, .035); add(box(.03, .03, w * 1.96), seat, x, .035, 0, g); }   // 床の補強
+  plate(.83, .985, u => top(u) + .004, silver); wallAt(.83, top(.83) - .05, top(.83) + .004, silver);   // 舳先の三角の甲板
+  add(box(.16, .03, .2), silver, 1.87, .675, 0, g); add(new THREE.TorusGeometry(.035, .011, 6, 16), silver, 1.87, .72, 0, g);
+  // ロープ: 舳先の輪から甲板をわたって、床にとぐろを巻く
+  const rope = lam(0xd8cfa4), coil = [V(1.87, .74, 0), V(1.7, .69, .03), V(1.38, .665, .0), V(1.24, .6, .02), V(1.17, .36, .03), V(1.06, .335, .03), V(.95, .32, .04), V(.86, .12, .04)];
+  for (let i = 0; i < 46; i++) { const a = i * .62, q = .2 - .05 * Math.sin(i * 1.7) - (i % 23) * .003; coil.push(V(.68 + Math.cos(a) * q * 1.05, .05 + i * .0022 + Math.sin(i * 2.3) * .008, Math.sin(a) * q)); }
+  add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(coil), 320, .0125, 5), rope, 0, 0, 0, g);
+  // 積み荷: 燃料タンク、道具箱、救命浮き輪
+  const tank = phong(0xc3201c, 60); add(box(.3, .17, .22), tank, -.42, .115, .18, g); add(cylg(.035, .035, .05, 12), dark, -.34, .22, .18, g); add(box(.16, .03, .04), tank, -.46, .225, .18, g);
+  add(box(.28, .15, .2), phong(0x2fb7c0, 50), -.42, .105, -.16, g); add(box(.29, .025, .21), lam(0xe9eeee), -.42, .19, -.16, g);
+  const ring = add(new THREE.TorusGeometry(.17, .05, 10, 28), lam(0xe0532a), -.17, .2, .1, g); ring.rotation.set(Math.PI / 2, -.5, 0);
+  add(new THREE.TorusGeometry(.04, .01, 6, 16), silver, 1.79, .4, 0, g);       // 綱を結ぶ輪
+  for (const s of [-1, 1]) add(box(.24, .03, .16), silver, -1.85, .49, s * .66, g);
+  // 船外機: 灰色のカバー、黒い継ぎ目、取り付け金具、脚、かじ取りの柄
+  const m = new THREE.Group(); m.position.set(-2.1, .62, 0); g.add(m);
+  // カバーは平らな面の組み合わせ。断面ごとに [前後, 下の幅, 下の高さ, 肩の幅, 肩の高さ, 天面の幅, 天面の高さ]
+  const CUT = [[.21, .09, 0, .086, .135, .07, .154], [.188, .104, 0, .098, .15, .078, .18], [.03, .14, .002, .13, .205, .098, .258], [-.135, .161, .006, .15, .258, .112, .342], [-.262, .167, .01, .155, .286, .112, .31], [-.298, .162, .012, .15, .284, .106, .29]];   // 前は低く細く、後ろほど高く広い
+  const fx = (c, y) => c[0] + (c[0] < -.2 ? .09 * y : c[0] > .15 ? -.1 * y : 0);   // 前と後ろの面は、わずかに内へ倒れる
+  cowl.side = THREE.DoubleSide;
+  const face = (rows, mat = cowl) => {                                        // rows[i][k] の点を張った1枚の面。面ごとに分けるので、角が立つ
+    const n = rows[0].length, pos = rows.flat(2), idx = [];
+    for (let r = 0; r < rows.length - 1; r++) for (let k = 0; k < n - 1; k++) { const a = r * n + k; idx.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals(); return add(geo, mat, 0, 0, 0, m);
+  };
+  const edge = (pts, r, mat, closed) => add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => V(...p)), !!closed, 'catmullrom', .15), pts.length * 8, r, 6, !!closed), mat, 0, 0, 0, m);
+  const mid = (a, b) => { const o = []; for (let i = 0; i <= 8; i++) { const q = i / 8; o.push(a.map((v, k) => v + (b[k] - v) * q)); } return o; };
+  // 前の角から後ろの角までは、ゆるくふくらんだひと続きの面にする
+  const long = new THREE.CatmullRomCurve3([1, 2, 3].map(i => V(CUT[i][1], CUT[i][3], CUT[i][5]))), high = new THREE.CatmullRomCurve3([1, 2, 3].map(i => V(CUT[i][2], CUT[i][4], CUT[i][6])));
+  const body = Array.from({ length: 13 }, (_, i) => { const q = i / 12, w = long.getPoint(q), h = high.getPoint(q), x = q < .5 ? CUT[1][0] + (CUT[2][0] - CUT[1][0]) * q * 2 : CUT[2][0] + (CUT[3][0] - CUT[2][0]) * (q * 2 - 1); return [x, w.x, h.x, w.y, h.y, w.z, h.z]; });
+  for (const part of [mid(CUT[0], CUT[1]), body, mid(CUT[3], CUT[4]), mid(CUT[4], CUT[5])]) {
+    for (const s of [-1, 1]) { face(part.map(c => [[fx(c, c[2]), c[2], s * c[1]], [fx(c, c[4]), c[4], s * c[3]]])); face(part.map(c => [[fx(c, c[4]), c[4], s * c[3]], [fx(c, c[6]), c[6], s * c[5]]])); }
+    face(part.map(c => [[fx(c, c[6]), c[6], -c[5]], [fx(c, c[6]), c[6], c[5]]]));
+  }
+  for (const c of [CUT[0], CUT[5]]) { const p = k => [fx(c, c[k + 1]), c[k + 1], c[k]], e = v => [v[0], v[1], -v[2]]; face([[e(p(1)), p(1)], [e(p(3)), p(3)], [e(p(5)), p(5)]]);   // 前と後ろの面
+    for (const s of [-1, 1]) edge([1, 3, 5].map(k => [fx(c, c[k + 1]) * .992, c[k + 1], s * (c[k] - .004)]), .007, cowl); }
+  for (const s of [-1, 1]) { edge(CUT.map(c => [fx(c, c[4]), c[4] - .003, s * (c[3] - .004)]), .007, cowl); edge(CUT.map(c => [fx(c, c[6]), c[6] - .003, s * (c[5] - .004)]), .007, cowl); }   // 角の丸み
+  const rim = [...CUT.map(c => [c[0], c[2], c[1]]), ...CUT.slice().reverse().map(c => [c[0], c[2], -c[1]])];
+  for (const d of [-.008, .006]) edge(rim.map(p => [p[0], p[1] + d, p[2]]), .012, dark, true);                                        // ふちの黒いゴム
+  { const ring = (x, k, w, y) => [...rim, rim[0]].map(p => [x + p[0] * k, y, p[2] * w]); const A = ring(0, .96, .94, 0), B = ring(-.005, .88, .84, -.045), C = ring(.0, .42, .36, -.2); face([A, B]); face([B, C]); }   // カバーの下: 脚へ向けて斜めにすぼまる
+  { const a = CUT[3], b = CUT[4], at = (q, s) => { const y = a[6] + (b[6] - a[6]) * q, x = a[0] + (fx(b, b[6]) - a[0]) * q; return [x - .004, y + .005, s * (a[5] + (b[5] - a[5]) * q - .02)]; }; face([[at(.0, -1), at(.0, 1)], [at(.96, -1), at(.96, 1)]], dark); }   // 天面の後ろの、黒い吸気口
+  { const mark = new THREE.MeshLambertMaterial({ map: canvasTex(128, 128, c => { c.fillStyle = '#17191b'; c.fillRect(0, 0, 128, 128); c.fillStyle = '#f2f4f4'; c.font = '700 62px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('9.9', 64, 68); }, 1, 1) });
+    const q = add(new THREE.PlaneGeometry(.075, .075), mark, -.284, .2, 0, m); q.rotation.set(0, -Math.PI / 2, 0); q.rotateX(-.09); }   // 馬力の札
+  add(box(.01, .035, .09), dark, .203, .095, 0, m); const pull = add(cylg(.011, .011, .075, 8), dark, .224, .088, 0, m); pull.rotation.x = Math.PI / 2;   // 始動ロープの取っ手
+  add(box(.17, .36, .075), cowl, .0, -.37, 0, m); for (const y of [-.4, -.45]) add(box(.21, .014, .1), cowl, .005, y, 0, m);   // 脚と、しぶきよけの段
+  add(box(.33, .016, .16), cowl, -.07, -.54, 0, m); add(box(.13, .3, .035), cowl, .0, -.68, 0, m); add(cylg(.045, .03, .24, 12), cowl, -.04, -.66, 0, m).rotation.z = Math.PI / 2;
+  for (let k = 0; k < 3; k++) { const b = add(box(.012, .11, .07), dark, -.18, -.66, 0, m); b.rotation.set(k * 2.094, .5, 0); b.translateY(.06); }   // プロペラ
+  add(box(.17, .05, .2), silver, .09, -.1, 0, m); for (const s of [-1, 1]) { add(box(.05, .26, .04), silver, .17, -.2, s * .09, m); const screw = add(cylg(.014, .014, .1, 8), dark, .22, -.24, s * .09, m); screw.rotation.z = Math.PI / 2; }   // 船尾の板をはさむ金具
+  { const h = new THREE.Group(); h.position.set(.12, -.07, .06); h.rotation.set(0, -.12, -.16); m.add(h); add(box(.3, .055, .05), silver, .15, 0, 0, h); const grip = add(cylg(.024, .028, .2, 14), dark, .4, 0, 0, h); grip.rotation.z = Math.PI / 2; }   // かじ取りの腕と握り
+  // 浜へ引き上げる時の車輪(はね上げてある)
+  for (const s of [-1, 1]) { const w = add(cylg(.13, .13, .07, 20), dark, -2.06, .62, s * .56, g); w.rotation.x = Math.PI / 2; const h = add(cylg(.07, .07, .075, 16), phong(0xd02822, 60), -2.06, .62, s * .56, g); h.rotation.x = Math.PI / 2; add(box(.04, .3, .03), silver, -2.0, .48, s * .5, g); }
+  g.userData.soft = true;
+}
+
+// ---------------- つなぐ道と陸地 ----------------
+{
+  const [port, river, beach, offshore, plant] = scenery;
+  const many = (n, f) => Array.from({ length: n }, f), steel = phong(0x8d959b, 60), plate = lam(0x5c666c);
+  const put = (w, h, d, m, x, y, z, parent) => add(box(w, h, d), m, x, y, z, parent);
+  // 案内板: 青い板に、矢印と行き先。yaw は板の正面の向き(0 で南から見える)
+  const sign = (parent, x, z, yaw, rows, y = DECK) => {
+    const g = new THREE.Group(), H = rows.length * .62 + .12; g.position.set(x, y, z); g.rotation.y = yaw; parent.add(g);
+    for (const s of [-1, 1]) add(cylg(.045, .045, 1.5 + H, 10), steel, s * 1.05, (1.5 + H) / 2, -.05, g);
+    put(2.7, H, .05, plate, 0, 1.5 + H / 2, 0, g);
+    const face = canvasTex(1024, Math.round(1024 * H / 2.7), (c, w, h) => {
+      h = h || Math.round(1024 * H / 2.7); w = w || 1024;
+      c.fillStyle = '#14508c'; c.fillRect(0, 0, w, h); c.strokeStyle = '#f4f6f8'; c.lineWidth = 10; c.strokeRect(14, 14, w - 28, h - 28);
+      c.fillStyle = '#f4f6f8'; c.textBaseline = 'middle';
+      rows.forEach(([arrow, ja, en], i) => {
+        const cy = 24 + (h - 48) * (i + .5) / rows.length, right = arrow === '→', ax = right ? w - 105 : 105, a = { '→': 0, '←': Math.PI, '↑': -Math.PI / 2 }[arrow];
+        c.save(); c.translate(ax, cy); c.rotate(a); c.beginPath(); c.moveTo(56, 0); c.lineTo(4, -48); c.lineTo(4, -18); c.lineTo(-52, -18); c.lineTo(-52, 18); c.lineTo(4, 18); c.lineTo(4, 48); c.fill(); c.restore();
+        c.textAlign = right ? 'right' : 'left'; const tx = right ? w - 190 : 190, fit = (t, size, yy, weight) => { c.font = `${weight} ${size}px sans-serif`; c.fillText(t, tx, yy, w - 240); };
+        fit(ja, 76, cy - 44, 700); fit(en, 76, cy + 46, 600);
+      });
+    }, 1, 1);
+    add(new THREE.PlaneGeometry(2.64, H - .06), lam(0xffffff, { map: face }), 0, 1.5 + H / 2, .03, g);
+  };
+  const asphalt = (w, d) => lam(0xffffff, { map: canvasTex(256, 256, speckle('#5f6265'), w / 6, d / 6) }), line = lam(0xe8e8e2), earth = lam(0x5f7c3b);
+  // 道: 東西にのびる舗装。両端の白線と、中央の破線
+  const road = (parent, x0, x1, z, half, y = DECK) => {
+    const w = x1 - x0, x = (x0 + x1) / 2;
+    put(w, .05, half * 2, asphalt(w, half * 2), x, y + .005, z, parent);
+    for (const s of [-1, 1]) put(w, .012, .13, line, x, y + .035, z + s * (half - .25), parent);
+    for (let k = x0 + 2; k < x1 - 2; k += 6) put(2.6, .012, .11, line, k + 1.3, y + .035, z, parent);
+  };
+  // 陸: 上は草地、海側は石積みの護岸
+  const land = (parent, x0, x1, z0, z1) => put(x1 - x0, 5, z1 - z0, earth, (x0 + x1) / 2, DECK - 2.53, (z0 + z1) / 2, parent);
+  const shore = (parent, x0, x1, z) => {
+    put(x1 - x0, 4.6, .4, lam(0x55584f), (x0 + x1) / 2, DECK - 2.55, z + .1, parent);   // 水の中に、草地の色が見えないように
+    put(x1 - x0, .3, .7, lam(0xa5a298), (x0 + x1) / 2, DECK - .1, z + .2, parent);
+    Foliage.scatter(parent, 'rock', many(Math.round((x1 - x0) * .9), () => ({ x: rnd(x0, x1), y: rnd(-.2, .7), z: z - rnd(.1, 1.3), s: rnd(.5, 1.1) })));
+  };
+  const woods = (parent, n, free) => {                                       // free(x, z): 植えてよい所
+    const at = (x0, x1, z0, z1, h0, h1) => () => { const s = Math.random() < .5 ? -1 : 1; return { x: s * rnd(x0, x1), y: DECK - .1, z: rnd(z0, z1), h: rnd(h0, h1) }; };
+    Foliage.plant(parent, 'oak', many(n, at(0, 120, 40, 75, 4.5, 8)).filter(p => free(p.x, p.z)));
+    Foliage.plant(parent, 'pine', many(Math.round(n * .7), at(60, 130, 8, 45, 3.5, 6)).filter(p => free(p.x, p.z)));
+    Foliage.grass(parent, many(600, at(57, 88, 14, 36)).map(p => ({ x: p.x, y: DECK - .03, z: p.z, s: rnd(.3, .7) })).filter(p => free(p.x, p.z)));
+  };
+
+  // 漁港: 倉庫の裏を通る道。岸壁の両端から先は、陸の上を西は河口へ、東は発電所へ続く
+  for (const s of [-1, 1]) { const a = s < 0 ? -300 : 56, b = s < 0 ? -56 : 300; land(port, a, b, 17, 30); shore(port, Math.max(a, -170), Math.min(b, 170), 17); }
+  land(port, -300, 300, 30, 232); road(port, -300, 300, 26.6, 2.2);
+  woods(port, 48, (x, z) => (z > 32 || Math.abs(x) > 58) && z > 19.5 && Math.abs(z - 26.6) > (z < 26.6 ? 3.4 : 4.5));
+  for (const x of [-74, -48, -25, 1, 28, 50, 76]) harbor.mercury(port, x, DECK, 29.25, 0, -1, .8);
+  sign(port, 1.5, 11, Math.PI, [['←', '火力発電所', 'Power Plant'], ['→', '河口の橋・砂浜', 'River Bridge / Beach']]);
+  sign(port, -53.5, 23.4, WEST, [['↑', '河口の橋・砂浜', 'River Bridge / Beach']]);
+  sign(port, 53.5, 23.4, EAST, [['↑', '火力発電所', 'Power Plant']]);
+
+  // 渡船: 岸に横づけした船と、歩み板
+  const moored = harbor.ferries = [];
+  const ferry = (parent, x, z, side, at, exit) => {                          // side: 岸のある方(+1 で南)
+    const g = new THREE.Group(); g.position.set(x, 0, z); parent.add(g); skiff(g); bobbing.push({ g, ph: rnd(0, 6), calm: .4 }); moored.push({ g, at, exit });
+    const wall = z + side * 1.35 - side * .1;                                // 岸壁の、はしごと手すり
+    for (const s of [-1, 1]) { put(.05, 2.5, .05, steel, x + s * .24, DECK - .5, wall, parent); put(.05, .05, .5, steel, x + s * .24, DECK + .73, wall + side * .22, parent); put(.05, .73, .05, steel, x + s * .24, DECK + .36, wall + side * .45, parent); }
+    for (let y = -.6; y < DECK; y += .3) put(.48, .035, .035, steel, x, y, wall, parent);
+  };
+
+  // 河口: 橋の先は、もとからある道路
+  sign(river, 3.5, 4.62, Math.PI, [['←', '漁港・火力発電所', 'Harbor / Power Plant'], ['→', '砂浜', 'Sandy Beach']]);
+  sign(river, -41, 5.9, WEST, [['↑', '砂浜', 'Sandy Beach']]);
+  sign(river, 41, 5.9, EAST, [['↑', '漁港・火力発電所', 'Harbor / Power Plant']]);
+
+  // 砂浜: 東の松林を抜ける小道
+  { const g = new THREE.PlaneGeometry(1, 1, 60, 8), P = g.attributes.position, U = g.attributes.uv, color = [];
+    for (let i = 0; i < P.count; i++) { const u = P.getX(i) + .5, v = P.getY(i), x = 19 + u * 62, z = 23 - v * 3.6 + Math.sin(x * .21) * .35, e = Math.min(1, u * 5) * (1 - Math.pow(Math.abs(v) * 2, 4));
+      P.setXYZ(i, x, coastH(x, z) + .025, z); U.setXY(i, x / 3, z / 3); color.push(1, 1, 1, e); }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(color, 4)); g.computeVertexNormals();
+    add(g, new THREE.MeshLambertMaterial({ map: canvasTex(256, 256, speckle('#b79f74'), 1, 1), vertexColors: true, transparent: true, depthWrite: false }), 0, 0, 0, beach).renderOrder = 2;
+  }
+  sign(beach, 4.6, 11, Math.PI, [['←', '河口の橋・漁港', 'River Bridge / Harbor'], ['→', 'ボートのりば 沖行き', 'Boat to Offshore']]);
+  { // 西の端の桟橋と渡船
+    const wood = aged('#8d7a60', { planks: 5, rust: .2, rx: 1, ry: 4 }), post = lam(0x55483a), soft = m => { m.userData.soft = true; return m; };
+    soft(put(1.9, .12, 11.8, wood, PIER_X, PIER - .06, -5.1, beach)); soft(put(1.7, .12, 2.3, wood, PIER_X + 1.8, PIER - .06, -9.85, beach));   // 先は幅を広げた船着場
+    const pile = (x, z, up) => soft(add(cylg(.1, .11, 3.1 + up, 10), post, x, PIER - 1.55 - .15 + up / 2, z, beach));
+    for (const s of [-1, 1]) for (let z = -10.6; z < 0; z += 3.4) pile(PIER_X + s * .95, z, .35);
+    for (const z of [-10.8, -8.9]) pile(PIER_X + 2.6, z, .35);
+    for (let z = -9.6; z < 0; z += 3.4) soft(put(2, .14, .14, post, PIER_X, PIER - .2, z, beach));                                        // 床を受ける横木
+    const g = new THREE.Group(); g.position.set(PIER_X - 1.9, 0, -8); g.rotation.y = Math.PI / 2; beach.add(g); skiff(g); bobbing.push({ g, ph: 1, calm: .4 }); moored.push({ g, at: 2, exit: 'ferry' });
+    sign(beach, -19.6, 1.6, 0, [['↑', 'ボートのりば 沖行き', 'Boat to Offshore']], coastH(-19.6, 1.6));
+  }
+  sign(beach, 25, 20.4, EAST, [['↑', '河口の橋・漁港', 'River Bridge / Harbor']]);
+
+  // 沖: 南側の船着き場。東の船は発電所へ、西の船は砂浜へ
+  ferry(offshore, 12, 31.35, -1, 3, 'ferryEast'); ferry(offshore, -12, 31.35, -1, 3, 'ferryWest'); moored[moored.length - 1].g.rotation.y = Math.PI;
+  sign(offshore, 2.9, 13.9, Math.PI, [['↑', 'ボートのりば', 'Boat']]);
+  sign(offshore, 0, 29.3, Math.PI, [['←', 'ボート 火力発電所行き', 'Boat to Power Plant'], ['→', 'ボート 砂浜行き', 'Boat to Beach']]);
+  for (const x of [-16, -8, 8, 16]) add(cylg(.16, .2, .5, 14), lam(0x23272b), x, DECK + .25, 29.3, offshore);
+
+  // 発電所: 西は漁港へ続く道、南は陸。送電線と構内の道路も、この陸を通る
+  land(plant, -300, -30, 3, 30); shore(plant, -170, -30, 3); land(plant, 66, 300, 6, 30); shore(plant, 66, 170, 6); land(plant, -300, 300, 30, 232);
+  road(plant, -300, -25, 8, 2.2); put(7, .05, 204, asphalt(7, 204), 40, DECK + .002, 130, plant);
+  woods(plant, 48, (x, z) => (z > 32 || x < -32 || x > 69) && Math.abs(x - 40) > 7 && (x > 0 || Math.abs(z - 8) > 4.5) && Math.hypot(x - 55, z - 11) > 6 && Math.hypot(x - 56, z - 70) > 7);
+  { // 西の端の船着場: 岸壁から海ぎわの低い床へ、コンクリートの階段で下りる
+    const { top, foot, y } = QUAY, up = DECK + .13, steps = 7, soft = m => { m.userData.soft = true; return m; }, rail = phong(0xd9b23a, 50), w = 1.6, z = -.85, tread = lam(0xffffff, { map: canvasTex(128, 128, speckle('#a9a79d'), 1, 1) });
+    soft(put(1.9, 3.6, 2.2, tread, top + .95, up - 1.8, -.55, plant));                                     // 階段の上の踊り場(岸壁のふちと同じ高さ)
+    for (let i = 0; i < steps; i++) { const h = y + (up - y) * (i + 1) / (steps + 1), d = (top - foot) / steps; soft(put(d + .01, h + 2, w, tread, foot + d * (i + .5), h / 2 - 1, z, plant)); soft(put(.05, .02, w, lam(0xd9b23a), foot + d * i + .03, h + .005, z, plant)); }   // 段鼻は黄色
+    soft(put(4.2, 2.4, w, tread, foot - 2.1, y - 1.2, z, plant)); soft(put(4.2, .16, .12, lam(0x23272b), foot - 2.1, y - .12, z - w / 2 - .06, plant));   // 低い床と、船の当たるゴム
+    const bar = (x0, y0, x1, y1, zz, r = .028) => { const m = soft(add(cylg(r, r, Math.hypot(x1 - x0, y1 - y0), 8), rail, (x0 + x1) / 2, (y0 + y1) / 2, zz, plant)); m.rotation.z = Math.atan2(y1 - y0, x1 - x0) - Math.PI / 2; };
+    for (const k of [.5, .95]) { bar(foot, y + k, top, up + k, z - w / 2 + .06); bar(top, up + k, top + 1.85, up + k, z - w / 2 + .06); }   // 海側の手すり
+    for (let i = 0; i <= 5; i++) { const q = i / 3, x = i <= 3 ? foot + (top - foot) * q : top + (i - 3) * .92, b = i <= 3 ? y + (up - y) * q : up; bar(x, b, x, b + .95, z - w / 2 + .06); }
+    for (const k of [.5, .95]) { const m = soft(add(cylg(.028, .028, 1.6, 8), rail, top + 1.85, up + k, -.8, plant)); m.rotation.x = Math.PI / 2; }
+    for (const x of [foot - .6, foot - 3.7]) soft(add(cylg(.1, .13, .3, 12), lam(0x23272b), x, y + .15, z - w / 2 + .2, plant));           // 綱をとる杭
+    const g = new THREE.Group(); g.position.set(-27.4, 0, -2.55); g.rotation.y = Math.PI; plant.add(g); skiff(g); bobbing.push({ g, ph: 2, calm: .4 }); moored.push({ g, at: 4, exit: 'ferry' });
+    sign(plant, -18.6, 1.15, 0, [['←', 'ボートのりば 沖行き', 'Boat to Offshore']]); harbor.mercury(plant, -19.9, DECK, 2.6, -1, 0, .8);
+  }
+  for (const x of [-60, -42, -27]) harbor.mercury(plant, x, DECK, 10.9, 0, -1, .8);
+  sign(plant, -2.5, 11.5, Math.PI, [['→', '漁港・河口・砂浜', 'Harbor / River / Beach'], ['→', 'ボートのりば 沖行き', 'Boat to Offshore']]);
+  sign(plant, -25.5, 4.6, WEST, [['↑', '漁港・河口・砂浜', 'Harbor / River / Beach']]);
+}
+// 南の山並みは、漁港・河口・発電所で同じ物を使う。釣りの間は背中側で見えないので、歩く時だけ出す
+harbor.southRange = () => {
+  const i = inv.point, show = i === 1 || (walking && (i === 0 || i === 4));
+  if (!show && !harbor.upstream) return;
+  if (!harbor.upstream) { harbor.buildUpstream(); for (const m of harbor.upstream) m.material.color.setRGB(sun.tint.x, sun.tint.y, sun.tint.z); }
+  for (const m of harbor.upstream) if (show) scenery[i].add(m); else scene.attach && m.parent && m.parent.remove(m);
+};
+
+setTimeout(() => { if (!playing && !harbor.upstream) harbor.buildUpstream(); }, 1500);   // 作るのに少しかかるので、最初の画面を見ている間に用意しておく
+
+// ---------------- 場所から場所へ ----------------
+let voyage = null;                                                          // 移動中: 画面を暗くして、次の場所の同じ道に出る
+const veil = document.body.appendChild(document.createElement('div')); veil.id = 'veil';
+function travel(to, start) {
+  if (voyage || ride || !playing) return;
+  voyage = { t: 0, to, start, done: false };
+  veil.textContent = `${POINTS[to].name}へ`; veil.classList.add('on'); Snd.swing();
+}
+function clearPets() {
+  for (const P of pets) {                                                   // 食べかけや飛んでいる途中は、ここで終わり
+    if (P.food) dropFood(P.food); if (P.fly && !P.fly.back) dropFood(P.fly.F);
+    P.food = P.fly = P.kick = null; P.alt = 0; P.state = 'idle'; P.t = rnd(0, 3); P.want = false; P.rollT = 8;
+  }
+  if (kite.on) { if (kite.on.state === 'away' && kite.on.F) dropFood(kite.on.F); kite.a.g.visible = false; kite.on = null; }
+  endHunt();
+  for (const P of pets) { P.x = rnd(-14, 14); P.z = rnd(1.4, 10); }
+}
+function arrive(V0) {
+  clearPets();
+  const [x, z, h] = V0.start; spot.x = x; spot.z = z;
+  setPoint(V0.to);
+  spot.x = x; spot.z = z; yaw = h; pitch = -.12; standClear();
+}
+function voyageStep(dt) {                                                    // 移動中は true
+  if (!voyage) return false;
+  voyage.t += dt;
+  if (!voyage.done && voyage.t > .55) { voyage.done = true; arrive(voyage); }
+  if (voyage.t > 1.15) veil.classList.remove('on');
+  if (voyage.t > 1.5) voyage = null;
+  return true;
+}
+function endVoyage() { endRide(); if (!voyage) return; if (!voyage.done) arrive(voyage); voyage = null; veil.classList.remove('on'); }
+function checkExits() {
+  for (const [name, e] of Object.entries(EXITS[inv.point])) {
+    const [x0, x1, z0, z1] = e.at;
+    if (spot.x > x0 && spot.x < x1 && spot.z > z0 && spot.z < z1) { if (name.startsWith('ferry')) board(inv.point, name); else travel(e.to, EXITS[e.to][e.out].start); return; }
+  }
+}
+
+// ---------------- 地図 ----------------
+// 上が北。[各場所の釣り座の位置, 名前の位置]。1m = .8 の縮尺は場所の中だけで、場所どうしの間は縮めてある
+const MAP_AT = [[420, 425, 430, 508], [235, 400, 200, 508], [95, 275, 88, 348], [655, 150, 508, 158], [640, 345, 636, 438]];
+function mapSvg() {
+  const pin = POINTS.map((p, i) => { const [x, y, tx, ty] = MAP_AT[i], here = p === point;
+    return `<g class="place${here ? ' now' : ''}" data-i="${i}"><rect y="${ty - 30}" height="42" rx="10"/><circle cx="${x}" cy="${y}" r="11"/><text x="${tx}" y="${ty}">${window.translate ? window.translate(p.name) : p.name}</text></g>`; }).join('');
+  const [mx, my] = MAP_AT[inv.point], sx = mx + (walking ? spot.x : px) * .8, sy = my + (walking ? spot.z : .9) * .8;
+  return `<svg class="chart" viewBox="0 0 780 560" role="img"><rect width="780" height="560" fill="#2c6b8c"/>
+  <path d="M0 0H590Q560 40 500 46Q420 34 350 62Q250 84 160 58Q80 46 0 84Z" fill="#6f8f58"/>
+  <path d="M215 50L268 8Q280 2 292 8L345 50Z" fill="#6d86a0"/><path d="M252 21L268 8Q280 2 292 8L308 21L296 17L286 25L276 17L264 25Z" fill="#fff"/>
+  <path d="M0 560V225Q28 176 50 188Q58 220 55 262Q58 282 95 282Q132 282 135 262Q132 220 140 188Q162 176 180 250Q190 320 219 338V560ZM251 560V346Q300 372 345 425H375V445H465V425H495Q530 372 590 366V345H690V352L780 340V560Z" fill="#7d9a5a"/>
+  <path d="M55 259Q58 282 95 282Q132 282 135 259L144 277Q135 309 95 309Q55 309 46 277Z" fill="#e3cf9c"/>
+  <path d="M365 425H475V448H365ZM592 345H690V368H592Z" fill="#b9bbb6"/><path d="M572 262H712V290H572Z" fill="#b9bbb6"/>
+  <path d="M592 266h18v15h-18zM628 266h18v15h-18z" fill="#4f86b0"/><path d="M582 256v22M654 256v22" stroke="#d2554a" stroke-width="5"/>
+  <path d="M675 290V384" stroke="#e9dcae" stroke-width="5"/><path d="M95 300Q160 306 176 350Q186 400 212 400H258Q300 404 340 450Q350 462 380 447H460Q500 462 530 420Q560 384 592 352H615" fill="none" stroke="#e9dcae" stroke-width="7" stroke-linejoin="round"/>
+  <path d="M215 400H255" stroke="#b05a44" stroke-width="10"/><path d="M215 356H255" stroke="#d9d6cc" stroke-width="7"/>
+  <path d="M374 376H466" stroke="#c9c6ba" stroke-width="6"/><circle cx="374" cy="376" r="6" fill="#d2463a"/><circle cx="466" cy="376" r="6" fill="#fff"/>
+  <path d="M631 148H679V172H631Z" fill="#b9bbb6"/><path d="M667 115H770" stroke="#c9c6ba" stroke-width="6"/><circle cx="667" cy="115" r="7" fill="#fff"/>
+  <path class="ferry" d="M628 342Q556 338 548 292Q540 226 648 177M640 176Q480 240 300 190C200 150 98 110 94 200Q93 232 84 254"/><text class="small" x="520" y="268">ボート</text><text class="small" x="330" y="184">ボート</text>
+  <text class="small" x="392" y="36">富士山</text><path d="M740 20L752 52L740 44L728 52Z" fill="#fff"/><text class="small" x="740" y="74">北</text>
+  ${pin}<path class="me" d="M0 -20L12 12L0 5L-12 12Z" transform="translate(${sx.toFixed(1)} ${sy.toFixed(1)}) rotate(${(-yaw * 180 / Math.PI).toFixed(0)})"/></svg>`;
+}
+// 地図の名前を、長さに合わせて枠で囲み、押せるようにする
+function bindMap(root, go) {
+  for (const g of root.querySelectorAll('.place')) {
+    const b = g.querySelector('text').getBBox(), q = g.querySelector('rect'); q.setAttribute('x', b.x - 14); q.setAttribute('width', b.width + 28);
+    g.onclick = () => go(+g.dataset.i);
+  }
+}
+const mapBox = document.body.appendChild(document.createElement('div')); mapBox.id = 'map';
+const mapBtn = document.body.appendChild(document.createElement('button')); mapBtn.id = 'mapbtn'; mapBtn.textContent = '地図';
+function showMap(on) {
+  if (on && (!playing || voyage || ride || rig)) return;
+  mapBox.style.display = on ? 'flex' : 'none'; if (!on) return;
+  for (const k of Object.keys(pad)) pad[k] = false;
+  charge = null; drawPower();
+  mapBox.innerHTML = `<div><h2>地図</h2>${mapSvg()}<p>海沿いの道とボートで、ぐるりと一周できる。道の端や桟橋まで歩くと、となりの場所へ。<br>場所の名前を押すと、そこへ移動する</p><button>閉じる</button></div>`;
+  mapBox.querySelector('button').onclick = () => showMap(false);
+  bindMap(mapBox, i => {
+    showMap(false); if (i === inv.point) return;
+    if (walking) travel(i, [0, 3.2, SOUTH]); else setPoint(i);
+  });
+}
+mapBox.onclick = e => { if (e.target === mapBox) showMap(false); };
+mapBtn.onclick = () => { mapBtn.blur(); showMap(true); };
+addEventListener('keydown', e => {
+  if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey) showMap(mapBox.style.display !== 'flex');
+  if (e.code === 'Escape') showMap(false);
+});

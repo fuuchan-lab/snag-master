@@ -22,7 +22,7 @@
     o.userData.shadowSet = true;
     const m = Array.isArray(o.material) ? o.material[0] : o.material;
     if (!(m.isMeshLambertMaterial || m.isMeshPhongMaterial || m.isMeshStandardMaterial)) return;   // 空・水面・光は除く
-    o.receiveShadow = true;
+    o.receiveShadow = !m.userData.noShadow;
     o.castShadow = !m.transparent && !(o.isInstancedMesh && m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile);   // 風にそよぐ草は落とさない
   });
 

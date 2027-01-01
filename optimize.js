@@ -78,14 +78,14 @@
     const prune = o => { for (const c of o.children.slice()) if (!live.has(c)) prune(c); if (o !== root && o.type === 'Group' && !o.children.length && o.parent) o.parent.remove(o); };
     prune(root);
   }
-  for (const r of [harbor.boats, harbor.wall, harbor.slab, harbor.quay, harbor.decor, ...bobbing.map(b => b.g), ...gulls.flatMap(g => [g.g, ...g.wings]), ...ships.map(s => s.g)]) merge(r);
+  for (const r of [harbor.boats, harbor.wall, harbor.slab, harbor.quay, harbor.decor, ...bobbing.map(b => b.g), ...gulls.flatMap(g => [g.g, ...g.wings]), ...ships.map(s => s.g), boatG]) merge(r);
   // 場所ごとの景色は、初めて行く時に仕上げる(起動を速くするため)
   const done = new Set();
   harbor.ready = i => {
     scenery.forEach((g, k) => { if (k === i) scene.add(g); else scene.remove(g); });   // いない場所は外して、位置の計算も省く
     scene.userData.fresh = true;                                             // 影の設定を見直す合図(shadows.js)
     if (done.has(i)) return; done.add(i);
-    if (i === 1) { harbor.buildUpstream(); harbor.upstream.forEach(m => live.add(m)); }
+    if (i === 1) { if (!harbor.upstream) harbor.buildUpstream(); harbor.upstream.forEach(m => { live.add(m); scenery[1].add(m); }); }
     merge(scenery[i]);
   };
   harbor.ready(inv.point);
