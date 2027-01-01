@@ -64,14 +64,42 @@ function skiff(g) {
   for (const u of [.33, .39, .63, .69]) { const [x, w] = room(u, .035); add(box(.03, .03, w * 1.96), seat, x, .035, 0, g); }   // 床の補強
   plate(.83, .985, u => top(u) + .004, silver); wallAt(.83, top(.83) - .05, top(.83) + .004, silver);   // 舳先の三角の甲板
   add(box(.16, .03, .2), silver, 1.87, .675, 0, g); add(new THREE.TorusGeometry(.035, .011, 6, 16), silver, 1.87, .72, 0, g);
-  // ロープ: 舳先の輪から甲板をわたって、床にとぐろを巻く
-  const rope = lam(0xd8cfa4), coil = [V(1.87, .74, 0), V(1.7, .69, .03), V(1.38, .665, .0), V(1.24, .6, .02), V(1.17, .36, .03), V(1.06, .335, .03), V(.95, .32, .04), V(.86, .12, .04)];
-  for (let i = 0; i < 46; i++) { const a = i * .62, q = .2 - .05 * Math.sin(i * 1.7) - (i % 23) * .003; coil.push(V(.68 + Math.cos(a) * q * 1.05, .05 + i * .0022 + Math.sin(i * 2.3) * .008, Math.sin(a) * q)); }
-  add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(coil), 320, .0125, 5), rope, 0, 0, 0, g);
-  // 積み荷: 燃料タンク、道具箱、救命浮き輪
-  const tank = phong(0xc3201c, 60); add(box(.3, .17, .22), tank, -.42, .115, .18, g); add(cylg(.035, .035, .05, 12), dark, -.34, .22, .18, g); add(box(.16, .03, .04), tank, -.46, .225, .18, g);
-  add(box(.28, .15, .2), phong(0x2fb7c0, 50), -.42, .105, -.16, g); add(box(.29, .025, .21), lam(0xe9eeee), -.42, .19, -.16, g);
-  const ring = add(new THREE.TorusGeometry(.17, .05, 10, 28), lam(0xe0532a), -.17, .2, .1, g); ring.rotation.set(Math.PI / 2, -.5, 0);
+  // ロープ: 舳先の輪から甲板をわたり、前の腰掛けの手前で床へ下りて、下をくぐり、左の床にとぐろを巻く(外から内へ、2段目は内から外へ。重ならない間隔で)
+  const rope = lam(0xd8cfa4), coil = [V(1.87, .74, 0), V(1.7, .69, .03), V(1.38, .665, 0), V(1.27, .63, -.01), V(1.225, .5, -.02), V(1.215, .25, -.03), V(1.18, .07, -.05), V(1.08, .037, -.09), V(.96, .05, -.16)];
+  const TURNS = 4, STEPS = 14;
+  for (let i = 0; i <= TURNS * STEPS * 2; i++) { const a = .5 - i / STEPS * 6.283, k = i / STEPS, q = k < TURNS ? .2 - k * .03 : .08 + (k - TURNS) * .03; coil.push(V(.69 + Math.cos(a) * q, .064 + .026 * Math.min(1, Math.max(0, k - TURNS + .5)), -.25 - Math.sin(a) * q)); }
+  add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(coil), 420, .0125, 5), rope, 0, 0, 0, g);
+  // 積み荷: 左にクーラーボックス、右にガソリンタンク、前の床に救命浮環
+  const tube = (pts, r, mat, n, to, closed) => add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, !!closed), n, r, 6, !!closed), mat, 0, 0, 0, to);
+  const block = (w, h, d, r, mat, x, y, z, to, soft = .012) => {              // 角の丸い箱。x・z は中心、y は底
+    const s = new THREE.Shape(), a = w / 2 - soft, b = d / 2 - soft, q = r - soft;
+    s.moveTo(-a + q, -b); s.lineTo(a - q, -b); s.quadraticCurveTo(a, -b, a, -b + q); s.lineTo(a, b - q); s.quadraticCurveTo(a, b, a - q, b); s.lineTo(-a + q, b); s.quadraticCurveTo(-a, b, -a, b - q); s.lineTo(-a, -b + q); s.quadraticCurveTo(-a, -b, -a + q, -b);
+    const geo = new THREE.ExtrudeGeometry(s, { depth: h - soft * 2, bevelEnabled: true, bevelThickness: soft, bevelSize: soft, bevelSegments: 3, curveSegments: 5 }); geo.rotateX(-Math.PI / 2); geo.translate(0, soft, 0); return add(geo, mat, x, y, z, to);
+  };
+  const ice = new THREE.Group(), gas = new THREE.Group(); ice.position.set(-.43, .05, -.23); gas.position.set(-.43, .05, .22); g.add(ice, gas);
+  const white = phong(0xeff2f2, 50), teal = phong(0x1f7fb0, 50);
+  block(.24, .17, .36, .03, teal, 0, 0, 0, ice); block(.25, .014, .37, .032, white, 0, .166, 0, ice, .004); block(.256, .042, .376, .034, white, 0, .182, 0, ice);   // 本体、合わせ目、ふた
+  block(.17, .008, .28, .03, phong(0xdfe5e6, 50), 0, .222, 0, ice, .003);    // ふたの上の段
+  add(box(.014, .07, .07), white, -.126, .165, 0, ice); add(box(.008, .02, .05), dark, -.135, .15, 0, ice);   // 留め具
+  for (const s of [-1, 1]) { add(cylg(.014, .014, .02, 10), dark, 0, .15, s * .184, ice).rotation.x = Math.PI / 2; }
+  tube([V(0, .15, -.196), V(.05, .165, -.2), V(.105, .2, -.198), V(.128, .238, -.17), V(.135, .246, 0), V(.128, .238, .17), V(.105, .2, .198), V(.05, .165, .2), V(0, .15, .196)], .008, dark, 48, ice);   // 倒した持ち手
+  const fuel = phong(0xc8201a, 70);
+  block(.25, .15, .36, .06, fuel, 0, 0, 0, gas, .03); block(.19, .03, .29, .05, fuel, 0, .138, 0, gas, .012);   // 平たい赤いタンク
+  for (const z of [-.09, .0, .09]) add(box(.006, .07, .03), fuel, -.126, .075, z, gas);                          // 側面の補強
+  add(cylg(.04, .043, .03, 20), dark, 0, .18, .09, gas); add(cylg(.016, .018, .016, 12), dark, 0, .202, .09, gas);   // 給油口のふたと空気ねじ
+  tube([V(0, .16, -.115), V(0, .205, -.1), V(0, .215, -.05), V(0, .205, 0), V(0, .16, .015)], .013, fuel, 24, gas);   // 持ち手
+  add(cylg(.013, .015, .03, 10), phong(0xb9bec0, 90), -.07, .18, -.09, gas);   // 燃料の取り出し口
+  tube([V(-.5, .245, .13), V(-.53, .262, .13), V(-.6, .2, .16), V(-.7, .07, .24), V(-.8, .07, .33), V(-.865, .16, .36), V(-.9, .315, .37), V(-.97, .329, .37), V(-1.15, .327, .36), V(-1.34, .329, .34), V(-1.42, .3, .32), V(-1.47, .12, .29), V(-1.6, .045, .24), V(-1.8, .06, .17), V(-1.9, .3, .1), V(-1.95, .6, .06), V(-2.04, .68, .04)], .008, dark, 130, g);   // 船外機への燃料ホース
+  const bulb = add(new THREE.SphereGeometry(.024, 12, 10), dark, -1.15, .334, .36, g); bulb.scale.set(2.1, 1, 1); bulb.rotation.y = .08;   // 手で押すポンプ
+  // 救命浮環: 朱色の輪に白い反射帯が4本。帯と帯の間のくぼみから、白い綱がたるんで輪の外を回る
+  const ring = new THREE.Group(), cord = lam(0xf1f0ea); ring.position.set(.66, .098, .25); ring.rotation.set(Math.PI / 2, 0, .35); g.add(ring);
+  const buoy = add(new THREE.TorusGeometry(.155, .048, 16, 48), phong(0xf03a1c, 60), 0, 0, 0, ring); buoy.scale.z = .88;
+  for (let i = 0; i < 4; i++) {
+    const c = i * Math.PI / 2, k = c + Math.PI / 4, P = (a, r, z) => V(Math.cos(a) * r, Math.sin(a) * r, z), W = .3;
+    const band = add(new THREE.TorusGeometry(.155, .0492, 16, 5, W), white, 0, 0, 0, ring); band.rotation.z = c - W / 2; band.scale.z = .88;
+    const dent = add(new THREE.SphereGeometry(.02, 12, 8), phong(0xa82412, 30), Math.cos(k) * .196, Math.sin(k) * .196, -.008, ring); dent.scale.set(1, 1, .8);
+    tube([P(k, .204, -.006), P(k + .12, .217, .012), P(k + .4, .222, .034), P(k + .785, .224, .038), P(k + 1.17, .222, .034), P(k + 1.45, .217, .012), P(k + Math.PI / 2, .204, -.006)], .0065, cord, 24, ring);
+  }
   add(new THREE.TorusGeometry(.04, .01, 6, 16), silver, 1.79, .4, 0, g);       // 綱を結ぶ輪
   for (const s of [-1, 1]) add(box(.24, .03, .16), silver, -1.85, .49, s * .66, g);
   // 船外機: 灰色のカバー、黒い継ぎ目、取り付け金具、脚、かじ取りの柄

@@ -192,11 +192,12 @@ function swallow(P, F) {
   P.a.pose('hold', T, P.phase, { up: up * (1 - done), bulge, at, gape: Math.max(0, gape), tip: ramp(eat, .3, .84), shake: shake + after });
   return t > end + 2.7;
 }
+const petNews = (text, color) => { if (!ride && !trail) toast(text, color); };   // 船やセグウェイに乗っている間は、鳥や猫のお知らせを出さない
 // カモメ: くわえたまま飛び去り、しばらくして手ぶらで戻ってくる
 function takeOff(P, F) {
   const away = Math.atan2(P.x - spot.x, P.z - spot.z) + rnd(-.7, .7);
   P.fly = { t: 0, F, h: away, x: P.x, z: P.z }; P.food = null; P.kick = null;
-  Snd.gull(0, .14); toast(`${P.name}は魚をくわえて飛んでいった！`, '#ffe27a');
+  Snd.gull(0, .14); petNews(`${P.name}は魚をくわえて飛んでいった！`, '#ffe27a');
 }
 function flyPet(P, dt) {
   const Y = P.fly; Y.t += dt;
@@ -266,7 +267,7 @@ function updateKite(dt) {
       g.attach(F.m); F.m.scale.setScalar(1 / g.scale.x); F.m.visible = true; K.turn = F.m.quaternion.clone();
       P.food = null; P.state = 'idle'; P.t = 3.5; K.state = 'away'; K.t = 0;
       if (P.type === 'cat') Snd.meow(.16, 2); else if (P.type === 'gull') Snd.gull(0, .16);
-      toast('トビにとられた！', '#ff9d8a');
+      petNews('トビにとられた！', '#ff9d8a');
     }
   } else {
     const v = 5 * ramp(K.t, 0, 1) * dt;
@@ -299,11 +300,11 @@ function catchFish(H) {                                                     // �
   m.scale.setScalar(1 / HUNT_SCALE); H.a.head.add(m);
   H.F = { m, len, fish: edible(m), ht: 0 };
   splash(H.x, H.z, 34, 2.8); Snd.splash(.55, 4);
-  if (!rig) toast('ウが魚を捕まえた！', '#bff5c0');
+  if (!rig) petNews('ウが魚を捕まえた！', '#bff5c0');
 }
 function updateHunter(dt) {
   const H = hunter;
-  if (!H.mode) { if (playing && (H.wait -= dt) <= 0) startHunt(); return; }
+  if (!H.mode) { if (playing && !ride && !trail && (H.wait -= dt) <= 0) startHunt(); return; }   // 乗り物に乗っている間は、新しく来ない
   if (H.at !== point) { endHunt(); return; }                                // 場所を移った
   const before = H.t, g = H.a.g, passed = s => before < s && H.t >= s;
   H.t += dt;
@@ -452,7 +453,7 @@ function updatePets(dt) {
         goTo(P, at.x, at.z, gap > want + .004 ? .35 : 0, dt, gap > want + .004 ? want - .02 : 99);   // 向き直り、減った分だけ前へ
         if (gap < want) { const back = Math.min(want - gap, dt * 1.2); shift(P, -dx / gap * back, -dz / gap * back); }   // 魚にめり込まない所まで下がる
         if ((P.voice -= dt) <= 0) P.voice = 1.4;
-        if (k >= 1) { dropFood(F); P.food = null; P.state = 'idle'; P.t = 4; Snd.meow(.16); toast(`${P.name}は満足そうだ（ごろごろ）`, '#ffe27a'); }
+        if (k >= 1) { dropFood(F); P.food = null; P.state = 'idle'; P.t = 4; Snd.meow(.16); petNews(`${P.name}は満足そうだ（ごろごろ）`, '#ffe27a'); }
       } else {                                                              // 鳥: まずくちばしで拾い上げる
         F.eat += dt;
         if (!F.held) { mode = 'eat'; if (F.eat > .6) grab(P, F); }
@@ -460,7 +461,7 @@ function updatePets(dt) {
           mode = 'hold'; F.ht += dt;
           if (P.type === 'gull') { if (F.ht > .9 && !coming(P)) { takeOff(P, F); continue; } }
           else if (coming(P) && (F.ht = Math.min(F.ht, 1.7)) >= 0 && swallow(P, F)) continue;   // 取られまいと首を振る
-          else if (!coming(P) && swallow(P, F)) { dropFood(F); P.food = null; P.state = 'idle'; P.t = 4; Snd.splash(.4); toast(`${P.name}は丸のみにした！`, '#ffe27a'); }
+          else if (!coming(P) && swallow(P, F)) { dropFood(F); P.food = null; P.state = 'idle'; P.t = 4; Snd.splash(.4); petNews(`${P.name}は丸のみにした！`, '#ffe27a'); }
           else continue;                                                    // ウの首は swallow が動かす
         }
       }
