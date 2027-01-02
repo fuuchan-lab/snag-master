@@ -263,12 +263,26 @@ function fishCrate(x, y, z, col, ice) {
   }
   if (ice) { const im = phong(0xdfeef5, 120), g = new THREE.DodecahedronGeometry(.055, 0); for (let i = 0; i < 26; i++) add(g, im, x + rnd(-.31, .31), y + rnd(.02, .09), z + rnd(-.19, .19)).rotation.set(rnd(0, 3), rnd(0, 3), 0); add(box(.73, .14, .48), im, x, y - .06, z); }
 }
-function cooler(x, z, parent) {
-  const body = phong(0xeef1f3, 70), lid = phong(0x2563a8, 70), grey = phong(0x8a949b, 60);
-  add(box(.68, .28, .36), body, x, DECK + .165, z, parent); add(box(.71, .04, .39), body, x, DECK + .03, z, parent);
-  add(box(.73, .07, .41), lid, x, DECK + .34, z, parent); add(box(.56, .02, .27), lid, x, DECK + .385, z, parent);
-  for (const s of [-1, 1]) { add(box(.07, .09, .025), grey, x + s * .2, DECK + .29, z - .195, parent); add(box(.025, .04, .16), grey, x + s * .355, DECK + .25, z, parent); }
-  const h = add(new THREE.TorusGeometry(.17, .016, 8, 18, Math.PI), grey, x, DECK + .385, z, parent); h.scale.y = .45;
+const tubing = (pts, r, mat, n, to, closed) => add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, !!closed), n, r, 6, !!closed), mat, 0, 0, 0, to);
+const roundBlock = (w, h, d, r, mat, x, y, z, to, soft = .012) => {              // 角の丸い箱。x・z は中心、y は底
+  const s = new THREE.Shape(), a = w / 2 - soft, b = d / 2 - soft, q = r - soft;
+  s.moveTo(-a + q, -b); s.lineTo(a - q, -b); s.quadraticCurveTo(a, -b, a, -b + q); s.lineTo(a, b - q); s.quadraticCurveTo(a, b, a - q, b); s.lineTo(-a + q, b); s.quadraticCurveTo(-a, b, -a, b - q); s.lineTo(-a, -b + q); s.quadraticCurveTo(-a, -b, -a + q, -b);
+  const geo = new THREE.ExtrudeGeometry(s, { depth: h - soft * 2, bevelEnabled: true, bevelThickness: soft, bevelSize: soft, bevelSegments: 3, curveSegments: 5 }); geo.rotateX(-Math.PI / 2); geo.translate(0, soft, 0); return add(geo, mat, x, y, z, to);
+};
+// クーラーボックス: 青い胴に白いふた。角は丸く、倒した黒い持ち手と留め具が付く。留め具の側が -x
+function iceBox(parent) {
+  const ice = new THREE.Group(), dark = phong(0x1c1f22, 50), white = phong(0xeff2f2, 50), teal = phong(0x1f7fb0, 50);
+  roundBlock(.24, .17, .36, .03, teal, 0, 0, 0, ice); roundBlock(.25, .014, .37, .032, white, 0, .166, 0, ice, .004); roundBlock(.256, .042, .376, .034, white, 0, .182, 0, ice);   // 本体、合わせ目、ふた
+  roundBlock(.17, .008, .28, .03, phong(0xdfe5e6, 50), 0, .222, 0, ice, .003);    // ふたの上の段
+  add(box(.014, .07, .07), white, -.126, .165, 0, ice); add(box(.008, .02, .05), dark, -.135, .15, 0, ice);   // 留め具
+  for (const s of [-1, 1]) { add(cylg(.014, .014, .02, 10), dark, 0, .15, s * .184, ice).rotation.x = Math.PI / 2; }
+  tubing([V(0, .15, -.196), V(.05, .165, -.2), V(.105, .2, -.198), V(.128, .238, -.17), V(.135, .246, 0), V(.128, .238, .17), V(.105, .2, .198), V(.05, .165, .2), V(0, .15, .196)], .008, dark, 48, ice);   // 倒した持ち手
+  parent.add(ice); return ice;
+}
+function cooler(x, z, parent) {                                             // 釣り場に置く物は、ボートの物よりひと回り大きい
+  const ice = iceBox(parent || harbor.target); ice.position.set(x, DECK, z); ice.rotation.y = Math.PI / 2; ice.scale.setScalar(1.4);
+  const dim = canvasTex(64, 64, c => { c.clearRect(0, 0, 64, 64); c.fillStyle = 'rgba(12,14,16,.11)'; for (let i = 0; i < 11; i++) c.fillRect(2 + i * 1.3, 2 + i * 1.3, 60 - i * 2.6, 60 - i * 2.6); });   // 足元の接地の影。砂浜では、箱を少し砂に沈めてある
+  const soil = add(new THREE.PlaneGeometry(.8, .57), new THREE.MeshBasicMaterial({ map: dim, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), x, DECK + (parent ? .037 : .006), z, parent); soil.rotation.x = -Math.PI / 2; soil.castShadow = false; soil.userData.noShadow = true;
 }
 function bucket(x, z, col, parent) {
   const m = new THREE.MeshPhongMaterial({ color: col, shininess: 50, side: THREE.DoubleSide }), wire = phong(0xb9c1c6, 90);
