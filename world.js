@@ -250,7 +250,7 @@ function skiff(g) {
   ferry(offshore, 12, 31.35, -1, 3, 'ferryEast'); ferry(offshore, -12, 31.35, -1, 3, 'ferryWest'); moored[moored.length - 1].g.rotation.y = Math.PI;
   sign(offshore, 2.9, 13.9, Math.PI, [['↑', 'ボートのりば', 'Boat']]);
   sign(offshore, 0, 29.3, Math.PI, [['←', 'ボート 火力発電所行き', 'Boat to Power Plant'], ['→', 'ボート 砂浜行き', 'Boat to Beach']]);
-  for (const x of [-16, -8, 8, 16]) add(cylg(.16, .2, .5, 14), lam(0x23272b), x, DECK + .25, 29.3, offshore);
+  for (const x of [-16, -8, 8, 16]) bollard(x, 29.3, offshore);               // 係船柱は、どの船着き場も漁港と同じ形
 
   // 発電所: 西は漁港へ続く道、南は陸。送電線と構内の道路も、この陸を通る
   land(plant, W4, -30, 3, 30); shore(plant, W4, -30, 3); land(plant, 66, 300, 6, 30); shore(plant, 66, 170, 6); land(plant, W4, 300, 30, 232); land(plant, -300, W4, 125, 232);
@@ -266,7 +266,7 @@ function skiff(g) {
     for (const k of [.5, .95]) { bar(foot, y + k, top, up + k, z - w / 2 + .06); bar(top, up + k, top + 1.85, up + k, z - w / 2 + .06); }   // 海側の手すり
     for (let i = 0; i <= 5; i++) { const q = i / 3, x = i <= 3 ? foot + (top - foot) * q : top + (i - 3) * .92, b = i <= 3 ? y + (up - y) * q : up; bar(x, b, x, b + .95, z - w / 2 + .06); }
     for (const k of [.5, .95]) { const m = soft(add(cylg(.028, .028, 1.6, 8), rail, top + 1.85, up + k, -.8, plant)); m.rotation.x = Math.PI / 2; }
-    for (const x of [foot - .6, foot - 3.7]) soft(add(cylg(.1, .13, .3, 12), lam(0x23272b), x, y + .15, z - w / 2 + .2, plant));           // 綱をとる杭
+    for (const x of [foot - .6, foot - 3.7]) bollard(x, z - w / 2 + .22, plant, y, .62).traverse(soft);            // 狭い床なので、小ぶりの係船柱
     const g = new THREE.Group(); g.position.set(-27.4, 0, -2.55); g.rotation.y = Math.PI; plant.add(g); skiff(g); bobbing.push({ g, ph: 2, calm: .4 }); moored.push({ g, at: 4, exit: 'ferry' });
     sign(plant, -18.6, 1.15, 0, [['←', 'ボートのりば 沖行き', 'Boat to Offshore']]); harbor.mercury(plant, -19.9, DECK, 2.6, -1, 0, .8);
   }

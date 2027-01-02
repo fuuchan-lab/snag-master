@@ -238,11 +238,12 @@ const castIron = () => ironMat || (ironMat = new THREE.MeshPhongMaterial({ shini
   for (let i = 0; i < 900; i++) { c.fillStyle = Math.random() < .6 ? `rgba(120,66,32,${rnd(.15, .7)})` : `rgba(150,160,170,${rnd(.1, .35)})`; const s = rnd(1, 3); c.fillRect(rnd(0, 128), rnd(0, 128), s, s); }
   for (let i = 0; i < 14; i++) { c.fillStyle = `rgba(130,70,30,${rnd(.15, .4)})`; c.fillRect(rnd(0, 128), rnd(40, 100), rnd(2, 6), rnd(10, 40)); }
 }) }));
-function bollard(x, z) {
-  const iron = castIron(), V2 = (r, y) => new THREE.Vector2(r, y);
-  add(box(.54, .035, .54), iron, x, DECK + .018, z);
-  for (const i of [-1, 1]) for (const k of [-1, 1]) { add(cylg(.032, .032, .05, 6), iron, x + i * .21, DECK + .055, z + k * .21); }
-  add(new THREE.LatheGeometry([V2(.001, 0), V2(.21, 0), V2(.205, .05), V2(.15, .09), V2(.135, .14), V2(.135, .36), V2(.16, .39), V2(.23, .43), V2(.245, .47), V2(.225, .52), V2(.16, .555), V2(.07, .575), V2(.001, .58)], 22), iron, x, DECK + .02, z);
+function bollard(x, z, parent, y = DECK, size = 1) {
+  const iron = castIron(), V2 = (r, y) => new THREE.Vector2(r, y), g = new THREE.Group(); g.position.set(x, y, z); g.scale.setScalar(size); (parent || harbor.target).add(g);
+  add(box(.54, .035, .54), iron, 0, .018, 0, g);
+  for (const i of [-1, 1]) for (const k of [-1, 1]) { add(cylg(.032, .032, .05, 6), iron, i * .21, .055, k * .21, g); }
+  add(new THREE.LatheGeometry([V2(.001, 0), V2(.21, 0), V2(.205, .05), V2(.15, .09), V2(.135, .14), V2(.135, .36), V2(.16, .39), V2(.23, .43), V2(.245, .47), V2(.225, .52), V2(.16, .555), V2(.07, .575), V2(.001, .58)], 22), iron, 0, .02, 0, g);
+  return g;
 }
 // 防舷材の古タイヤ: 内側の縁と、岸壁の上から吊る鎖
 function tyreFender(x) {
