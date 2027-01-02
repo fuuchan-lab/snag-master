@@ -38,6 +38,7 @@ keyPassword=…
 3. Play Console の「アプリの署名」に出る SHA-256 を `assetlinks.example.json` に入れ、リポジトリの一番上の `.well-known/assetlinks.json` に置いて公開する。これがないと、画面の上に URL 欄が出たままになる
 4. 内部テストの端末で、URL 欄が出ないこと、戻るボタン、音、圏外での起動を確かめる
 5. ストアの説明文・画像（アイコン 512×512、フィーチャー画像 1024×500、スクリーンショット）、対象年齢、データ セーフティ、プライバシーポリシー（https://snag.doitmyself.net/info/privacy.html）を入れる
+   - 文章・画像・質問への答えの案は [store/](store/)（[listing-ja.md](store/listing-ja.md)、[listing-en.md](store/listing-en.md)）にそろえてある
 6. 新しい個人アカウントでは、製品版の前に、決められた人数・日数のクローズド テストが求められる。条件は Play Console の表示に従う
 
 出し直す時は `gradle.properties` の `appVersionCode` を 1 上げます。表示される版番号は `../index.html` の `data-version` から自動で入ります。
