@@ -539,7 +539,7 @@ function bearAct(S, a, dt, gap) {
       if (Math.hypot(F.s + reach - a.s, F.w - a.w) > .06) { mode = 'walk'; rate = .9; go(a, road, dt, F.s + reach, F.w, 1.2); }
       else { mode = 'graze'; put3(a, road, -1, 0); F.bite = (F.bite || 0) + dt; if (F.bite > 1.4) { F.held = true; const k = 1 / (a.A.o.size || 1); a.A.head.add(F.m); F.m.position.set(.36, -.085, 0); F.m.rotation.set(0, .5, Math.PI / 2); F.m.scale.multiplyScalar(k); Snd.swing(); } }
     } else { F.bite += dt; if (F.bite > 2.2) { S.state = 'home'; toast('クマは魚をくわえて、森へ帰っていった', '#bff5c0'); } put3(a, road, -1, 0); }
-  } else { mode = 'walk'; rate = 1.05; a.A.look = 0; go(a, road, dt, a.s + .6, -17, 2); if (a.w <= -16) { a.A.g.visible = false; if (S.fish) { S.fish.m.parent.remove(S.fish.m); S.fish = null; } } }
+  } else { mode = 'walk'; rate = 1.05; a.A.look = 0; go(a, road, dt, a.s + .6, -17, 2); if (a.w <= -16) { a.A.g.visible = false; if (S.fish) { S.fish.m.parent.remove(S.fish.m); freeFish(S.fish.m); S.fish = null; } } }
   return { mode, rate };
 }
 const bearShow = () => trail && trail.shows.find(S => S.kind === 'bear' && S.on);
@@ -657,7 +657,7 @@ function swapPlace(k) {                                                      // 
 function leaveTrail(ahead) { trail.fade = { t: 0, end: ahead ? 1 : 0 }; veil.textContent = `${POINTS[trail.ends[ahead ? 1 : 0].at].name}へ`; veil.classList.add('on'); }   // すぐ着く: 乗り場の手前まで進める
 function closeTrail() {
   const R = trail, F = R.frames[R.k];
-  for (const S of R.shows || []) if (S.fish) S.fish.m.parent.remove(S.fish.m);
+  for (const S of R.shows || []) if (S.fish) { S.fish.m.parent.remove(S.fish.m); freeFish(S.fish.m); }
   trail = null; camera.rotation.z = 0; segway.g.visible = false; R.road.G.visible = false; for (const k in wildlife) for (const E of wildlife[k].eyes) E.glow.visible = false; bearBtn.style.display = 'none'; document.body.classList.remove('sailing'); trailSound(null);
   for (const k in harbor.beyond) harbor.beyond[k].visible = true;
   waterMat.uniforms.deep.value.set(...point.water);
@@ -709,7 +709,7 @@ function trailStep(dt) {                                                     // 
   const R = trail, F = R.fade;
   if (F) {
     F.t += dt;
-    if (!F.done && F.t > .5) { F.done = true; swapPlace(F.end); R.phase = 'ride'; R.h = null; R.s = F.end ? R.s1 - 16 : R.s0 + 16; R.v = F.end ? 4 : -4; R.look = null; for (const S of R.shows) { S.done = true; S.on = false; for (const a of S.list) a.A.g.visible = false; if (S.fish) { S.fish.m.parent.remove(S.fish.m); S.fish = null; } } setGear(F.end ? 1 : GEARS.length - 1); yaw = spotOn(R, R.s).head + R.frames[R.k].turn; pitch = -.2; }
+    if (!F.done && F.t > .5) { F.done = true; swapPlace(F.end); R.phase = 'ride'; R.h = null; R.s = F.end ? R.s1 - 16 : R.s0 + 16; R.v = F.end ? 4 : -4; R.look = null; for (const S of R.shows) { S.done = true; S.on = false; for (const a of S.list) a.A.g.visible = false; if (S.fish) { S.fish.m.parent.remove(S.fish.m); freeFish(S.fish.m); S.fish = null; } } setGear(F.end ? 1 : GEARS.length - 1); yaw = spotOn(R, R.s).head + R.frames[R.k].turn; pitch = -.2; }
     if (F.t > .85) { veil.classList.remove('on'); R.fade = null; }
     if (!F.done) { R.v *= 1 - Math.min(1, dt * 4); trailSound(R.v); return true; }
   }

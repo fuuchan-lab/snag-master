@@ -537,6 +537,8 @@ function outfall(x, parent) {
   outfalls.sprays.push({ x, pts, vel, mist });
 }
 function updateOutfalls(dt) {
+  if (!scenery[4].visible) return;                                          // 発電所にいない間は動かさない
+  if (!outfalls.ran) { outfalls.ran = true; for (let k = 0; k < 20; k++) updateOutfalls(.05); }   // 初めて見える時に、もう流れ出ているように
   outfalls.time.value += dt; outfalls.light.value = .5 + .5 * clamp((sun.light - .55) / .45, 0, 1);
   const T = outfalls.time.value, L = outfalls.light.value;
   for (const s of outfalls.sprays) {
@@ -793,7 +795,7 @@ function populate() {
 function setPoint(index, quiet) {
   clearRig(); charge = null;
   if (trophy) { freeFish(trophy.f.m); trophy = null; }
-  if (thief) { if (thief.mode === 'carry') freeFish(thief.f.m); scene.remove(thief.g); thief = null; }
+  if (thief) { if (thief.mode === 'carry' || thief.mode === 'dive') freeFish(thief.f.m); freeShapes(thief.g); thief = null; }
   if (fever) { fever = null; feverWait = rnd(120, 360); $('fever').style.display = 'none'; }
   while (fish.length) dropFish(fish[0]);
   schools.length = 0;

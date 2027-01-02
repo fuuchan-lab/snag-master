@@ -400,6 +400,7 @@ const KICK_TIME = .45;
 function overlap(A, B) {                                                    // 一番深くめり込んでいる所(深さと、A から B への向き)
   let best = null;
   const a = BODY[A.type], b = BODY[B.type];
+  if (Math.abs(B.x - A.x) > 1.1 || Math.abs(B.z - A.z) > 1.1) return null;   // 体の届かない遠さ(いちばん大きい猫どうしで 1.06)
   for (const i of a.at) for (const j of b.at) {
     const dx = B.x + Math.sin(B.h) * j - A.x - Math.sin(A.h) * i, dz = B.z + Math.cos(B.h) * j - A.z - Math.cos(A.h) * i, d = Math.hypot(dx, dz), deep = a.r + b.r - d;
     if (deep > 0 && (!best || deep > best.deep)) best = { deep, x: d > 1e-4 ? dx / d : Math.cos(A.h), z: d > 1e-4 ? dz / d : -Math.sin(A.h) };
