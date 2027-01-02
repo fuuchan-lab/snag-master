@@ -80,6 +80,14 @@
     prune(root);
   }
   for (const r of [...harbor.docked, ...Object.values(harbor.beyond), harbor.boats, harbor.wall, harbor.slab, harbor.quay, harbor.decor, ...bobbing.map(b => b.g), ...gulls.flatMap(g => [g.g, ...g.wings]), ...ships.map(s => s.g), ...traffic.map(s => s.g), boatG]) merge(r);
+  // 生き物は、一緒に動く部品どうし(同じ親にじかに付いた形)だけをつなぐ。自分だけで動く形には userData.own を付けておく
+  harbor.mergeBody = root => {
+    const joints = []; root.traverse(o => { if (!o.isMesh) joints.push(o); if (!o.isMesh || o.userData.own) live.add(o); });
+    joints.forEach(merge);
+  };
+  pets.forEach(P => harbor.mergeBody(P.a.g));
+  // 竿の部品もつなぎ、曲げる頂点(shapeRod)を覚え直す
+  merge(rod); rod.userData.parts = rod.children.filter(m => m.isMesh).map(m => { const P = m.geometry.attributes.position, N = m.geometry.attributes.normal; m.frustumCulled = false; return { P, N, p: P.array.slice(), n: N.array.slice() }; });
   // たくさん並べた草木は、区画に分けて、見えている区画だけを描く。遠い区画は葉を間引き、小さな物は省く
   //   元の形の userData: lod = [[この距離から, 描く割合], …]、reach = 見える距離
   const near3 = new THREE.Vector3(), tmpM = new THREE.Matrix4(), ball = new THREE.Sphere();

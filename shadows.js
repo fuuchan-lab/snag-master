@@ -16,6 +16,13 @@
   const onWater = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2, HALF * 2), new THREE.ShadowMaterial({ opacity: .32, depthWrite: false }));
   onWater.rotation.x = -Math.PI / 2; onWater.receiveShadow = true; onWater.userData.shadowSet = true; onWater.renderOrder = 2; scene.add(onWater);
 
+  // 影の1マス(スマホで約8cm、PCで約4cm)より小さい物(目、くぎ、竿のガイドなど)は、影に写らないので描かない
+  const tiny = (o, size = V(0, 0, 0)) => {
+    if (o.isInstancedMesh || o.isSkinnedMesh) return false;
+    if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+    o.getWorldScale(size); return o.geometry.boundingSphere.radius * Math.max(Math.abs(size.x), Math.abs(size.y), Math.abs(size.z)) < .02;
+  };
+
   // 物に影の設定をする。後から出てくる物(魚やエサ)もあるので、時々見直す
   const mark = () => scene.traverse(o => {
     if (!o.isMesh || o.userData.shadowSet) return;
@@ -23,7 +30,7 @@
     const m = Array.isArray(o.material) ? o.material[0] : o.material;
     if (!(m.isMeshLambertMaterial || m.isMeshPhongMaterial || m.isMeshStandardMaterial)) return;   // 空・水面・光は除く
     o.receiveShadow = !m.userData.noShadow;
-    o.castShadow = !m.transparent && !(o.isInstancedMesh && m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile);   // 風にそよぐ草は落とさない
+    o.castShadow = !m.transparent && !tiny(o) && !(o.isInstancedMesh && m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile);   // 風にそよぐ草は落とさない
   });
 
   const dir = V(0, 1, 0), ahead = V(0, 0, 0), mid = V(0, 0, 0), was = V(1e9, 0, 0);

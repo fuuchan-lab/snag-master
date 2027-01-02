@@ -50,10 +50,12 @@ const Animals = (() => {
     const g = new THREE.BufferGeometry(), P = new THREE.BufferAttribute(pos, 3), uv = [];
     for (let n = 0; n <= N; n++) for (let j = 0; j <= R; j++) uv.push(n / N * .4, j / R);
     g.setAttribute('position', P); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
-    add(parent, g, mat).frustumCulled = false;
+    const tube = add(parent, g, mat); tube.frustumCulled = false; tube.userData.own = true;
     let painted = false;
-    const X = V3(1, 0, 0), t = V3(0, 0, 0), side = V3(0, 0, 0), up = V3(0, 0, 0), p = V3(0, 0, 0);
+    const was = [V3(1e9, 0, 0), V3(0, 0, 0), V3(0, 0, 0)], X = V3(1, 0, 0), t = V3(0, 0, 0), side = V3(0, 0, 0), up = V3(0, 0, 0), p = V3(0, 0, 0);
     return (a, b, c) => {
+      if (was[0].equals(a) && was[1].equals(b) && was[2].equals(c)) return;  // 頭が止まっている間は、前の形のまま
+      was[0].copy(a); was[1].copy(b); was[2].copy(c);
       const col = [];
       for (let n = 0; n <= N; n++) {
         const u = n / N, v = 1 - u, r = ra + (rc - ra) * u * u * (3 - 2 * u);
@@ -99,7 +101,7 @@ const Animals = (() => {
     const inner = add(w, wingShape(side, 0, .46, paintOf), wingMat);
     const hand = new THREE.Group(); hand.position.set(side * .276, Math.sin(.46 * Math.PI) * .03, 0); w.add(hand);
     add(hand, wingShape(side, .46, 1, paintOf), wingMat);
-    inner.onBeforeRender = () => { hand.rotation.z = w.rotation.z * .75; };
+    inner.userData.own = true; inner.onBeforeRender = () => { hand.rotation.z = w.rotation.z * .75; };
     return w;
   }
   const solidVC = new THREE.MeshPhongMaterial({ vertexColors: true, side: THREE.DoubleSide, shininess: 45, specular: 0x333333 });
@@ -159,6 +161,7 @@ const Animals = (() => {
       l.rotation.x = Math.sin(u) * .45; l.userData.shank.rotation.x = lift * .9; l.userData.foot.rotation.x = -l.rotation.x - l.userData.shank.rotation.x + lift * .5;
     });
     const eyes = head.children.filter(o => o.isMesh && Math.abs(o.position.x) > .03), tailMesh = body.children.filter(o => o.isMesh).pop();
+    for (const o of [...eyes, tailMesh]) o.userData.own = true;              // まばたきや尾振りで、形ごとに動かす
     function pose(mode, t, phase) {                                         // mode: stand / walk / eat / fly
       setFlying(mode === 'fly');
       const eat = mode === 'eat', walk = mode === 'walk', stand = mode === 'stand';
@@ -188,7 +191,7 @@ const Animals = (() => {
     const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
     loft(body, [[-.23, .17, .008, .008], [-.17, .18, .045, .042], [-.08, .2, .072, .074], [.02, .22, .074, .082], [.09, .245, .052, .062], [.12, .28, .03, .036]], coat);
     const neck = new THREE.CatmullRomCurve3([V3(0, .235, .07), V3(0, .31, .128), V3(0, .375, .118), V3(0, .43, .143)]);   // S字の長い首
-    const throat = add(body, new THREE.TubeGeometry(neck, 24, .026, 12), solid(0x14171b, 14));
+    const throat = add(body, new THREE.TubeGeometry(neck, 24, .026, 12), solid(0x14171b, 14)); throat.userData.own = true;
     // 首の形を作り直す。up: 首を真上へ伸ばす度合い、bulge: のどの膨らみ、at: 膨らみの位置(0:胴 1:頭)、reach: 泳ぐ時に前へまっすぐ伸ばす度合い
     let neckState = '';
     function shapeNeck(up, bulge, at, reach) {
@@ -222,7 +225,7 @@ const Animals = (() => {
     for (let i = 0; i <= N; i++) for (let j = 0; j <= M; j++) { const u = i / N, c = u < .45 ? GAPE : u < .7 ? SKIN : PALEST; skinCol.push(c[0], c[1], c[2]); }
     for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) { const p = i * (M + 1) + j, q = p + M + 1; skinIdx.push(p, q, p + 1, p + 1, q, q + 1); }
     skinGeo.setAttribute('position', new THREE.BufferAttribute(skinPos, 3)); skinGeo.setAttribute('color', new THREE.Float32BufferAttribute(skinCol, 3)); skinGeo.setIndex(skinIdx);
-    const pouch = add(head, skinGeo, new THREE.MeshPhongMaterial({ vertexColors: true, side: THREE.DoubleSide, shininess: 20 })); pouch.frustumCulled = false;
+    const pouch = add(head, skinGeo, new THREE.MeshPhongMaterial({ vertexColors: true, side: THREE.DoubleSide, shininess: 20 })); pouch.frustumCulled = false; pouch.userData.own = true;
     let gapeNow = -1;
     function gapeTo(a) {
       if (Math.abs(a - gapeNow) < .002) return; gapeNow = a; jaw.rotation.x = a;

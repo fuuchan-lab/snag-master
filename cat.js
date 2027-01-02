@@ -243,7 +243,7 @@ Animals.cat = (() => {
       const lid = up => {                                                   // まぶた。目尻と目頭で閉じるので、開いた目はアーモンド形になる
         const q = new THREE.SphereGeometry(EYE_R * 1.07, 20, 9, 0, PI * 2, 0, PI / 2), p = q.attributes.position, col = [], fur = at(s * EYE[0], EYE[1] + (up ? 1.75 : -1.15) * EYE_R, EYE[2]);
         for (let i = 0; i < p.count; i++) col.push(...blend(fur, rgb(0x120e0d), step(.34, .2, p.getY(i) / EYE_R)));
-        q.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); const m = add(e, q, partMat); if (!up) m.scale.y = -1; return m;
+        q.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); const m = add(e, q, partMat); m.userData.own = true; if (!up) m.scale.y = -1; return m;
       };
       eyes.push([lid(true), lid(false)]);
       const ear = new THREE.Group(); ear.position.set(s * .0335, HC[0] + .032, HC[1] - .004); g.add(ear); ears.push(ear);
