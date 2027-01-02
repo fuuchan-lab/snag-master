@@ -51,7 +51,7 @@ const skiffNav = (() => {
 // 沖を走っていると、群れが船の横に並んで、かわるがわる跳ねる。しばらくすると潜って見えなくなる
 const dolphins = (() => {
   // 体の断面: [前後, 太さ, 高さの中心]。頭は +x
-  const S = [[1.135, .001, -.03], [1.122, .018, -.03], [1.05, .035, -.03], [.96, .045, -.025], [.9, .09, .0], [.78, .145, .015], [.6, .185, .01], [.35, .215, 0], [.05, .215, 0], [-.25, .182, .005], [-.55, .127, .015], [-.8, .078, .02], [-1, .043, .02], [-1.13, .012, .02]];
+  const S = [[1.135, .001, -.03], [1.122, .018, -.03], [1.05, .035, -.03], [.96, .045, -.025], [.9, .09, .0], [.78, .145, .015], [.6, .185, .01], [.35, .215, 0], [.05, .215, 0], [-.25, .182, .005], [-.55, .127, .015], [-.8, .078, .02], [-1, .04, .02], [-1.09, .012, .02]];
   const pos = [], col = [], idx = [], back = new THREE.Color(0x3f4b57), side = new THREE.Color(0x75828d), belly = new THREE.Color(0xd9dedf), c = new THREE.Color(), bend = [], face = [], seams = [];
   const cr = (a, b, d, e, t) => .5 * (2 * b + (d - a) * t + (2 * a - 5 * b + 4 * d - e) * t * t + (3 * b - a - 3 * d + e) * t * t * t), N = (S.length - 1) * 4;
   const cut = n => { const i = Math.min(S.length - 2, Math.floor(n)), t = n - i, q = k => S[clamp(k, 0, S.length - 1)]; return [0, 1, 2].map(k => { const v = cr(q(i - 1)[k], q(i)[k], q(i + 1)[k], q(i + 2)[k], t); return k === 1 ? Math.max(.001, v) : v; }); };
@@ -95,8 +95,8 @@ const dolphins = (() => {
     for (let i = 0; i < 12; i++) { const x = .955 + i * .0125, v = skin(x, lip(x), -.013); v.z *= s; part(fang, V(v.x, v.y - .001, v.z), 0xf3efe2); part(tooth, V(v.x + .006, v.y + .001, v.z), 0xf3efe2, [1, 1, 1], open(x)); }   // 小さな歯。閉じると中に隠れる
   }
   part(new THREE.SphereGeometry(1, 12, 8), skin(.62, 0, -.003), 0x1d242b, [.014, .006, .024]);                                           // 噴気孔
-  const fin = (lead, trail, thick, map, base, soft) => {                                  // 前のふちと後ろのふちの間を、ふくらみのある断面でつなぐ(根元から先へ薄く)
-    const o = pos.length / 3, U = 12, R = 16, A = new THREE.SplineCurve(lead.map(p => new THREE.Vector2(...p))), B = new THREE.SplineCurve(trail.map(p => new THREE.Vector2(...p)));
+  const fin = (lead, trail, thick, map, base, soft, U = 12) => {                                  // 前のふちと後ろのふちの間を、ふくらみのある断面でつなぐ(根元から先へ薄く)
+    const o = pos.length / 3, R = 16, A = new THREE.SplineCurve(lead.map(p => new THREE.Vector2(...p))), B = new THREE.SplineCurve(trail.map(p => new THREE.Vector2(...p)));
     for (let i = 0; i <= U; i++) { const f = A.getPoint(i / U), b = B.getPoint(i / U); for (let j = 0; j <= R; j++) { const q = j / R * 6.2832, k = .5 - Math.cos(q) * .5, e = Math.sin(q) * (1.25 - .75 * k) * thick * (1 - .8 * i / U), m = map(f.x + (b.x - f.x) * k, f.y + (b.y - f.y) * k, e), [, r, y] = near(m[0]), a = Math.atan2(m[2] / .92, m[1] - y), out = Math.hypot(m[1] - y, m[2] / .92) - r;
       tint(m[0], a, false).lerp(back, base + (1 - base) * ease(-.01, .11, out)); if (soft && out < .07) face.push([pos.length / 3, up(m[0], a), 1, 1 - ease(-.005, .07, out)]); pos.push(...m); bend.push(0); col.push(c.r, c.g, c.b); } seams.push([o + i * (R + 1), o + i * (R + 1) + R]); }   // 付け根は体の色からぼかす
     for (let i = 0; i < U; i++) for (let j = 0; j < R; j++) { const p = o + i * (R + 1) + j, q = p + R + 1; idx.push(p, q, p + 1, p + 1, q, q + 1); }
@@ -104,7 +104,7 @@ const dolphins = (() => {
   fin([[.2, .14], [.05, .31], [-.09, .4], [-.22, .425]], [[-.22, .12], [-.15, .24], [-.155, .34], [-.22, .425]], .02, (x, y, e) => [x, y, e], 0, true);   // 背びれ
   for (const s of [-1, 1]) {
     fin([[.5, .06], [.43, .22], [.29, .36], [.13, .43]], [[.22, .06], [.25, .2], [.21, .32], [.13, .43]], .018, (x, w, e) => [x, -.1 - w * .32 + e, s * w], .8, true);   // 胸びれ
-    fin([[-.9, 0], [-1.05, .13], [-1.2, .25], [-1.36, .34]], [[-1.15, 0], [-1.19, .09], [-1.25, .2], [-1.36, .34]], .018, (x, w, e) => [x, .02 + e, s * w], 0, false);   // 尾びれ
+    fin([[-0.94, 0], [-1.0, 0.07], [-1.075, 0.15], [-1.165, 0.225], [-1.285, 0.29]], [[-1.125, 0], [-1.192, 0.014], [-1.216, 0.05], [-1.222, 0.105], [-1.222, 0.165], [-1.238, 0.228], [-1.285, 0.29]], .021, (x, w, e) => [x, .02 + e, s * w], 0, false, 30);   // 尾びれ。幅は体長の約4分の1、後ろのふちはほぼまっすぐで、真ん中に深い切れ込み
   }
   const shape = P => {                                                       // 面の向き。上下の面の継ぎ目は、口が切れている所のほかはなめらかにつなぐ
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(idx); g.computeVertexNormals(); const n = g.attributes.normal;
