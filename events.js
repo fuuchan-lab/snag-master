@@ -97,7 +97,7 @@ function startSuna() {
 }
 function endSuna() {
   if (!suna) return;
-  for (const s of suna.list) { scene.remove(s.m); s.m.userData.body.geometry.dispose(); }
+  for (const s of suna.list) freeShapes(s.m);
   suna = null; scareMul = 1; sunaWait = rnd(90, 240); $('suna').style.display = 'none';
 }
 function updateEvents(dt) {

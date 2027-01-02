@@ -630,6 +630,7 @@ function solidFish(f) {                                                    // 1�
   if (f.solid) return;
   const m = fishModel(f.sp, f.len); m.position.copy(f.m.position); m.quaternion.copy(f.m.quaternion); f.m = m; f.solid = true; scene.add(m);
 }
+const freeShapes = o => { scene.remove(o); o.traverse(m => { if (m.geometry) m.geometry.dispose(); }); };   // 使い終わった物を場面から外し、形のメモリも返す
 function freeFish(m) { scene.remove(m); if (!m.children.length) return; m.children[0].geometry.dispose(); m.children[1].geometry.dispose(); }
 function looseFish(f) {                                                    // 逃げた魚は群れの描画に戻す
   const m = new THREE.Object3D(); m.position.copy(f.m.position); m.quaternion.copy(f.m.quaternion); freeFish(f.m); f.m = m; f.solid = false;
@@ -764,7 +765,7 @@ function updateThief(dt) {
   T.t += dt;
   if (T.mode === 'fight' && !(rig && rig.fish === T.f)) { thief.mode = 'leave'; T.t = 0; }   // 逃げられた・取り込んだ
   if (T.mode === 'hand' && !(trophy && trophy.f === T.f)) { T.mode = 'leave'; T.t = 0; }
-  if (T.mode === 'leave' && !T.g.visible) { scene.remove(T.g); thief = null; return; }
+  if (T.mode === 'leave' && !T.g.visible) { freeShapes(T.g); thief = null; return; }
   if (T.t < 0) return;
   T.wings.forEach((w, i) => { w.rotation.z = (i ? 1 : -1) * Math.sin(performance.now() * .018) * .6; });
   if (T.mode === 'fight' || T.mode === 'hand') {
@@ -781,7 +782,7 @@ function updateThief(dt) {
     g.rotation.set(.95 - .2 * k, h, Math.sin(T.t * 3) * .06, 'YXZ'); g.updateMatrixWorld(true);
     T.f.m.position.copy(beakTip(T.bird, V(0, 0, 0))); T.f.m.rotation.set(0, h + Math.PI / 2, 0, 'YXZ');
     fadeOut(g, a); fadeOut(T.f.m, a);
-    if (!a) { scene.remove(g); dropFades(g); dropFades(T.f.m); freeFish(T.f.m); thief = null; }
+    if (!a) { freeShapes(g); dropFades(g); dropFades(T.f.m); freeFish(T.f.m); thief = null; }
   } else {
     T.g.position.x += (T.from.x < camera.position.x ? -2 : 2) * dt; T.g.position.y += 2.4 * dt; T.g.position.z -= 4.5 * dt;
     T.g.rotation.set(-.35, Math.PI, 0, 'YXZ'); if (T.turn && T.t < .5) { const q = T.g.quaternion.clone(); T.g.quaternion.copy(T.turn).slerp(q, ease3(T.t / .5)); }
@@ -793,7 +794,7 @@ function updateThief(dt) {
       T.f.m.position.copy(gripAt(T)).sub(T.back.clone().multiply(T.f.m.scale).applyQuaternion(T.f.m.quaternion));
     }
     if (T.t > 2.8) {
-      scene.remove(T.g);
+      freeShapes(T.g);
       if (T.mode === 'carry') freeFish(T.f.m);
       thief = null;
     }
@@ -1022,6 +1023,8 @@ function shapeRod() {
     const side = V(to.x, 0, to.z);
     if (side.lengthSq() > 1e-6) { dir.copy(side).normalize(); a = clamp(bend, -.2, Math.min(2.4, Y.angleTo(to) * .95)); }
   }
+  if (a === 0 && U.straight) return;                                        // 真っすぐのままなら、作り直さない
+  U.straight = a === 0;
   const axis = Y.clone().cross(dir).normalize(); if (!axis.lengthSq()) axis.set(1, 0, 0);
   const ds = (ROD_Y1 - ROD_Y0) / BEND_N, C = [V(0, ROD_Y0, 0)], angle = t => a * Math.pow(t, 1.5);
   for (let i = 0; i < BEND_N; i++) { const q = angle((i + .5) / BEND_N); C.push(C[i].clone().addScaledVector(Y, Math.cos(q) * ds).addScaledVector(dir, Math.sin(q) * ds)); }
@@ -1072,7 +1075,7 @@ function makeLine(n, color, opacity) {
 }
 function clearRig() {
   if (!rig) return;
-  for (const o of [rig.hooks, rig.line]) scene.remove(o);
+  for (const o of [rig.hooks, rig.line]) freeShapes(o);
   if (rig.mode === 'fight') buzz(0);
   $('meter').style.display = 'none'; showFlash(false); rig = null;
 }
@@ -1397,6 +1400,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Space') { e.preventDefault(); if (!e.repeat && rig && (rig.mode === 'wait' || rig.mode === 'fight')) click(); }   // シャクる・引き上げる
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; });   // 押したまま別の窓へ移ると keyup が届かず、戻った時に歩き続けるので
 // 操作の説明(PC): 出してから少したつと下に隠れる。クリックで出し入れする
 const HELP_SHOW = 12000;
 let helpTimer = 0;
