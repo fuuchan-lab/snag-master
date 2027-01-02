@@ -298,13 +298,32 @@ function rowBoat(parent, x, z) {                                             // 
   for (let x = -24; x <= 24; x += 8) { add(box(1.6, 7, 3), stone, x, 2.4, -44, river); add(box(2.2, .5, 3.4), stone, x, 6.1, -44, river); }
   for (let x = -20; x <= 20; x += 8) { add(box(6.4, 3.2, .5), red, x, 1.3, -44, river); for (const y of [.6, 1.5, 2.4]) add(box(6.4, .12, .2), steel, x, y, -43.7, river); for (const s of [-2, 2]) add(cylg(.08, .08, 3, 8), steel, x + s, 4.3, -44, river); }
   add(box(50, .35, 2.6), stone, 0, 5.2, -44, river); for (let x = -25; x <= 25; x += 1.6) add(box(.08, 1, .08), steel, x, 5.85, -42.8, river); add(box(50, .08, .08), steel, 0, 6.35, -42.8, river);
+  // 岸の起伏: 水ぎわからゆるく上がり、低い高まりがうねりながら続いて、草地へなだらかに消える。道路(z 0〜5)に近づくほど平らになる
+  const ease = q => { q = clamp(q, 0, 1); return q * q * (3 - 2 * q); };
+  const bankH = (side, a, z) => {                                            // a: 川の真ん中からの距離
+    const k = side * 1.7, front = z < 2.5, toe = 17.6 + .5 * Math.sin(z * .13 + k) + .35 * Math.sin(z * .31 + k * 2), rim = (front ? 38 : 31.5) + 1.2 * Math.sin(z * .19 + k);
+    const ridge = 25.8 + 1.5 * Math.sin(z * .083 + k) + .8 * Math.sin(z * .21 - k), wide = a < ridge ? 3.4 : front ? 5.6 : 2.7;
+    const tall = Math.max(.12, .95 + .62 * Math.sin(z * .15 + k * .8) + .34 * Math.sin(z * .37 + a * .22 + k)) + .14 * Math.sin(a * .9 + z * .5) + .08 * Math.sin(a * 1.7 - z * .9);
+    const shore = ease((a - toe) / 5.6), road = ease((front ? -z - .2 : z - 5.2) / 11), sea = ease((z + 60) / 9);
+    return -2.2 + (DECK - .03 + 2.2) * shore * sea + Math.max(0, tall) * Math.exp(-(((a - ridge) / wide) ** 2)) * shore * road * sea * ease((rim - a) / 4) - (a > rim ? .5 * ease((a - rim) / 1.5) : 0) - 2.3 * ease((toe - a) / 6);
+  };
+  const bankSkin = turf(0x607c3e); bankSkin.vertexColors = true;               // 水の中は、川底の色へ溶け込む
   for (const side of [-1, 1]) {
-    for (const [z0, z1] of [[-55, -.6], [5.6, 225]]) { const bank = add(cylg(5, 5, z1 - z0, 20), lam(0x58733a), side * 25, -2.4, (z0 + z1) / 2, river); bank.rotation.x = Math.PI / 2; }   // 道路(z 0〜5)の所は切り通す
+    { const zs = [], as = [], pos = [], nor = [], col = [], idx = [], n = new THREE.Vector3();
+      for (let z = -60; z < -.5; z += 1.1) zs.push(z); zs.push(-.05, .06, 4.94, 5.05); for (let z = 6; z < 60; z += 1.1) zs.push(z); for (let z = 60; z <= 226; z += 3) zs.push(z);
+      for (let a = 10.5; a < 40.6; a += .65) as.push(a);
+      zs.forEach((z, i) => as.forEach((a, j) => {
+        const h = bankH(side, a, z), e = .25; pos.push(side * a, z > 0 && z < 5 ? Math.min(h, DECK - .36) : h, z);              // 道路の下は、橋台の下にかくす
+        n.set(-side * (bankH(side, a + e, z) - bankH(side, a - e, z)) / (2 * e), 1, -(bankH(side, a, z + e) - bankH(side, a, z - e)) / (2 * e)).normalize(); nor.push(n.x, n.y, n.z);
+        const wet = ease((.15 - h) / 1.5); col.push(1 - .5 * wet, 1 - .48 * wet, 1 - .1 * wet);
+        if (i && j) { const q = i * as.length + j, b = q - 1, c = q - as.length, d = c - 1; side > 0 ? idx.push(d, b, c, c, b, q) : idx.push(d, c, b, c, q, b); }
+      }));
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); g.setIndex(idx); add(g, bankSkin, 0, 0, 0, river); }
     concreteBox(9, 3, 6.2, side * 26, DECK - 1.81, 2.5, river);               // 橋台(上面は道路のすぐ下)
-    const bankY = x => -2.4 + Math.sqrt(Math.max(0, 25 - (Math.abs(x) - 25) ** 2)) - .15;
-    const spot = (x, z, h) => ({ x, y: bankY(x), z, h });
+    const spot = (x, z, h) => ({ x, y: bankH(side, Math.abs(x), z) - .06, z, h });
+    Foliage.grass(river, Array.from({ length: 1100 }, (_, i) => { const front = i < 650, a = rnd(21.6, front ? 37 : 30), z = front ? rnd(-50, -.5) : rnd(5.6, 60); return { x: side * a, y: bankH(side, a, z) - .01, z, s: rnd(.3, .75) }; }));
     Foliage.scatter(river, 'rock', Array.from({ length: 40 }, () => ({ x: side * rnd(20.3, 21.6), y: rnd(-.1, .25), z: rnd(-50, -1), s: rnd(.25, .75) })));
-    Foliage.plant(river, 'oak', Array.from({ length: 24 }, () => spot(side * rnd(22.5, 28), rnd(-50, -2.5), rnd(2.8, 5))));
+    Foliage.plant(river, 'oak', Array.from({ length: 24 }, (_, i) => spot(side * (i % 3 ? rnd(23, 28.5) : rnd(28.5, 36)), rnd(-50, -4), rnd(2.8, 5))));
     const groves = side < 0 ? [[24, -20], [26, -7]] : [[25, -33], [24.5, -12]];                   // 竹林はかたまって生える
     Foliage.plant(river, 'bamboo', groves.flatMap(([gx, gz]) => Array.from({ length: 28 }, () => spot(side * clamp(gx + rnd(-2.4, 2.4), 22.2, 28.5), gz + rnd(-4, 4), rnd(4.5, 7.5)))));
     for (let i = 0; i < 420; i++) { const r = add(cylg(.006, .018, rnd(.7, 1.9), 4), lam(Math.random() < .5 ? 0x9a9248 : 0x6f8a3a), side * rnd(13.5, 20), rnd(.2, .6), rnd(-28, -2), river); r.rotation.z = rnd(-.22, .22); }
