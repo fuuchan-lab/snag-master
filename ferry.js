@@ -116,7 +116,9 @@ const dolphins = (() => {
   const geo = shape(pos); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   { const wide = pos.slice(), [, r, y] = near(GAPE), hy = y + Math.cos(lip(GAPE)) * r;                                                    // 口を開けた形: 口角を軸に、下あごを下げる
     bend.forEach((b, i) => { if (!b) return; const a = -.42 * b, x = pos[i * 3] - GAPE, h = pos[i * 3 + 1] - hy; wide[i * 3] = GAPE + x * Math.cos(a) - h * Math.sin(a); wide[i * 3 + 1] = hy + x * Math.sin(a) + h * Math.cos(a); });
-    const g = shape(wide); g.attributes.position.name = 'gape'; geo.morphAttributes.position = [g.attributes.position]; geo.morphAttributes.normal = [g.attributes.normal]; }
+    const g = shape(wide); g.attributes.position.name = 'gape'; geo.morphAttributes.position = [g.attributes.position]; geo.morphAttributes.normal = [g.attributes.normal];
+    const wave = pos.slice(); for (let i = 0; i < wave.length; i += 3) if (pos[i] < 0) wave[i + 1] += pos[i] * pos[i] * .14;             // 尾を振り上げた形: 後ろほど大きくしなる。マイナスにすると振り下ろす
+    const f = shape(wave); f.attributes.position.name = 'tail'; geo.morphAttributes.position.push(f.attributes.position); geo.morphAttributes.normal.push(f.attributes.normal); }
   const mat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 90, specular: 0x667788, side: THREE.DoubleSide, morphTargets: true, morphNormals: true });
   const pod = new THREE.Group(); pod.visible = false; scene.add(pod);
   const list = Array.from({ length: 5 }, (_, i) => { const m = new THREE.Mesh(geo, mat); m.rotation.order = 'YZX'; m.scale.setScalar(rnd(1.05, 1.3) * (i === 3 ? .72 : 1)); pod.add(m); return { m, ph: i * .31 + rnd(0, .08), lead: [5, 1.5, 9, 2.6, 12][i], w: [0, 2.6, 1.5, 3.4, 4.2][i], up: false }; });
@@ -137,6 +139,7 @@ function moveDolphins(dt) {
     const y = air ? Math.sin(Math.PI * a) * 1.55 - .25 : -.9 - Math.sin(Math.PI * (k - AIR) / (1 - AIR)) * .5;
     d.m.visible = air || D.life > 0 && k > .93; d.m.position.set(p.x - t.z * w, y, p.z + t.x * w); d.m.rotation.set(0, Math.atan2(-t.z, t.x), air ? (.5 - a) * 1.5 : .6);
     d.m.morphTargetInfluences[0] = air ? Math.pow(Math.sin(Math.PI * a * (d.w > 2 ? 2 : 1)), 2) : 0;                                      // 跳ねている間に、口を1〜2回開け閉めする
+    d.m.morphTargetInfluences[1] = Math.sin(D.t * 11 + d.ph * 9) * (air ? .7 : 1) - (air ? .5 * Math.sin(Math.PI * a) : 0);               // 尾を上下に振る。空中では体を弓なりにする
     if (air !== d.up) { d.up = air; if (Math.abs(s - ride.s) < 60) spurt(d.m.position.x, d.m.position.z, t, D.v, air ? .5 : 1); }
   }
 }
