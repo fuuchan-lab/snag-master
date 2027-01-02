@@ -30,6 +30,7 @@ h1,h2{line-height:1.35;letter-spacing:.04em;color:var(--gold);text-wrap:balance}
 .can div{background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:12px 18px}
 dt{font-weight:700;color:var(--gold)}dd{margin:0}
 .center{text-align:center}
+.qr{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px 20px;margin:32px 0 0;font-size:14px}.qr img{width:160px;border-radius:6px}.qr figcaption{max-width:16em}
 .read h2{margin:32px 0 8px;font-size:20px}
 .trip{margin-bottom:-16px;text-align:center}.trip p{text-align:left}
 .date{margin:0;color:var(--sub);font-size:13px}

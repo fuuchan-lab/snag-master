@@ -176,6 +176,7 @@
   #points>div,#map>div,#title>div{background:var(--sheet);border:1px solid var(--line);border-top:2px solid var(--accent);border-radius:var(--r);box-shadow:0 20px 60px rgba(0,0,0,.5)}
   #points h2,#map h2{font-weight:600;letter-spacing:.16em;color:#fff}#points p,#map p{color:var(--sub)}
   #title h1{font-weight:700;letter-spacing:.08em;white-space:nowrap}#title #start{letter-spacing:.2em;padding:10px 44px}#about{color:var(--accent)}#lang{background:transparent;border-color:var(--line)}
+  #qr{display:flex;align-items:center;justify-content:center;gap:12px;margin:14px 0 0;font-size:12px;line-height:1.5;text-align:left}#qr img{flex:none;border-radius:6px}#qr figcaption{max-width:11em}@media (max-height:620px){#qr{display:none}}   /* 横持ちのスマホなど、低い画面では出さない */
   #veil{background:radial-gradient(ellipse at center,#0e2230,#050b10);font-weight:500;letter-spacing:.18em}
   #msg{font-weight:600;letter-spacing:.06em}
   #fever,#suna{border:1px solid var(--hot);border-radius:var(--r);background:var(--glass);color:var(--hot);letter-spacing:.06em;animation:none;font-weight:600}
@@ -219,6 +220,7 @@
   港に集まるボラの群れへ仕掛けを投げ込み、<br>針の上を通った瞬間にシャクってひっかけよう。<br>
   <button id="start">はじめる</button>
   <a id="about" href="info/">ゲーム紹介・遊び方・更新履歴</a>
+  <figure id="qr"><img src="info/img/qr.svg" alt="QR: snag.doitmyself.net" width="92" height="92" onerror="this.parentNode.remove()"><figcaption>スマホで読み取ると、このゲームが開く</figcaption></figure>
 </div></div>
 <script>
 // 起動できないときは、理由を画面に出す
@@ -249,7 +251,7 @@ addEventListener('error', e => {
 <script src="shadows.js"></script>
 <script src="device.js"></script>
 <div data-appver style="position:fixed;left:0;right:0;bottom:env(safe-area-inset-bottom,0px);z-index:40;color:#fff;text-shadow:0 0 3px #000"></div>
-<script src="appver.js" data-version="2027.01.02" data-mode="game" defer></script>
+<script src="appver.js" data-version="2027.01.02.1" data-mode="game" defer></script>
 <script>
 // 2回目からは端末に置いたファイルで始める(sw.js)。最初の読み込みのじゃまをしないように、始まってから登録する
 if (navigator.serviceWorker) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { /* 使えない環境では、ふつうに読み込む */ }));
