@@ -51,17 +51,41 @@ const skiffNav = (() => {
 // 沖を走っていると、群れが船の横に並んで、かわるがわる跳ねる。しばらくすると潜って見えなくなる
 const dolphins = (() => {
   // 体の断面: [前後, 太さ, 高さの中心]。頭は +x
-  const S = [[1.12, .012, -.03], [1.05, .035, -.03], [.96, .045, -.025], [.9, .09, .0], [.78, .145, .015], [.6, .185, .01], [.35, .215, 0], [.05, .215, 0], [-.25, .18, .005], [-.55, .125, .015], [-.8, .075, .02], [-1, .04, .02], [-1.1, .012, .02]], M = 18;
+  const S = [[1.135, .001, -.03], [1.122, .018, -.03], [1.05, .035, -.03], [.96, .045, -.025], [.9, .09, .0], [.78, .145, .015], [.6, .185, .01], [.35, .215, 0], [.05, .215, 0], [-.25, .18, .005], [-.55, .125, .015], [-.8, .075, .02], [-1, .04, .02], [-1.1, .012, .02]], M = 32;
   const pos = [], col = [], idx = [], back = new THREE.Color(0x3f4b57), side = new THREE.Color(0x75828d), belly = new THREE.Color(0xd9dedf), c = new THREE.Color();
-  for (const [x, r, y] of S) for (let j = 0; j <= M; j++) { const a = j / M * 6.2832, h = Math.cos(a); pos.push(x, y + h * r, Math.sin(a) * r * (x < -.5 ? .72 : .92)); c.copy(side).lerp(h > 0 ? back : belly, clamp(Math.abs(h - .12) * 1.9 - .15, 0, 1)); col.push(c.r, c.g, c.b); }
-  for (let i = 0; i < S.length - 1; i++) for (let j = 0; j < M; j++) { const p = i * (M + 1) + j, q = p + M + 1; idx.push(p, q, p + 1, p + 1, q, q + 1); }
-  const fin = (pts, map) => { const o = pos.length / 3, n = pts.length; for (const e of [.014, -.014]) pts.forEach((p, k) => { const t = k === 0 || k === n - 1 ? 1 : .25; pos.push(...map(p[0], p[1], e * t)); col.push(back.r, back.g, back.b); }); for (let k = 1; k < n - 1; k++) { idx.push(o, o + k, o + k + 1, o + n, o + n + k + 1, o + n + k); } };
-  fin([[.12, .19], [.0, .33], [-.12, .41], [-.2, .42], [-.17, .32], [-.16, .18]], (x, y, e) => [x, y, e]);                              // 背びれ
+  const cr = (a, b, d, e, t) => .5 * (2 * b + (d - a) * t + (2 * a - 5 * b + 4 * d - e) * t * t + (3 * b - a - 3 * d + e) * t * t * t), N = (S.length - 1) * 4;
+  const cut = n => { const i = Math.min(S.length - 2, Math.floor(n)), t = n - i, q = k => S[clamp(k, 0, S.length - 1)]; return [0, 1, 2].map(k => { const v = cr(q(i - 1)[k], q(i)[k], q(i + 1)[k], q(i + 2)[k], t); return k === 1 ? Math.max(.001, v) : v; }); };
+  const near = x => { let n = 0; while (n < S.length - 1 && cut(n)[0] > x) n += .02; return cut(n); };                                  // x の所の断面
+  const skin = (x, a, out) => { const [, r, y] = near(x), q = r + out; return new THREE.Vector3(x, y + Math.cos(a) * q, Math.sin(a) * q * .92); };   // 体の表面の点。a は真上から測る
+  const GAPE = .79, lip = x => 1.72 - .34 * Math.pow(clamp((1 - x) / (1 - GAPE), 0, 1), 2);                                             // 口の線: くちばしの先から、口角で少し上がる
+  const ease = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  for (let i = 0; i <= N; i++) { const [x, r, y] = cut(i / 4), flat = .92 - .2 * ease(-.4, -.6, x); for (let j = 0; j <= M; j++) {
+    const a = j / M * 6.2832, h = Math.cos(a); pos.push(x, y + h * r, Math.sin(a) * r * flat); c.copy(side).lerp(h > 0 ? back : belly, clamp(Math.abs(h - .12) * 1.9 - .15, 0, 1));
+    const jaw = ease(GAPE - .12, GAPE + .04, x), d = Math.min(a, 6.2832 - a) - lip(x);                                                 // 上あごは濃く、下あごは白く分ける
+    if (jaw) c.lerp(d > 0 ? belly : d > -.5 ? side : back, jaw * .9);
+    col.push(c.r, c.g, c.b); } }
+  for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) { const p = i * (M + 1) + j, q = p + M + 1; idx.push(p, q, p + 1, p + 1, q, q + 1); }
+  const part = (g, at, hex, k = [1, 1, 1]) => { const o = pos.length / 3, P = g.attributes.position; c.set(hex); for (let i = 0; i < P.count; i++) { pos.push(at.x + P.getX(i) * k[0], at.y + P.getY(i) * k[1], at.z + P.getZ(i) * k[2]); col.push(c.r, c.g, c.b); } for (const n of g.index.array) idx.push(o + n); };
   for (const s of [-1, 1]) {
-    fin([[.5, .12], [.36, .3], [.2, .42], [.14, .42], [.2, .28], [.28, .12]], (x, w, e) => [x, -.1 - w * .32 + e, s * w]);              // 胸びれ
-    fin([[-.98, 0], [-1.1, .18], [-1.28, .32], [-1.33, .31], [-1.25, .15], [-1.2, 0]], (x, w, e) => [x, .02 + e, s * w]);               // 尾びれ
+    const line = Array.from({ length: 14 }, (_, i) => { const x = 1.131 - (1.131 - GAPE) * i / 13, v = skin(x, lip(x), .001); v.z *= s; return v; }), ball = new THREE.SphereGeometry(1, 14, 10), eye = (x, a, out) => { const v = skin(x, a, out); v.z *= s; return v; };
+    part(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(line), 34, .0038, 6), V(0, 0, 0), 0x1d242b);                                // 口の境目
+    const lid = ball.clone().applyMatrix4(new THREE.Matrix4().makeRotationY(s * .3)).scale(.036, .026, .012);                               // 体の丸みに沿わせて、少しだけ出す
+    part(lid, eye(.715, 1.27, -.008), 0x8c98a1); part(ball, eye(.717, 1.27, -.0075), 0x0b0d10, [.0235, .019, .0165]);                     // 目のまわりの明るい所と、黒い目
+    part(ball, eye(.7235, 1.23, .0068), 0xffffff, [.0036, .0036, .0026]);                                                               // 目の光
+  }
+  part(new THREE.SphereGeometry(1, 12, 8), skin(.62, 0, -.003), 0x1d242b, [.014, .006, .024]);                                           // 噴気孔
+  const fin = (lead, trail, thick, map) => {                                  // 前のふちと後ろのふちの間を、ふくらみのある断面でつなぐ(根元から先へ薄く)
+    const o = pos.length / 3, U = 12, R = 16, A = new THREE.SplineCurve(lead.map(p => new THREE.Vector2(...p))), B = new THREE.SplineCurve(trail.map(p => new THREE.Vector2(...p)));
+    for (let i = 0; i <= U; i++) { const f = A.getPoint(i / U), b = B.getPoint(i / U); for (let j = 0; j <= R; j++) { const q = j / R * 6.2832, k = .5 - Math.cos(q) * .5, e = Math.sin(q) * (1.25 - .75 * k) * thick * (1 - .8 * i / U); pos.push(...map(f.x + (b.x - f.x) * k, f.y + (b.y - f.y) * k, e)); col.push(back.r, back.g, back.b); } }
+    for (let i = 0; i < U; i++) for (let j = 0; j < R; j++) { const p = o + i * (R + 1) + j, q = p + R + 1; idx.push(p, q, p + 1, p + 1, q, q + 1); }
+  };
+  fin([[.2, .14], [.05, .31], [-.09, .4], [-.22, .425]], [[-.22, .12], [-.15, .24], [-.155, .34], [-.22, .425]], .02, (x, y, e) => [x, y, e]);   // 背びれ
+  for (const s of [-1, 1]) {
+    fin([[.5, .06], [.43, .22], [.29, .36], [.13, .43]], [[.22, .06], [.25, .2], [.21, .32], [.13, .43]], .018, (x, w, e) => [x, -.1 - w * .32 + e, s * w]);   // 胸びれ
+    fin([[-.9, 0], [-1.05, .13], [-1.2, .25], [-1.36, .34]], [[-1.15, 0], [-1.19, .09], [-1.25, .2], [-1.36, .34]], .018, (x, w, e) => [x, .02 + e, s * w]);   // 尾びれ
   }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+  { const n = geo.attributes.normal; for (let i = 0; i <= N; i++) { const p = i * (M + 1), q = p + M, v = V(n.getX(p) + n.getX(q), n.getY(p) + n.getY(q), n.getZ(p) + n.getZ(q)).normalize(); n.setXYZ(p, v.x, v.y, v.z); n.setXYZ(q, v.x, v.y, v.z); } }   // 背中の継ぎ目を消す
   const mat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 90, specular: 0x667788, side: THREE.DoubleSide });
   const pod = new THREE.Group(); pod.visible = false; scene.add(pod);
   const list = Array.from({ length: 5 }, (_, i) => { const m = new THREE.Mesh(geo, mat); m.rotation.order = 'YZX'; m.scale.setScalar(rnd(1.05, 1.3) * (i === 3 ? .72 : 1)); pod.add(m); return { m, ph: i * .31 + rnd(0, .08), lead: [5, 1.5, 9, 2.6, 12][i], w: [0, 2.6, 1.5, 3.4, 4.2][i], up: false }; });
